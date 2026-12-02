@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiUrl } from "../api";
 import Loading from "../components/Loading";
+import { movedTo } from "../site/siteHistory";
 import SiteView from "../site/SiteView";
 
 // A business's website as visitors see it: /site/<site> is the home page and
@@ -18,17 +19,27 @@ export default function PublicSitePage({ preview = false, host = null, missing =
     : `/api/public/sites/${encodeURIComponent(slug)}${page ? `?page=${encodeURIComponent(page)}` : ""}`;
   // What was loaded, kept with the address it is for, so one page never shows under another's address.
   const [loaded, setLoaded] = useState(null);
+  const navigate = useNavigate();
+  // This page's own path in the app, to tell a move from an answer that leads back here.
+  const here = `/site/${slug}${page ? `/${page}` : ""}`;
 
   useEffect(() => {
     if (missing) return undefined;
     let cancelled = false;
     api(path, { skipAuth: !preview })
       .then((data) => !cancelled && setLoaded({ path, data }))
-      .catch((error) => !cancelled && setLoaded({ path, error }));
+      .catch((error) => {
+        if (cancelled) return;
+        // The site has moved to a new address: go there, to the same page. The old address
+        // is left out of the browser's history, so Back does not bounce off it.
+        const moved = preview || host ? null : movedTo(error);
+        if (moved && moved !== here) navigate(moved, { replace: true });
+        else setLoaded({ path, error });
+      });
     return () => {
       cancelled = true;
     };
-  }, [path, preview, missing]);
+  }, [path, preview, host, missing, here, navigate]);
 
   const current = missing ? { path, error: { status: 404 } } : loaded?.path === path ? loaded : null;
   const data = current?.data;

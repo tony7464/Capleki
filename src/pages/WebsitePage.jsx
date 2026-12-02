@@ -1,6 +1,6 @@
 import { Puck } from "@puckeditor/core";
 import "@puckeditor/core/no-external.css";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, apiUrl } from "../api";
 import ConfirmDelete from "../components/ConfirmDelete";
@@ -9,54 +9,23 @@ import { Checkbox, FormActions, Input, Select, TextArea } from "../components/Fi
 import Loading from "../components/Loading";
 import { Button } from "../components/ui/Button";
 import { Alert } from "../components/ui/Feedback";
-import { ChevronLeftIcon, ExternalIcon, ImageIcon, PlusIcon, SettingsIcon } from "../components/ui/Icons";
+import { ChevronLeftIcon, ClockIcon, ExternalIcon, ImageIcon, PlusIcon, SettingsIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
 import { buttonClass } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
+import AddressInput from "../site/AddressInput";
 import ConflictNotice from "../site/ConflictNotice";
+import HistoryPanel from "../site/HistoryPanel";
 import PhotoLibrary from "../site/PhotoLibrary";
 import { alreadySaved, createRevisions, ifMatch, isConflict, PAGE_CHANGED, SETTINGS_CHANGED, snapshot } from "../site/saveConflict";
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext, usePhotos } from "../site/SiteContext";
-import { DEFAULT_COLOR, FONTS, isAppName, photoPath, slugProblem, starterPages, typedSlug, upgradePage, withDefaults } from "../site/siteUtils";
+import { addressNote, editedAddress } from "../site/siteHistory";
+import { DEFAULT_COLOR, FONTS, isAppName, photoPath, slugProblem, starterPages, upgradePage, withDefaults } from "../site/siteUtils";
 
 function fieldError(error, key) {
   const found = error?.data?.errors?.[key];
   return found ? [].concat(found)[0] : undefined;
-}
-
-// A box for a site's or a page's address. What is typed is tidied as it is typed (lower
-// case, a hyphen for a space), and the cursor stays where it was, so a letter typed in
-// the middle is followed by the next one.
-function AddressInput({ value, onValue, ...props }) {
-  const box = useRef(null);
-  const caret = useRef(null);
-
-  useLayoutEffect(() => {
-    if (caret.current !== null) box.current?.setSelectionRange(caret.current, caret.current);
-    caret.current = null;
-  });
-
-  return (
-    <Input
-      {...props}
-      ref={box}
-      value={value}
-      maxLength={40}
-      autoCapitalize="none"
-      autoCorrect="off"
-      spellCheck={false}
-      onChange={(event) => {
-        const { value: typed, selectionStart } = event.target;
-        const tidied = typedSlug(typed);
-        // Tidying puts the cursor at the end. Put it back after as much text as was before it.
-        if (tidied !== typed && selectionStart !== null && selectionStart < typed.length) {
-          caret.current = typedSlug(typed.slice(0, selectionStart)).length;
-        }
-        onValue(tidied);
-      }}
-    />
-  );
 }
 
 // --- Starting a site ------------------------------------------------------------------
@@ -205,7 +174,8 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
   const start = withDefaults(site.settings, businessName);
   const photos = usePhotos();
   const [values, setValues] = useState(start);
-  const [slug, setSlug] = useState(site.slug);
+  // The address that is waiting for Publish, if one is, or else the one the site has.
+  const [slug, setSlug] = useState(editedAddress(site));
   const [domain, setDomain] = useState(site.domain.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -229,7 +199,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
     try {
       // Only what changed: settings sent again unchanged would still count as a change to publish.
       const body = {};
-      if (slug !== site.slug) body.slug = slug;
+      if (slug !== editedAddress(site)) body.slug = slug;
       if (JSON.stringify(values) !== JSON.stringify(start)) body.settings = values;
       if (domain.trim() !== site.domain.name) body.domain = domain.trim();
       if (Object.keys(body).length) onSaved((await api("/api/site", { method: "PATCH", body, headers: ifMatch(site.revision) })).site);
@@ -338,7 +308,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
           label="Site address"
           value={slug}
           onValue={setSlug}
-          hint={`crewjobtrack.com/site/${slug}. Changing it breaks links to the old address.`}
+          hint={[`crewjobtrack.com/site/${slug}.`, addressNote(site, slug)].filter(Boolean).join(" ")}
           error={fieldError(error, "slug") || slugProblem(slug) || undefined}
         />
         {site.domain.available && <OwnAddress site={site} domain={domain} onDomain={setDomain} error={fieldError(error, "domain")} />}
@@ -459,7 +429,7 @@ function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, on
         <div className="mt-6 border-t border-border pt-4">
           <ConfirmDelete
             label="Delete this page"
-            description="Deletes the page for good. If the site is live, the page leaves it at once, and buttons that went to it are left out until you point them somewhere else."
+            description="Takes the page out of the editor. If the site is live, the page stays on it until you next publish, and until then you can bring it back under History. Buttons that went to it are left out until you point them somewhere else."
             onConfirm={onDelete}
           />
         </div>
@@ -910,6 +880,12 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
                 {entry.in_menu ? "" : " (not in menu)"}
               </option>
             ))}
+            {/* Deleted and waiting for Publish: shown, but not to be opened. Undo is under History. */}
+            {site.deleted_pages.map((entry) => (
+              <option key={entry.id} value={entry.id} disabled className="line-through">
+                {entry.title} (deleted)
+              </option>
+            ))}
           </select>
         </label>
         <Button variant="ghost" size="sm" onClick={() => setDialog("page")}>Page settings</Button>
@@ -921,6 +897,9 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setDialog("site")} disabled={library === null}>
           <SettingsIcon className="h-4 w-4" /> Site settings
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setDialog("history")}>
+          <ClockIcon className="h-4 w-4" /> History{site.deleted_pages.length ? ` (${site.deleted_pages.length})` : ""}
         </Button>
         <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted">
           {site.published ? (
@@ -1028,6 +1007,26 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       )}
       {dialog === "photos" && library && (
         <PhotoLibrary library={library} onLibrary={changeLibrary} lookOnly={lookOnly} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "history" && (
+        <HistoryPanel
+          site={site}
+          lookOnly={lookOnly}
+          saveFirst={flush}
+          onSite={(next) => {
+            setNotice(null);
+            takeSite(next);
+          }}
+          onRestored={(next, number) => {
+            // Every draft was replaced: show the page as it is now, from the server.
+            takeSite(next);
+            restartEditor();
+            reloadExtras();
+            setDialog(null);
+            setNotice(`Version ${number} is back in the editor. Look it over, then press Publish to put it on your live site.`);
+          }}
+          onClose={() => setDialog(null)}
+        />
       )}
       {/* Last, so it opens over a dialog that asked for a photo (the site's settings, for the logo). */}
       {picking && library && (
