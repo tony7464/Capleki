@@ -35,7 +35,7 @@ export function canQuote(user) {
   return isOwner(user) || Boolean(isEmployee(user) && user.can_quote);
 }
 
-// The people who run Crew Job Tracker itself: they can open the admin pages (/admin).
+// The people who run Capleki itself: they can open the admin pages (/admin).
 export function isPlatformAdmin(user) {
   return Boolean(user?.platform_admin);
 }

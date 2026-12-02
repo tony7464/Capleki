@@ -80,7 +80,7 @@ export default function SiteFrame({ current = "", children }) {
             )}
           </div>
         </div>
-        <p className="mx-auto mt-6 max-w-5xl text-xs opacity-80">Website made with Crew Job Tracker</p>
+        <p className="mx-auto mt-6 max-w-5xl text-xs opacity-80">Website made with Capleki</p>
       </footer>
     </div>
   );

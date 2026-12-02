@@ -181,7 +181,7 @@ function RecentActivity() {
   );
 }
 
-// Every business that has signed up. For the people who run Crew Job Tracker only.
+// Every business that has signed up. For the people who run Capleki only.
 export default function AdminPage() {
   const navigate = useNavigate();
   const location = useLocation();

@@ -45,7 +45,7 @@ function dayAfter(days) {
 
 function Shell({ title, children }) {
   return (
-    <PublicShell title={title} footer="Request form by Crew Job Tracker">
+    <PublicShell title={title} footer="Request form by Capleki">
       {children}
     </PublicShell>
   );

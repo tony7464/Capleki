@@ -1,15 +1,15 @@
-# Crew Job Tracker — Frontend
+# Capleki — Frontend
 
-The React 19 + Vite + Tailwind CSS v4 single-page app for Crew Job Tracker.
+The React 19 + Vite + Tailwind CSS v4 single-page app for Capleki.
 
 This repository contains **only the frontend**. It talks to a separately
-running, private Crew Job Tracker API. It is **not** a recipe for self-hosting
+running, private Capleki API. It is **not** a recipe for self-hosting
 the backend, and it does not include any backend code or backend history.
 
 ## Requirements
 
 - Node.js (a current LTS or newer) and npm
-- A reachable Crew Job Tracker API (local or remote)
+- A reachable Capleki API (local or remote)
 
 ## Local development
 

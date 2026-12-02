@@ -1,4 +1,4 @@
-// Words for the admin pages (Crew Job Tracker's own staff) and for the owner's
+// Words for the admin pages (Capleki's own staff) and for the owner's
 // Support access card in Settings.
 import { formatMoney } from "./format.js";
 

@@ -13,7 +13,7 @@ import { formatMoney } from "../utils/format";
 import { MAX_DECLINE_REASON, formatDate, formatMoment } from "../utils/quotes";
 
 const FALLBACK_NAME = "Your quote";
-const FOOTER = "Quote by Crew Job Tracker";
+const FOOTER = "Quote by Capleki";
 
 function quotePath(token, action = "") {
   return `/api/public/quotes/${encodeURIComponent(token)}${action}`;

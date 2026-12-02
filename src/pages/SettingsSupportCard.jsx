@@ -9,7 +9,7 @@ import { accessLength, eventText, formatWhen } from "../utils/admin";
 
 const PATH = "/api/business/support_access";
 
-// The owner's switch for letting Crew Job Tracker support look at the business, and the
+// The owner's switch for letting Capleki support look at the business, and the
 // record of what support has done. Off unless the owner turns it on, for a set time.
 export default function SettingsSupportCard() {
   const { data, setData, error: loadError } = useAsync(api, PATH);
@@ -31,7 +31,7 @@ export default function SettingsSupportCard() {
   return (
     <Card
       title="Support access"
-      description="Let Crew Job Tracker support see your account the way you see it, when you ask for help. They can look, and cannot change, send, or download anything. It is off unless you turn it on here, and it turns itself off."
+      description="Let Capleki support see your account the way you see it, when you ask for help. They can look, and cannot change, send, or download anything. It is off unless you turn it on here, and it turns itself off."
     >
       {loadError && <ErrorMessage error={loadError} />}
       {data && (

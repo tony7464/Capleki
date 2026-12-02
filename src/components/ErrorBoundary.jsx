@@ -38,7 +38,7 @@ export default class ErrorBoundary extends Component {
           {reloading
             ? "Loading the new version…"
             : newVersion
-              ? `${plain ? "This website" : "Crew Job Tracker"} was updated while this page was open. Reload to get the new version.`
+              ? `${plain ? "This website" : "Capleki"} was updated while this page was open. Reload to get the new version.`
               : plain
                 ? "This page could not be shown. Reload the page, and if it keeps happening, go back to the start."
                 : "This page could not be shown. Your data is safe. Reload the page, and if it keeps happening, go back to the start."}

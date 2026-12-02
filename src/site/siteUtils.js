@@ -289,7 +289,8 @@ export function typedSlug(text) {
 
 // Whether a name reads as the app's own. A site may not go by it (the server checks too).
 export function isAppName(text) {
-  return String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "").includes("crewjobtrack");
+  const compact = String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return ["crewjobtrack", "capleki"].some((name) => compact.includes(name));
 }
 
 // What is wrong with a site or page address, or null.

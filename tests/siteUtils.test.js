@@ -153,6 +153,9 @@ test("typed text becomes paragraphs, and names become addresses", () => {
   assert.equal(typed, "ann-co-windows");
   assert.equal(isAppName("Crew Job Tracker Pros"), true);
   assert.equal(isAppName("crewjobtrack"), true);
+  assert.equal(isAppName("Capleki"), true);
+  assert.equal(isAppName("capleki-billing"), true);
+  assert.equal(isAppName("my-capleki"), true);
   assert.equal(isAppName("Crew Cuts"), false);
   assert.equal(isAppName(null), false);
   assert.equal(slugProblem("acme-windows"), null);

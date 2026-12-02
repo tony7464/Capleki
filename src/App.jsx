@@ -84,7 +84,7 @@ const PRIVATE = [
   ["/settings", SettingsPage, "owner"],
   // Bring clients and the price book over from Jobber, and download them as CSV files.
   ["/import", ImportPage, "owner"],
-  // For the people who run Crew Job Tracker: every business that has signed up.
+  // For the people who run Capleki: every business that has signed up.
   ["/admin", AdminPage, "admin"],
   ["/admin/businesses/:id", AdminBusiness, "admin"],
   ["/my-jobs", MyJobsPage, "employee"],

@@ -9,7 +9,7 @@ import { AlertIcon, CheckIcon, ClockIcon } from "../components/ui/Icons";
 import { useAuth } from "../context/useAuth";
 import { homePath, isOwner } from "../utils/roles";
 
-const FOOTER = "Crew Job Tracker";
+const FOOTER = "Capleki";
 
 // One request per token, even when React runs effects twice in development:
 // the first answer is "verified", and a second request would say "already verified".
