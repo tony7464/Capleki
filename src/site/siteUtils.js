@@ -1,3 +1,5 @@
+import { SCHEMA_VERSION } from "./blockSchema.js";
+import reserved from "./reservedSlugs.json" with { type: "json" };
 import { cleanRich } from "./richParse.js";
 
 // Helpers for business websites: the look of a site, where its links go, and the pages a
@@ -214,9 +216,18 @@ export function upgradeBlocks(list) {
   });
 }
 
-// A page's data with its blocks upgraded (see upgradeBlocks).
+// A page's data with its blocks upgraded (see upgradeBlocks), marked as the current format.
+// The server does the same to whatever it is sent (server/site_format.py) and has done it
+// to every page it holds; this is for a draft still open in a browser from before that,
+// and it keeps the editor's own lock on formatted text.
 export function upgradePage(data) {
-  return { ...data, content: upgradeBlocks(data?.content), root: data?.root || { props: {} } };
+  return { ...data, schema_version: SCHEMA_VERSION, content: upgradeBlocks(data?.content), root: data?.root || { props: {} } };
+}
+
+// What is sent to the server for a page the editor holds: its blocks, and the format they
+// are in. The editor only ever holds a page upgradePage has brought to the current format.
+export function pageToSave(data) {
+  return { schema_version: SCHEMA_VERSION, content: data.content, root: data.root };
 }
 
 // Where a button goes. link: { action, href, page }. site: { slug, pages, request_url, settings }.
@@ -264,7 +275,8 @@ export function paragraphs(text) {
     .filter(Boolean);
 }
 
-// The same rule as the server: "Ann's Co." becomes "anns-co".
+// The same rule as the server (slugify in server/site_content.py): "Ann's Co." becomes
+// "anns-co". Both are tested against one table of examples (tests/slugExamples.json).
 export function slugify(text) {
   return String(text || "")
     .toLowerCase()
@@ -288,17 +300,30 @@ export function typedSlug(text) {
 }
 
 // Whether a name reads as the app's own. A site may not go by it (the server checks too).
+// The names are in reservedSlugs.json, which the server reads a copy of.
 export function isAppName(text) {
   const compact = String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return ["crewjobtrack", "capleki"].some((name) => compact.includes(name));
+  return reserved.appNames.some((name) => compact.includes(name));
 }
 
-// What is wrong with a site or page address, or null.
-export function slugProblem(value) {
+// Whether an address is one no site ("site") or no page ("page") may have: the app's own
+// words and names for a site, the website's own workings for a page. The server has the
+// last word; this says it before the owner has to ask.
+export function isReserved(value, kind) {
+  const text = String(value || "");
+  if (kind === "site") return reserved.site.includes(text) || isAppName(text);
+  return reserved.page.includes(text);
+}
+
+// What is wrong with a site or page address, or null. kind: "site" or "page" to also
+// refuse a reserved one, in the server's words; left out, only its shape is checked.
+export function slugProblem(value, kind) {
   const text = String(value || "");
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(text) || text.length < 3 || text.length > 40) {
     return "Use 3 to 40 lower-case letters, numbers, and hyphens, such as acme-windows.";
   }
+  if (kind === "site" && isReserved(text, "site")) return "That name is taken. Try another.";
+  if (kind === "page" && isReserved(text, "page")) return "That address is used by the website itself. Try another.";
   return null;
 }
 
@@ -320,7 +345,7 @@ function block(type, props) {
 }
 
 function page(...content) {
-  return { content, root: { props: {} } };
+  return { schema_version: SCHEMA_VERSION, content, root: { props: {} } };
 }
 
 // The pages a new site starts with, filled in for this business: Home, Services, About, Contact.

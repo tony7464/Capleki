@@ -21,7 +21,7 @@ import { alreadySaved, createRevisions, ifMatch, isConflict, PAGE_CHANGED, SETTI
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext, usePhotos } from "../site/SiteContext";
 import { addressNote, editedAddress } from "../site/siteHistory";
-import { DEFAULT_COLOR, FONTS, isAppName, photoPath, slugProblem, starterPages, upgradePage, withDefaults } from "../site/siteUtils";
+import { DEFAULT_COLOR, FONTS, isAppName, pageToSave, photoPath, slugProblem, starterPages, upgradePage, withDefaults } from "../site/siteUtils";
 
 function fieldError(error, key) {
   const found = error?.data?.errors?.[key];
@@ -34,7 +34,7 @@ function StartSite({ suggested, businessName, onCreated }) {
   const [slug, setSlug] = useState(suggested);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const problem = slugProblem(slug);
+  const problem = slugProblem(slug, "site");
 
   async function start(event) {
     event.preventDefault();
@@ -176,6 +176,8 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
   const [values, setValues] = useState(start);
   // The address that is waiting for Publish, if one is, or else the one the site has.
   const [slug, setSlug] = useState(editedAddress(site));
+  // An address the site already has (or already asked for) is never held against it.
+  const slugIssue = slugProblem(slug, slug === site.slug || slug === editedAddress(site) ? undefined : "site");
   const [domain, setDomain] = useState(site.domain.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -309,7 +311,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
           value={slug}
           onValue={setSlug}
           hint={[`crewjobtrack.com/site/${slug}.`, addressNote(site, slug)].filter(Boolean).join(" ")}
-          error={fieldError(error, "slug") || slugProblem(slug) || undefined}
+          error={fieldError(error, "slug") || slugIssue || undefined}
         />
         {site.domain.available && <OwnAddress site={site} domain={domain} onDomain={setDomain} error={fieldError(error, "domain")} />}
         {isConflict(error) ? (
@@ -319,7 +321,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
         )}
         <FormActions>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy || Boolean(slugProblem(slug))}>{busy ? "Saving…" : "Save"}</Button>
+          <Button type="submit" disabled={busy || Boolean(slugIssue)}>{busy ? "Saving…" : "Save"}</Button>
         </FormActions>
       </form>
       <div className="mt-6 space-y-3 border-t border-border pt-4">
@@ -349,6 +351,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
 function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, onDelete, onClose }) {
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
+  const slugIssue = slugProblem(slug, slug === page.slug ? undefined : "page");
   const [inMenu, setInMenu] = useState(page.in_menu);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -401,7 +404,7 @@ function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, on
             value={slug}
             onValue={setSlug}
             hint={`${addressOf(site)}/${slug}. Buttons that go to this page follow it to a new address.`}
-            error={fieldError(error, "slug") || slugProblem(slug) || undefined}
+            error={fieldError(error, "slug") || slugIssue || undefined}
           />
         )}
         <Checkbox label="Show this page in the menu" checked={inMenu} onChange={(event) => setInMenu(event.target.checked)} />
@@ -422,7 +425,7 @@ function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, on
         )}
         <FormActions>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy || (!page.is_home && Boolean(slugProblem(slug)))}>{busy ? "Saving…" : "Save"}</Button>
+          <Button type="submit" disabled={busy || (!page.is_home && Boolean(slugIssue))}>{busy ? "Saving…" : "Save"}</Button>
         </FormActions>
       </form>
       {!page.is_home && (
@@ -754,10 +757,10 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       if (snapshot(data) === lastSaved.current && !pending.current.has(page.id) && !sending.current) return;
       if (held.current.has(page.id)) {
         // Saving stopped for this page (a newer copy is on the server): keep the edit, send nothing.
-        held.current.set(page.id, { content: data.content, root: data.root });
+        held.current.set(page.id, pageToSave(data));
         return;
       }
-      pending.current.set(page.id, { content: data.content, root: data.root });
+      pending.current.set(page.id, pageToSave(data));
       setStatus("unsaved");
       // "Published" was true of what came before this change.
       setNotice(null);

@@ -1,4 +1,5 @@
 import BlockBoundary from "./BlockBoundary";
+import { choices, settingOf } from "./blockSchema.js";
 import * as blocks from "./blocks";
 import { PhotoField, PhotosField } from "./photoFields";
 import { RichInlineMenu, RichMenu } from "./RichMenu";
@@ -7,16 +8,25 @@ import SiteFrame from "./SiteFrame";
 // The editor's list of blocks: for each one, the settings an owner can change (fields),
 // what a new one starts with (defaultProps), and the component that draws it. The same
 // components draw the live site (SiteView.jsx), so what is edited is what visitors get.
-// The names here are the ones the server allows (BLOCK_TYPES in server/site_content.py).
+// The blocks, their settings, and what each choice may be are the page format's
+// (blockSchema.json, which the server checks every page against): a choice's values are
+// read from it here, with only the words for each written in this file, and a test
+// (tests/blockSchema.test.js) fails when a setting is in one and not in the other.
 
-const ALIGN = {
-  type: "radio",
-  label: "Line up",
-  options: [
-    { label: "Left", value: "left" },
-    { label: "Center", value: "center" },
-  ],
-};
+// A choice the owner makes with buttons: the format's values for this block's setting,
+// each with its words. labels: [[value, words], ...].
+function radio(type, name, label, labels) {
+  return { type: "radio", label, options: choices(type, name, Object.fromEntries(labels)) };
+}
+
+function align(type) {
+  return radio(type, "align", "Line up", [["left", "Left"], ["center", "Center"]]);
+}
+
+// A place inside a block where more blocks go, without the blocks the format keeps out of it.
+function slot(type, name) {
+  return { type: "slot", disallow: settingOf(type, name).disallow || [] };
+}
 
 // How the editor draws a photo setting. Made once: the editor keeps the first one it is given.
 const drawPhoto = (props) => <PhotoField {...props} />;
@@ -67,18 +77,18 @@ function rich(label, typeOnPage) {
   };
 }
 
-const ACTIONS = [
-  { label: "The request a quote form", value: "request" },
-  { label: "Call us", value: "call" },
-  { label: "Email us", value: "email" },
-  { label: "Another page of this site", value: "page" },
-  { label: "A web address", value: "link" },
-];
+const ACTIONS = {
+  request: "The request a quote form",
+  call: "Call us",
+  email: "Email us",
+  page: "Another page of this site",
+  link: "A web address",
+};
 
-// The settings for where a button goes. Only the ones its action needs are shown.
-function linkFields(pages) {
+// The settings for where this block's button goes. Only the ones its action needs are shown.
+function linkFields(type, pages) {
   return {
-    action: { type: "select", label: "When clicked, go to", options: ACTIONS },
+    action: { type: "select", label: "When clicked, go to", options: choices(type, "action", ACTIONS) },
     page: {
       type: "select",
       label: "Which page",
@@ -123,52 +133,30 @@ function draw(Block) {
 // of the page being edited, to mark it in the menu. lookOnly: for someone who may look and
 // change nothing (an admin's support view).
 export function buildConfig({ pages, current, lookOnly = false }) {
-  const link = linkFields(pages);
   const words = rich("Words", !lookOnly);
   const heroFields = {
     title: { type: "text", label: "Headline" },
     text: { type: "textarea", label: "Words under it" },
     buttonLabel: { type: "text", label: "Button words (empty for no button)" },
-    ...link,
-    align: ALIGN,
-    tone: {
-      type: "radio",
-      label: "Background",
-      options: [
-        { label: "Your color", value: "brand" },
-        { label: "Plain", value: "plain" },
-      ],
-    },
+    ...linkFields("Hero", pages),
+    align: align("Hero"),
+    tone: radio("Hero", "tone", "Background", [["brand", "Your color"], ["plain", "Plain"]]),
     image: photo("A photo behind the words (optional)"),
   };
   const photoTextFields = {
     image: photo("Photo"),
     alt: { type: "text", label: "What the photo shows, for people who cannot see it" },
-    side: {
-      type: "radio",
-      label: "Photo on the",
-      options: [
-        { label: "Left", value: "left" },
-        { label: "Right", value: "right" },
-      ],
-    },
+    side: radio("PhotoText", "side", "Photo on the", [["left", "Left"], ["right", "Right"]]),
     title: { type: "text", label: "Heading" },
     html: words,
     buttonLabel: { type: "text", label: "Button words (empty for no button)" },
-    ...link,
+    ...linkFields("PhotoText", pages),
   };
   const buttonFields = {
     label: { type: "text", label: "Button words" },
-    ...link,
-    align: ALIGN,
-    variant: {
-      type: "radio",
-      label: "Style",
-      options: [
-        { label: "Filled", value: "solid" },
-        { label: "Outline", value: "outline" },
-      ],
-    },
+    ...linkFields("Button", pages),
+    align: align("Button"),
+    variant: radio("Button", "variant", "Style", [["solid", "Filled"], ["outline", "Outline"]]),
   };
 
   return {
@@ -206,15 +194,8 @@ export function buildConfig({ pages, current, lookOnly = false }) {
         label: "Heading",
         fields: {
           text: { type: "text", label: "Heading" },
-          level: {
-            type: "radio",
-            label: "Size",
-            options: [
-              { label: "Large", value: 2 },
-              { label: "Small", value: 3 },
-            ],
-          },
-          align: ALIGN,
+          level: radio("Heading", "level", "Size", [[2, "Large"], [3, "Small"]]),
+          align: align("Heading"),
         },
         defaultProps: { text: "A heading", level: 2, align: "left" },
         render: draw(blocks.Heading),
@@ -223,15 +204,8 @@ export function buildConfig({ pages, current, lookOnly = false }) {
         label: "Text",
         fields: {
           html: words,
-          align: ALIGN,
-          size: {
-            type: "radio",
-            label: "Size",
-            options: [
-              { label: "Normal", value: "normal" },
-              { label: "Large", value: "large" },
-            ],
-          },
+          align: align("Text"),
+          size: radio("Text", "size", "Size", [["normal", "Normal"], ["large", "Large"]]),
         },
         defaultProps: { html: "<p>Write something here.</p>", align: "left", size: "normal" },
         render: draw(blocks.Text),
@@ -242,25 +216,9 @@ export function buildConfig({ pages, current, lookOnly = false }) {
           image: photo("Photo"),
           alt: { type: "text", label: "What the photo shows, for people who cannot see it" },
           caption: { type: "text", label: "Words under it (optional)" },
-          size: {
-            type: "radio",
-            label: "Width",
-            options: [
-              { label: "Full", value: "wide" },
-              { label: "Medium", value: "medium" },
-              { label: "Small", value: "small" },
-            ],
-          },
-          shape: {
-            type: "radio",
-            label: "Shape",
-            options: [
-              { label: "As it is", value: "natural" },
-              { label: "Wide", value: "landscape" },
-              { label: "Square", value: "square" },
-            ],
-          },
-          align: ALIGN,
+          size: radio("Image", "size", "Width", [["wide", "Full"], ["medium", "Medium"], ["small", "Small"]]),
+          shape: radio("Image", "shape", "Shape", [["natural", "As it is"], ["landscape", "Wide"], ["square", "Square"]]),
+          align: align("Image"),
         },
         defaultProps: { image: "", alt: "", caption: "", size: "wide", shape: "natural", align: "center" },
         render: draw(blocks.Image),
@@ -287,15 +245,7 @@ export function buildConfig({ pages, current, lookOnly = false }) {
         fields: {
           title: { type: "text", label: "Heading" },
           items: { type: "custom", label: "Photos", render: drawPhotos },
-          columns: {
-            type: "radio",
-            label: "Across the page",
-            options: [
-              { label: "2", value: 2 },
-              { label: "3", value: 3 },
-              { label: "4", value: 4 },
-            ],
-          },
+          columns: radio("Gallery", "columns", "Across the page", [[2, "2"], [3, "3"], [4, "4"]]),
         },
         defaultProps: { title: "Our work", items: [], columns: 3 },
         render: draw(blocks.Gallery),
@@ -305,14 +255,7 @@ export function buildConfig({ pages, current, lookOnly = false }) {
         fields: {
           title: { type: "text", label: "Heading" },
           intro: { type: "textarea", label: "Words under the heading" },
-          source: {
-            type: "radio",
-            label: "Which services",
-            options: [
-              { label: "From my price book", value: "pricebook" },
-              { label: "Typed here", value: "custom" },
-            ],
-          },
+          source: radio("Services", "source", "Which services", [["pricebook", "From my price book"], ["custom", "Typed here"]]),
           items: {
             type: "array",
             label: "Services typed here",
@@ -323,14 +266,7 @@ export function buildConfig({ pages, current, lookOnly = false }) {
             defaultItemProps: { name: "A service", description: "" },
             getItemSummary: (item) => item.name || "A service",
           },
-          columns: {
-            type: "radio",
-            label: "Across the page",
-            options: [
-              { label: "2", value: 2 },
-              { label: "3", value: 3 },
-            ],
-          },
+          columns: radio("Services", "columns", "Across the page", [[2, "2"], [3, "3"]]),
         },
         resolveFields: (data, { fields }) => {
           if (data.props?.source === "custom") return fields;
@@ -449,17 +385,10 @@ export function buildConfig({ pages, current, lookOnly = false }) {
       Columns: {
         label: "Columns",
         fields: {
-          count: {
-            type: "radio",
-            label: "How many",
-            options: [
-              { label: "2", value: 2 },
-              { label: "3", value: 3 },
-            ],
-          },
-          first: { type: "slot", disallow: ["Columns", "Hero"] },
-          second: { type: "slot", disallow: ["Columns", "Hero"] },
-          third: { type: "slot", disallow: ["Columns", "Hero"] },
+          count: radio("Columns", "count", "How many", [[2, "2"], [3, "3"]]),
+          first: slot("Columns", "first"),
+          second: slot("Columns", "second"),
+          third: slot("Columns", "third"),
         },
         defaultProps: { count: 2, first: [], second: [], third: [] },
         render: draw(blocks.EditorColumns),
@@ -467,15 +396,7 @@ export function buildConfig({ pages, current, lookOnly = false }) {
       Spacer: {
         label: "Empty space",
         fields: {
-          size: {
-            type: "radio",
-            label: "How much",
-            options: [
-              { label: "A little", value: "small" },
-              { label: "Some", value: "medium" },
-              { label: "A lot", value: "large" },
-            ],
-          },
+          size: radio("Spacer", "size", "How much", [["small", "A little"], ["medium", "Some"], ["large", "A lot"]]),
         },
         defaultProps: { size: "medium" },
         render: draw(blocks.Spacer),
