@@ -17,4 +17,4 @@ Allow: /api/public/sites/
 Allow: /api/public/site-images/
 Disallow: /
 
-Sitemap: https://crewjobtrack.com/sitemap.xml
+Sitemap: https://capleki.com/sitemap.xml
