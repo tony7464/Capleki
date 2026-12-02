@@ -66,14 +66,15 @@ export function setOnForbidden(handler) {
   onForbidden = handler;
 }
 
-export async function api(path, { method = "GET", body, skipAuth = false } = {}) {
+// headers: extra request headers, such as the If-Match of a website save.
+export async function api(path, { method = "GET", body, skipAuth = false, headers } = {}) {
   // Every write says it is JSON, even with no body: the API refuses other writes
   // with 415 (a CSRF guard; see server/app.py).
   const write = method !== "GET" && method !== "HEAD";
   const response = await fetch(apiUrl(path), {
     method,
     credentials: "include",
-    headers: write || body ? { "Content-Type": "application/json" } : undefined,
+    headers: write || body ? { "Content-Type": "application/json", ...headers } : headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   return handleResponse(response, skipAuth);

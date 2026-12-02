@@ -13,16 +13,12 @@ import { ChevronLeftIcon, ExternalIcon, ImageIcon, PlusIcon, SettingsIcon } from
 import { Modal } from "../components/ui/Modal";
 import { buttonClass } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
+import ConflictNotice from "../site/ConflictNotice";
 import PhotoLibrary from "../site/PhotoLibrary";
+import { alreadySaved, createRevisions, ifMatch, isConflict, PAGE_CHANGED, SETTINGS_CHANGED, snapshot } from "../site/saveConflict";
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext, usePhotos } from "../site/SiteContext";
 import { DEFAULT_COLOR, FONTS, isAppName, photoPath, slugProblem, starterPages, typedSlug, upgradePage, withDefaults } from "../site/siteUtils";
-
-// The part of a page's data that is saved. Compared as text to tell a real change from the
-// editor tidying what it was given.
-function snapshot(data) {
-  return JSON.stringify({ content: data?.content || [], root: data?.root || { props: {} } });
-}
 
 function fieldError(error, key) {
   const found = error?.data?.errors?.[key];
@@ -205,7 +201,7 @@ function OwnAddress({ site, domain, onDomain, error }) {
   );
 }
 
-function SiteSettingsDialog({ site, businessName, onSaved, onDeleted, onClose }) {
+function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, onClose }) {
   const start = withDefaults(site.settings, businessName);
   const photos = usePhotos();
   const [values, setValues] = useState(start);
@@ -236,7 +232,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onDeleted, onClose })
       if (slug !== site.slug) body.slug = slug;
       if (JSON.stringify(values) !== JSON.stringify(start)) body.settings = values;
       if (domain.trim() !== site.domain.name) body.domain = domain.trim();
-      if (Object.keys(body).length) onSaved((await api("/api/site", { method: "PATCH", body })).site);
+      if (Object.keys(body).length) onSaved((await api("/api/site", { method: "PATCH", body, headers: ifMatch(site.revision) })).site);
       onClose();
     } catch (err) {
       setError(err);
@@ -346,7 +342,11 @@ function SiteSettingsDialog({ site, businessName, onSaved, onDeleted, onClose })
           error={fieldError(error, "slug") || slugProblem(slug) || undefined}
         />
         {site.domain.available && <OwnAddress site={site} domain={domain} onDomain={setDomain} error={fieldError(error, "domain")} />}
-        {error && !fieldError(error, "slug") && !fieldError(error, "domain") && <ErrorMessage error={error} />}
+        {isConflict(error) ? (
+          <ConflictNotice message={SETTINGS_CHANGED} onReload={async () => { await onReload(); onClose(); }} />
+        ) : (
+          error && !fieldError(error, "slug") && !fieldError(error, "domain") && <ErrorMessage error={error} />
+        )}
         <FormActions>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={busy || Boolean(slugProblem(slug))}>{busy ? "Saving…" : "Save"}</Button>
@@ -376,7 +376,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onDeleted, onClose })
   );
 }
 
-function PageDialog({ site, page, saveFirst, onChanged, onDelete, onClose }) {
+function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, onDelete, onClose }) {
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
   const [inMenu, setInMenu] = useState(page.in_menu);
@@ -402,7 +402,8 @@ function PageDialog({ site, page, saveFirst, onChanged, onDelete, onClose }) {
       // The page's own unsaved edits go first: a new address also re-points the buttons in the saved pages.
       if (!(await saveFirst())) throw new Error(UNSAVED);
       const body = { title, in_menu: inMenu, ...(page.is_home ? {} : { slug }) };
-      await api(`/api/site/pages/${page.id}`, { method: "PATCH", body });
+      // Asked for now, not when the dialog opened: saving the page's edits just raised it.
+      await api(`/api/site/pages/${page.id}`, { method: "PATCH", body, headers: ifMatch(revisionOf(page.id)) });
       await onChanged();
       onClose();
     });
@@ -444,7 +445,11 @@ function PageDialog({ site, page, saveFirst, onChanged, onDelete, onClose }) {
         {site.published && (
           <p className="text-sm text-muted">A new name, address, or place in the menu shows on your live site after you publish.</p>
         )}
-        {error && !fieldError(error, "title") && !fieldError(error, "slug") && <ErrorMessage error={error} />}
+        {isConflict(error) ? (
+          <ConflictNotice message={PAGE_CHANGED} onReload={async () => { await onReload(); onClose(); }} />
+        ) : (
+          error && !fieldError(error, "title") && !fieldError(error, "slug") && <ErrorMessage error={error} />
+        )}
         <FormActions>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={busy || (!page.is_home && Boolean(slugProblem(slug)))}>{busy ? "Saving…" : "Save"}</Button>
@@ -562,6 +567,12 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   // Edits that are not saved yet: the newest for each page, by the page's id. And the timer that will save them.
   const pending = useRef(new Map());
   const timer = useRef(null);
+  // The newest revision known for each page: what a save says it was made from.
+  const [revisions] = useState(() => createRevisions(initial));
+  // Edits the server refused because it holds a newer copy of their page, by the page's id.
+  // They are kept, and not sent again, until the owner reloads. conflict: whether there are any.
+  const held = useRef(new Map());
+  const [conflict, setConflict] = useState(false);
   // The page in the editor, and what the server holds for it (as text).
   const shown = useRef(null);
   const lastSaved = useRef(null);
@@ -575,11 +586,17 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
 
   const page = site.pages.find((entry) => entry.id === pageId) || site.pages[0];
 
-  const reloadSite = useCallback(async () => {
-    const next = (await api("/api/site")).site;
-    setSite(next);
-    return next;
-  }, []);
+  // A fresh copy of the site from the server: its pages' revisions are noted too.
+  const takeSite = useCallback(
+    (next) => {
+      revisions.learn(next);
+      setSite(next);
+      return next;
+    },
+    [revisions],
+  );
+
+  const reloadSite = useCallback(async () => takeSite((await api("/api/site")).site), [takeSite]);
 
   const reloadExtras = useCallback(() => {
     api("/api/site/preview")
@@ -622,6 +639,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
         // Blocks made before formatted text are brought up to date here, in the editor
         // only: the page is not saved (or shown as changed) until the owner edits it.
         const data = upgradePage(got.data);
+        revisions.learnPage(got);
         shown.current = page.id;
         lastSaved.current = snapshot(data);
         setLoaded({ id: page.id, data });
@@ -630,7 +648,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
     return () => {
       cancelled = true;
     };
-  }, [page.id, version]);
+  }, [page.id, version, revisions]);
 
   // Save what is waiting. Answers whether everything is saved. Saves go one at a time, in
   // order, so an older save can never land on top of a newer one.
@@ -639,6 +657,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
     saving.current = saving.current.then(async () => {
       let lost = false;
       let tried = false;
+      const refused = held.current;
       // Until nothing is waiting: an edit made while a save was on its way is saved too,
       // so "saved" means there is nothing left to lose.
       while (pending.current.size) {
@@ -648,7 +667,12 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
         tried = true;
         setStatus("saving");
         try {
-          await api(`/api/site/pages/${pageId}`, { method: "PATCH", body: { data } });
+          const saved = await api(`/api/site/pages/${pageId}`, { method: "PATCH", body: { data }, headers: ifMatch(revisions.page(pageId)) }).catch((error) => {
+            // Refused as stale, but the server holds exactly this: an earlier try got there.
+            if (alreadySaved(error, data)) return error.data.page;
+            throw error;
+          });
+          revisions.learnPage(saved);
           landed.current += 1;
           if (pageId === shown.current) lastSaved.current = snapshot(data);
           setSite((current) => ({
@@ -658,6 +682,15 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
           }));
           setProblem(null);
         } catch (error) {
+          if (isConflict(error)) {
+            // The server holds a newer copy of this page. Saving again would overwrite it, so
+            // the edit (or a newer one already waiting) is set aside until the owner reloads.
+            refused.set(pageId, pending.current.get(pageId) || data);
+            pending.current.delete(pageId);
+            setConflict(true);
+            setProblem(null);
+            continue;
+          }
           const why = error.data?.errors?.data?.[0] || error.message;
           setStatus("error");
           if (error.status === 403 || error.status === 404) {
@@ -682,18 +715,21 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
           sending.current -= 1;
         }
       }
-      if (tried) setStatus(lost ? "error" : "saved");
-      return true;
+      if (tried || refused.size) setStatus(lost || refused.size ? "error" : "saved");
+      // Not everything is saved while an edit is set aside.
+      return !refused.size;
     });
     return saving.current;
-  }, []);
+  }, [revisions]);
 
   // Drop a page's unsaved edit and let any save on its way finish: for a page about to be deleted.
   const discard = useCallback(async (id) => {
     pending.current.delete(id);
     await saving.current;
     pending.current.delete(id);
-    if (!pending.current.size) {
+    held.current.delete(id);
+    if (!held.current.size) setConflict(false);
+    if (!pending.current.size && !held.current.size) {
       clearTimeout(timer.current);
       setStatus("saved");
       setProblem(null);
@@ -728,12 +764,29 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
     setVersion((value) => value + 1);
   }, []);
 
+  // After a conflict: load the server's copy of the site and of the page shown, and drop
+  // the edits that were set aside. The notice has asked first when there were any.
+  const reloadLatest = useCallback(async () => {
+    await reloadSite();
+    for (const id of held.current.keys()) pending.current.delete(id);
+    held.current.clear();
+    setConflict(false);
+    setProblem(null);
+    setStatus(pending.current.size ? "unsaved" : "saved");
+    restartEditor();
+  }, [reloadSite, restartEditor]);
+
   const handleChange = useCallback(
     (data) => {
       // The editor reports when it tidies the data it was given. That is not a change to
       // save. While a save is on its way it may be a real one all the same: an undo back
       // to what the server held before that save. Then it is saved again.
       if (snapshot(data) === lastSaved.current && !pending.current.has(page.id) && !sending.current) return;
+      if (held.current.has(page.id)) {
+        // Saving stopped for this page (a newer copy is on the server): keep the edit, send nothing.
+        held.current.set(page.id, { content: data.content, root: data.root });
+        return;
+      }
       pending.current.set(page.id, { content: data.content, root: data.root });
       setStatus("unsaved");
       // "Published" was true of what came before this change.
@@ -748,7 +801,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   useEffect(() => {
     gone.current = false;
     const warn = (event) => {
-      if (pending.current.size || sending.current) event.preventDefault();
+      if (pending.current.size || sending.current || held.current.size) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => {
@@ -772,7 +825,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
 
   // Back to the app: only once everything is saved, like going to another page.
   async function leave(event) {
-    if (!pending.current.size && !sending.current) return;
+    if (!pending.current.size && !sending.current && !held.current.size) return;
     event.preventDefault();
     if (await flush()) navigate("/dashboard");
   }
@@ -792,7 +845,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       if (!(await flush())) return;
       setProblem(null);
       const before = landed.current;
-      setSite((await api("/api/site/publish", { method: "POST" })).site);
+      takeSite((await api("/api/site/publish", { method: "POST" })).site);
       setNotice("Published. Your site is live.");
       // A change saved while the publish was on its way is not part of it: ask again, so the button says so.
       if (landed.current !== before) await reloadSite();
@@ -879,8 +932,9 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
           )}
         </span>
       </div>
-      {(problem || notice || site.taken_down) && (
+      {(problem || notice || conflict || site.taken_down) && (
         <div className="space-y-2 px-3 pt-2">
+          {conflict && <ConflictNotice message={PAGE_CHANGED} unsaved onReload={reloadLatest} />}
           {site.taken_down && (
             <Alert tone="warning">
               Support took this website down. You can keep working on it, but it cannot be published until support allows it again.
@@ -917,9 +971,10 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
           businessName={businessName}
           onSaved={(next) => {
             setNotice(null);
-            setSite(next);
+            takeSite(next);
             reloadExtras();
           }}
+          onReload={reloadSite}
           onDeleted={onDeleted}
           onClose={() => setDialog(null)}
         />
@@ -929,6 +984,8 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
           site={site}
           page={page}
           saveFirst={flush}
+          revisionOf={revisions.page}
+          onReload={reloadLatest}
           onChanged={async () => {
             setNotice(null);
             await reloadSite();
