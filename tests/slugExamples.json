@@ -1,0 +1,31 @@
+{
+  "slugify": [
+    ["Ann's Window & Gutter Co.", "anns-window-gutter-co"],
+    ["Ann’s Lawn Care", "anns-lawn-care"],
+    ["  ---  ", ""],
+    ["", ""],
+    ["ACME   Windows!!", "acme-windows"],
+    ["  Leading and trailing  ", "leading-and-trailing"],
+    ["under_score and.dot", "under-score-and-dot"],
+    ["Café Señor", "caf-se-or"],
+    ["Straße 7", "stra-e-7"],
+    ["Ünal & Sons", "nal-sons"],
+    ["Pro 🚀 Cleaners", "pro-cleaners"],
+    ["24/7 Plumbing", "24-7-plumbing"],
+    ["a'b’c", "abc"],
+    ["tab\tand\nnewline", "tab-and-newline"],
+    ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+    ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbb", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+    ["Home", "home"]
+  ],
+  "appName": [
+    ["Crew Job Tracker Pros", true],
+    ["crewjobtrack", true],
+    ["Capleki", true],
+    ["capleki-billing", true],
+    ["my-capleki", true],
+    ["C.a.p.l.e.k.i", true],
+    ["Crew Cuts", false],
+    ["", false]
+  ]
+}

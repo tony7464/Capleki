@@ -12,7 +12,7 @@ import { publicInvoicePath } from "../utils/invoices";
 import { formatDate, formatMoment } from "../utils/quotes";
 
 const FALLBACK_NAME = "Your invoice";
-const FOOTER = "Invoice by Crew Job Tracker · Payments by Stripe";
+const FOOTER = "Invoice by Capleki · Payments by Stripe";
 // After Stripe sends the client back, check every 2 seconds for up to a minute.
 const POLL_MS = 2000;
 const POLL_TRIES = 30;
@@ -253,7 +253,7 @@ function PublicInvoice({ token }) {
     const name = invoice?.business_name;
     document.title = name ? `${name} · Invoice ${invoice.number}` : "Invoice";
     return () => {
-      document.title = "Crew Job Tracker";
+      document.title = "Capleki";
     };
   }, [invoice?.business_name, invoice?.number]);
 

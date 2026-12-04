@@ -1,0 +1,10 @@
+{
+  "site": [
+    "account", "accounts", "admin", "api", "app", "billing", "dashboard", "help", "log-in", "login", "logout",
+    "new", "official", "password", "payment", "payments", "pricing", "privacy", "reset-password", "security",
+    "sign-in", "sign-up", "signin", "signup", "site", "sites", "sms-consent", "status", "support", "terms",
+    "verify", "verify-email", "www"
+  ],
+  "page": ["api", "assets"],
+  "appNames": ["crewjobtrack", "capleki"]
+}

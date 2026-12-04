@@ -12,7 +12,7 @@ import { formatMoment } from "../utils/quotes";
 import { homePath } from "../utils/roles";
 
 const MIN_PASSWORD = 8;
-const FOOTER = "Invite by Crew Job Tracker";
+const FOOTER = "Invite by Capleki";
 
 // The states the server reports with a code, and what to tell the invitee.
 const STATES = {
@@ -51,7 +51,7 @@ function AcceptInvite({ token }) {
         <BusinessHeading
           name={invite?.business_name}
           fallback="Join your crew"
-          subtitle={invite ? "invited you to join their crew" : "Crew Job Tracker"}
+          subtitle={invite ? "invited you to join their crew" : "Capleki"}
         />
       }
       footer={FOOTER}

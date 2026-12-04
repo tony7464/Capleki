@@ -28,7 +28,7 @@ const RETURN_MESSAGES = {
   linked: ["success", "Your Stripe account is linked. The status below is what Stripe reports now."],
   link_cancelled: ["info", "Linking was cancelled. Nothing changed."],
   link_error: ["danger", "Your Stripe account could not be linked. Start again from this page."],
-  link_in_use: ["danger", "That Stripe account is already linked to another business on Crew Job Tracker."],
+  link_in_use: ["danger", "That Stripe account is already linked to another business on Capleki."],
 };
 
 function formatChecked(iso) {
@@ -211,7 +211,7 @@ export default function SettingsPaymentsCard() {
 
         {usable && (
           <>
-            {linked && <p className="text-sm">Your own Stripe account is linked to Crew Job Tracker.</p>}
+            {linked && <p className="text-sm">Your own Stripe account is linked to Capleki.</p>}
             <ul className="space-y-1.5" aria-label="Stripe account status">
               <Check done={stripe.details_submitted}>Details submitted</Check>
               <Check done={stripe.charges_enabled}>Charges enabled</Check>
@@ -243,7 +243,7 @@ export default function SettingsPaymentsCard() {
               )}
             </div>
             <p className="text-xs text-muted">
-              Either way the money goes to your Stripe account and your bank. Crew Job Tracker never holds it and takes no fee.
+              Either way the money goes to your Stripe account and your bank. Capleki never holds it and takes no fee.
             </p>
           </div>
         )}
@@ -269,7 +269,7 @@ export default function SettingsPaymentsCard() {
               busyLabel="Disconnecting…"
               warning={
                 stripe.account_source === "linked"
-                  ? "Crew Job Tracker is unlinked from your Stripe account. The account and its money stay yours; clients cannot pay online until you connect again."
+                  ? "Capleki is unlinked from your Stripe account. The account and its money stay yours; clients cannot pay online until you connect again."
                   : "This app forgets the Stripe account. The account itself stays in Stripe, and connecting again makes a new one."
               }
               onConfirm={disconnect}
