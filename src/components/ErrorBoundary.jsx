@@ -1,7 +1,7 @@
 import { Component } from "react";
 import { isChunkLoadError, reloadForNewVersion } from "../utils/chunkReload";
 import { Button } from "./ui/Button";
-import { LogoMark } from "./ui/Logo";
+import { PinMark } from "./ui/Logo";
 
 // Catches an error thrown while drawing any page, so the visitor sees a message and a way
 // out instead of a blank white page. A page file that is gone after a deploy reloads the
@@ -30,7 +30,7 @@ export default class ErrorBoundary extends Component {
     const { plain } = this.props;
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-6 text-center">
-        {!plain && <LogoMark className="h-14 w-14" />}
+        {!plain && <PinMark className="h-14 w-14" />}
         <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">
           {newVersion ? "A new version is ready" : "Something went wrong"}
         </h1>

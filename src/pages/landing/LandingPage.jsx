@@ -13,7 +13,7 @@ import {
   RepeatIcon,
   UsersIcon,
 } from "../../components/ui/Icons";
-import { LogoMark, Wordmark } from "../../components/ui/Logo";
+import { LogoMark, PinMark, Wordmark } from "../../components/ui/Logo";
 import { CountUp, Reveal, TiltCard } from "../../components/ui/Motion";
 import { cx } from "../../components/ui/styles";
 import { prefersReducedMotion, usePrefersReducedMotion } from "../../components/ui/useMotion";
@@ -573,7 +573,7 @@ function Footer() {
     <footer className="border-t border-border">
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p className="flex items-center gap-2">
-          <LogoMark className="h-6 w-6" />© {new Date().getFullYear()} Capleki
+          <PinMark className="h-6 w-6" />© {new Date().getFullYear()} Capleki
         </p>
         <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Footer">
           <Link to="/pricing" className="hover:text-fg">
