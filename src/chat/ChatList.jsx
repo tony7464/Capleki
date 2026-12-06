@@ -6,21 +6,22 @@ import { PlusIcon } from "../components/ui/Icons";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useMinuteClock } from "../hooks";
-import { badgeText, kindLabel, listTime, previewText, serverWords, unreadWords } from "../utils/chat";
+import { SEGMENTS, badgeText, isJobChat, jobDayText, kindLabel, listTime, previewText, serverWords, unreadWords } from "../utils/chat";
 import { inSupportView } from "../utils/roles";
 import { ConversationFace } from "./ChatThread";
 import NewConversation from "./NewConversation";
-import { chatList, useChatList } from "./chatStore";
+import { chatList, chatSegment, jobChats, useChatCounts, useChatList, useChatSegment, useJobChatList } from "./chatStore";
 import { currentTime } from "./useThread";
 
 // One conversation in the list: its picture, name, the last thing said, when, and how many
 // messages are unread (as a number and in words, never by colour alone). Everyone says
 // "Whole team" and a group says "Group of 3" beside the name, so the two are told apart
-// even when a group has been named "Everyone". A link when `to` is given (the chat page,
-// with linkState as the page's state), otherwise a button calling onOpen (the corner window).
+// even when a group has been named "Everyone". A job's conversation is named after its job
+// and says the job's day there instead. A link when `to` is given (the chat page, with
+// linkState as the page's state), otherwise a button calling onOpen (the corner window).
 export function ConversationRow({ conversation, me, now, active = false, to, linkState, onOpen }) {
   const unread = conversation.unread || 0;
-  const kind = kindLabel(conversation);
+  const kind = isJobChat(conversation) ? jobDayText(conversation.job, { now }) : kindLabel(conversation);
   const Tag = to ? Link : "button";
   const props = to ? { to, state: linkState } : { type: "button", onClick: () => onOpen(conversation.id) };
   return (
@@ -69,6 +70,42 @@ export function ConversationRow({ conversation, me, now, active = false, to, lin
   );
 }
 
+// The count on a list part's button, as a number and in words.
+function CountBadge({ count }) {
+  if (!count) return null;
+  return (
+    <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-none text-primary-fg">
+      <span aria-hidden="true">{badgeText(count)}</span>
+      <span className="sr-only">, {unreadWords(count)}</span>
+    </span>
+  );
+}
+
+// The two parts of the chat list, as two 44px buttons side by side: Team (Everyone, groups
+// and direct messages) and Jobs (one conversation for each job), each with its own unread
+// count. counts: { team, jobs }. The one showing is pressed, and bolder.
+export function SegmentTabs({ segment, counts, onChange }) {
+  return (
+    <div role="group" aria-label="Show conversations for" className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+      {SEGMENTS.map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={segment === value}
+          onClick={() => onChange(value)}
+          className={cx(
+            "flex h-11 items-center justify-center gap-2 rounded-lg px-3 text-base",
+            segment === value ? "bg-surface font-semibold text-fg shadow-card" : "font-medium text-muted hover:text-fg",
+          )}
+        >
+          {label}
+          <CountBadge count={counts?.[value] || 0} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ListSkeleton() {
   return (
     <div role="status" className="space-y-3 px-2.5 py-2">
@@ -93,15 +130,17 @@ function ListSkeleton() {
 //   the opened page gets); or onOpen(id).
 // - A line at the top for someone who still has the password their owner chose, and for a
 //   support view, which never shows direct messages.
-export function ChatListView({ list, me, now, activeId = null, linkTo, linkState, onOpen, onRetry }) {
+// - jobs: this is the Jobs part. It has neither of those lines, its own words when empty,
+//   and "Show more jobs" under it while the server has older ones (onMore asks for them).
+export function ChatListView({ list, me, now, activeId = null, linkTo, linkState, onOpen, onRetry, jobs = false, onMore }) {
   return (
     <div className="space-y-2">
-      {inSupportView(me) && (
+      {!jobs && inSupportView(me) && (
         <p role="note" className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted">
           Direct messages are never shown in a support view.
         </p>
       )}
-      {me?.needs_own_password && !inSupportView(me) && (
+      {!jobs && me?.needs_own_password && !inSupportView(me) && (
         <Alert tone="info">
           <Link to="/account#change-password" className="font-medium underline underline-offset-2">
             Choose your own password to use direct messages
@@ -119,10 +158,10 @@ export function ChatListView({ list, me, now, activeId = null, linkTo, linkState
         <ListSkeleton />
       ) : list.conversations.length === 0 ? (
         <p className="px-4 py-10 text-center text-sm text-muted">
-          No conversations yet. Start one with New message.
+          {jobs ? "No job chats yet. Notes, photos and updates on your jobs show here." : "No conversations yet. Start one with New message."}
         </p>
       ) : (
-        <ul aria-label="Conversations" className="space-y-0.5">
+        <ul aria-label={jobs ? "Job conversations" : "Conversations"} className="space-y-0.5">
           {list.conversations.map((conversation) => (
             <ConversationRow
               key={conversation.id}
@@ -137,24 +176,50 @@ export function ChatListView({ list, me, now, activeId = null, linkTo, linkState
           ))}
         </ul>
       )}
+      {jobs && list.loaded && list.hasMore && (
+        <div className="flex flex-col items-center gap-1 px-3 py-2">
+          <Button variant="soft" className="h-11" onClick={onMore} disabled={list.loadingMore}>
+            {list.loadingMore ? "Loading…" : "Show more jobs"}
+          </Button>
+          {list.moreError && <p role="alert" className="text-xs font-medium text-danger">{serverWords(list.moreError)}</p>}
+        </div>
+      )}
     </div>
   );
+}
+
+// The Team part, kept up to date while it is on screen.
+function TeamChats(props) {
+  const list = useChatList();
+  return <ChatListView {...props} list={list} onRetry={chatList.refresh} />;
+}
+
+// The Jobs part, kept up to date while it is on screen.
+function JobChats(props) {
+  const list = useJobChatList();
+  return <ChatListView {...props} jobs list={list} onRetry={jobChats.refresh} onMore={jobChats.more} />;
 }
 
 // The conversation list with its "New message" button, kept up to date while it is on
 // screen. activeId lights the open conversation. onOpen(id) shows a conversation; with
 // linkTo(id) the rows are links instead and onOpen is used only after starting a new one.
 // floating: on a phone the button floats above the tab bar, within reach of a thumb.
+// It has two parts, Team and Jobs (see SegmentTabs); only the one showing asks the server.
+// A new conversation can only be started in Team: a job's conversation comes with the job.
 export default function ChatList({ activeId = null, linkTo, linkState, onOpen, floating = false }) {
   const { user } = useAuth();
-  const list = useChatList();
+  const segment = useChatSegment();
+  const counts = useChatCounts();
   const now = Math.floor(useMinuteClock(currentTime) / 60000) * 60000;
   const [picking, setPicking] = useState(false);
+  const jobs = segment === "jobs";
   const canStart = !inSupportView(user);
+  const Part = jobs ? JobChats : TeamChats;
 
   return (
     <div>
-      {canStart && (
+      <SegmentTabs segment={segment} counts={counts} onChange={chatSegment.set} />
+      {canStart && !jobs && (
         <div className={cx("mb-2 flex justify-end px-1", floating && "hidden md:flex")}>
           <Button className="h-11" onClick={() => setPicking(true)}>
             <PlusIcon />
@@ -162,8 +227,8 @@ export default function ChatList({ activeId = null, linkTo, linkState, onOpen, f
           </Button>
         </div>
       )}
-      <ChatListView list={list} me={user} now={now} activeId={activeId} linkTo={linkTo} linkState={linkState} onOpen={onOpen} onRetry={chatList.refresh} />
-      {canStart && floating && (
+      <Part me={user} now={now} activeId={activeId} linkTo={linkTo} linkState={linkState} onOpen={onOpen} />
+      {canStart && !jobs && floating && (
         <button
           type="button"
           onClick={() => setPicking(true)}

@@ -16,7 +16,7 @@ import { cx } from "./ui/styles";
 const FILTERS = [["all", "All"], ...PHOTO_KINDS];
 
 // A job's photos: take or choose photos, label them Before / After / Progress / Issue,
-// and look through them. reloadKey: bump to fetch again (after a note with photos, say).
+// and look through them. reloadKey: bump to fetch again (after the job chat changed a photo, say).
 // onChange(photos, enabled) after every load or change (enabled: photo storage is on);
 // onPhotosChanged() after this card changes them.
 export default function JobPhotos({ jobId, reloadKey = 0, defaultKind = "progress", onChange, onPhotosChanged }) {

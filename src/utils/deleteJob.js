@@ -4,8 +4,8 @@ export function deleteJobCopy(job) {
   const estimate = job?.kind === "estimate";
   const parts = [
     estimate
-      ? "Removes this visit, its notes log, photos, and materials. Its quote stays as a draft."
-      : "Removes this job, its notes log, and its photos.",
+      ? "Removes this visit, its job chat, photos, and materials. Its quote stays as a draft."
+      : "Removes this job, its job chat, and its photos.",
   ];
   if (job?.series_id) parts.push("Only this visit is removed; the rest of the repeating series stays.");
   parts.push("This cannot be undone.");

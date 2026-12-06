@@ -7,10 +7,10 @@ import ErrorMessage from "../components/ErrorMessage";
 import JobForm from "../components/JobForm";
 import ChecklistCard from "../components/ChecklistCard";
 import MaterialsCard from "../components/MaterialsCard";
-import JobNotes from "../components/JobNotes";
 import JobPhotos from "../components/JobPhotos";
 import OnMyWayCard from "../components/OnMyWayCard";
 import JobTimeCard from "../components/time/JobTimeCard";
+import JobChatCard from "../chat/JobChatCard";
 import SeriesCard from "../components/SeriesCard";
 import SignatureCard from "../components/SignatureCard";
 import VisitCard from "../components/VisitCard";
@@ -104,10 +104,10 @@ function JobDetailView({ id }) {
   const error = jobState.error || employeesState.error;
   const job = jobState.data;
   const employees = employeesState.data;
-  // Each card refreshes the other when it changes photos.
+  // The Photos card and the job chat each catch up when the other changes a photo; the
+  // chat also asks at once after anything else here writes a line into it.
   const [photosKey, setPhotosKey] = useState(0);
-  const [notesKey, setNotesKey] = useState(0);
-  const [photosEnabled, setPhotosEnabled] = useState(true);
+  const [chatKey, setChatKey] = useState(0);
 
   async function save(body) {
     jobState.setData(await api(`/api/jobs/${id}`, { method: "PATCH", body }));
@@ -127,6 +127,8 @@ function JobDetailView({ id }) {
   const crewKey = job.assignees.map((person) => person.id).join(",");
   const minutes = job.duration_minutes ?? DEFAULT_DURATION;
   const estimate = isEstimate(job);
+  // Saving the job can write a line into its chat (moved, crew changed, completed, cancelled).
+  const chatPoke = `${chatKey}-${job.status}-${job.date}-${job.time}-${crewKey}`;
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -176,7 +178,7 @@ function JobDetailView({ id }) {
       </PageHeader>
       {estimate ? (
         // An estimate visit: the customer and the visit's details and quote first, then what the
-        // crew found there (photos, materials, notes). The crew's tools sit beside.
+        // crew found there (photos, materials, the job chat). The crew's tools sit beside.
         <div className="grid items-start gap-6 lg:grid-cols-5">
           <div className="space-y-6 lg:col-span-3">
             <CustomerCard job={job} />
@@ -185,19 +187,13 @@ function JobDetailView({ id }) {
               jobId={job.id}
               reloadKey={photosKey}
               defaultKind="before"
-              onChange={(_photos, enabled) => setPhotosEnabled(enabled)}
-              onPhotosChanged={() => setNotesKey((key) => key + 1)}
+              onPhotosChanged={() => setChatKey((key) => key + 1)}
             />
             <MaterialsCard key={`materials-${job.status}`} jobId={job.id} />
-            <JobNotes
-              jobId={job.id}
-              reloadKey={notesKey}
-              photosEnabled={photosEnabled}
-              onPhotosChanged={() => setPhotosKey((key) => key + 1)}
-            />
+            <JobChatCard jobId={job.id} pokeKey={chatPoke} onPhotosChanged={() => setPhotosKey((key) => key + 1)} />
           </div>
           <div className="space-y-6 lg:col-span-2">
-            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setNotesKey((key) => key + 1)} />
+            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setChatKey((key) => key + 1)} />
             <ChecklistCard key={`checklist-${job.service_type}`} jobId={job.id} hideEmpty />
             <JobTimeCard jobId={job.id} crew={job.assignees} reloadKey={`${job.status}-${minutes}`} />
           </div>
@@ -216,23 +212,17 @@ function JobDetailView({ id }) {
           <div className="space-y-6 lg:col-span-2">
             <InvoiceCard job={job} />
             <SeriesCard job={job} employees={employees} onChanged={seriesChanged} />
-            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setNotesKey((key) => key + 1)} />
+            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setChatKey((key) => key + 1)} />
             <ChecklistCard key={`checklist-${job.service_type}`} jobId={job.id} />
             <MaterialsCard key={`materials-${job.status}`} jobId={job.id} />
             <JobTimeCard jobId={job.id} crew={job.assignees} reloadKey={`${job.status}-${minutes}`} />
             <JobPhotos
               jobId={job.id}
               reloadKey={photosKey}
-              onChange={(_photos, enabled) => setPhotosEnabled(enabled)}
-              onPhotosChanged={() => setNotesKey((key) => key + 1)}
+              onPhotosChanged={() => setChatKey((key) => key + 1)}
             />
-            <SignatureCard jobId={job.id} onSigned={() => setNotesKey((key) => key + 1)} />
-            <JobNotes
-              jobId={job.id}
-              reloadKey={notesKey}
-              photosEnabled={photosEnabled}
-              onPhotosChanged={() => setPhotosKey((key) => key + 1)}
-            />
+            <SignatureCard jobId={job.id} onSigned={() => setChatKey((key) => key + 1)} />
+            <JobChatCard jobId={job.id} pokeKey={chatPoke} onPhotosChanged={() => setPhotosKey((key) => key + 1)} />
           </div>
         </div>
       )}

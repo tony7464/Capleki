@@ -1,10 +1,26 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { getOutbox, usePolling } from "../hooks";
-import { THREAD_POLL_MS, askAgainAt, chatScope, messagesPath, newThread, nextCursor, serverWords, threadReducer } from "../utils/chat";
+import {
+  PHOTO_RETRY_MS,
+  THREAD_POLL_MS,
+  askAgainAt,
+  chatScope,
+  messagesPath,
+  newThread,
+  nextCursor,
+  oldestPhotoMessageId,
+  photoLinksDue,
+  serverWords,
+  threadReducer,
+} from "../utils/chat";
 
 // The most edits and deletes the server puts in one answer; a full answer means ask again.
 const MAX_CHANGED = 100;
+// The most messages the server gives in one page, and the most pages read to get fresh
+// photo addresses for everything shown.
+const FULL_PAGE = 100;
+const MAX_LINK_PAGES = 10;
 
 // The time right now, for useMinuteClock.
 export function currentTime() {
@@ -30,9 +46,14 @@ export function usePageVisible() {
 //   undoes a newer one; an answer for a conversation this is no longer showing is dropped.
 // - A message of this person's that the outbox has just sent is added at once.
 // - onArrive(messages): called with the new messages of each poll that has any.
-// Returns { state, gone, dispatch, retry, loadEarlier, earlierError }: state is as in
-// threadReducer (utils/chat.js); gone is true when the server says the conversation is
-// not there (deleted, or this person was taken out of it).
+// - A photo's addresses work for an hour. A thread with photos that has been open for 45
+//   minutes reads its messages again for fresh ones (also when the page comes back after
+//   a long time away), and so does a picture that fails to load.
+// Returns { state, gone, dispatch, retry, loadEarlier, earlierError, pollNow, refreshPhotos }:
+// state is as in threadReducer (utils/chat.js); gone is true when the server says the
+// conversation is not there (deleted, or this person was taken out of it); pollNow() asks
+// for what is new right away (after a photo was added on the same page, say) and stays the
+// same function; refreshPhotos() is for a picture that did not load.
 export function useThread(id, { onArrive } = {}) {
   const [state, dispatch] = useReducer(threadReducer, id, newThread);
   const [attempt, setAttempt] = useState(0);
@@ -43,6 +64,9 @@ export function useThread(id, { onArrive } = {}) {
   const busy = useRef(false);
   const quietUntil = useRef(0);
   const alive = useRef(true);
+  const linksAt = useRef(0); // when the photo addresses shown were handed out
+  const linksTried = useRef(0);
+  const linksBusy = useRef(false);
   const arrive = useRef(onArrive);
   useEffect(() => {
     arrive.current = onArrive;
@@ -61,6 +85,7 @@ export function useThread(id, { onArrive } = {}) {
         if (cancelled) return;
         cursor.current = nextCursor(cursor.current, answer);
         changes.current = Math.max(changes.current, answer.changes || 0);
+        linksAt.current = Date.now();
         dispatch({ type: "loaded", id, answer });
       })
       .catch((error) => {
@@ -73,8 +98,41 @@ export function useThread(id, { onArrive } = {}) {
     };
   }, [id, attempt]);
 
+  // Read the messages shown again, newest page first and back to the oldest photo, and
+  // keep their fresh photo addresses. One at a time, and after a failure not for a minute.
+  async function freshLinks() {
+    const oldest = oldestPhotoMessageId(state.messages);
+    if (linksBusy.current || !oldest) return;
+    linksBusy.current = true;
+    linksTried.current = Date.now();
+    try {
+      const fresh = [];
+      let before;
+      for (let page = 0; page < MAX_LINK_PAGES; page += 1) {
+        const answer = await api(messagesPath(id, { before, limit: FULL_PAGE }));
+        if (!alive.current) return;
+        const list = answer.messages || [];
+        fresh.push(...list);
+        if (!list.length || list[0].id <= oldest || !answer.has_more) break;
+        before = list[0].id;
+      }
+      linksAt.current = linksTried.current;
+      dispatch({ type: "refreshed", id, messages: fresh });
+    } catch (error) {
+      quietUntil.current = Math.max(quietUntil.current, askAgainAt(error, Date.now()));
+    } finally {
+      linksBusy.current = false;
+    }
+  }
+
+  // A picture did not load: its address may have run out.
+  function refreshPhotos() {
+    if (Date.now() - linksTried.current >= PHOTO_RETRY_MS) freshLinks();
+  }
+
   async function poll() {
     if (busy.current || Date.now() < quietUntil.current) return;
+    if (photoLinksDue(state.messages, linksAt.current, Date.now())) refreshPhotos();
     busy.current = true;
     try {
       let more = true;
@@ -95,7 +153,7 @@ export function useThread(id, { onArrive } = {}) {
     }
   }
 
-  usePolling(poll, THREAD_POLL_MS, { enabled: state.status === "ready" && !gone });
+  const pollNow = usePolling(poll, THREAD_POLL_MS, { enabled: state.status === "ready" && !gone });
 
   useEffect(() => {
     const scope = chatScope(id);
@@ -123,7 +181,34 @@ export function useThread(id, { onArrive } = {}) {
     }
   }
 
-  return { state, gone, dispatch, retry, loadEarlier, earlierError };
+  return { state, gone, dispatch, retry, loadEarlier, earlierError, pollNow, refreshPhotos };
+}
+
+// True while this element is on screen (always true when it is not being watched, or the
+// browser cannot say). For a thread that sits part way down a longer page: give it the
+// small mark under the newest message, so the messages only count as read once the newest
+// one has really been scrolled to, inside the thread's own window and on the page.
+// element: the DOM element itself (keep it in state with a callback ref), or null while
+// it is not drawn; then, and until the browser has said where it is, it counts as off screen.
+// The bottom strip of the screen does not count: on a phone the tab bar covers it.
+const COVERED_BOTTOM_PX = 72;
+
+export function useInView(element, enabled = true) {
+  const watched = enabled && typeof IntersectionObserver === "function";
+  const [seen, setSeen] = useState(null); // the element last reported as on screen
+  useEffect(() => {
+    if (!watched || !element) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const latest = entries[entries.length - 1];
+        setSeen(latest?.isIntersecting ? element : null);
+      },
+      { rootMargin: `0px 0px -${COVERED_BOTTOM_PX}px 0px` },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element, watched]);
+  return !watched || (element !== null && seen === element);
 }
 
 // Calls onClose on Escape or a press outside ref's element, while open. For small menus.

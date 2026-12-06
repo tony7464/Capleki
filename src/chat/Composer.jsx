@@ -13,8 +13,11 @@ import { chatDrafts } from "./chatStore";
 //   back if the message could not be kept for sending. Nothing is cut off at the limit:
 //   past 4000 characters the counter says by how much and Send waits.
 // - canPost false: no box, only the reason (the server's own words when it gave any).
+// - embedded: inside a card on a longer page (the Job chat card), not at the bottom of
+//   the screen, so no room is left under it for the phone's home bar, and its bottom
+//   corners are rounded like the card's (nothing around it cuts them off).
 // onSend(body) resolves to { error }: error is a sentence when the message was not kept.
-export function Composer({ conversationId, canPost = true, reason, enterSends = false, autoFocus = false, onSend }) {
+export function Composer({ conversationId, canPost = true, reason, enterSends = false, autoFocus = false, embedded = false, onSend }) {
   const [text, setText] = useState(() => chatDrafts.get(conversationId));
   const [error, setError] = useState("");
   const input = useRef(null);
@@ -36,7 +39,7 @@ export function Composer({ conversationId, canPost = true, reason, enterSends = 
 
   if (!canPost) {
     return (
-      <div className="border-t border-border bg-surface px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className={cx("border-t border-border bg-surface px-3 py-3", embedded ? "rounded-b-2xl" : "pb-[max(0.75rem,env(safe-area-inset-bottom))]")}>
         <p role="note" className="flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-muted">
           <InfoIcon className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{reason || "You cannot send messages here."}</span>
@@ -67,7 +70,7 @@ export function Composer({ conversationId, canPost = true, reason, enterSends = 
         event.preventDefault();
         submit();
       }}
-      className="border-t border-border bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className={cx("border-t border-border bg-surface px-3 pt-2", embedded ? "rounded-b-2xl pb-2" : "pb-[max(0.5rem,env(safe-area-inset-bottom))]")}
     >
       {error && <p role="alert" className="mb-1.5 text-sm font-medium text-danger">{error}</p>}
       <div className="flex items-end gap-2">

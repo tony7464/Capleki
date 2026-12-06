@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { ExternalIcon, MinusIcon, XIcon } from "../components/ui/Icons";
+import { Button } from "../components/ui/Button";
+import { ChevronLeftIcon, ExternalIcon, MinusIcon, XIcon } from "../components/ui/Icons";
 import { cx } from "../components/ui/styles";
 import { badgeText, unreadWords } from "../utils/chat";
 import ChatList from "./ChatList";
 import ChatThread from "./ChatThread";
-import { CHAT_BUTTON_ID, chatDock, useChatDock, useChatUnread } from "./chatStore";
+import { CHAT_BUTTON_ID, JOB_CHAT_CARD_ID, chatDock, useChatDock, useChatUnread, usePageChats } from "./chatStore";
 import { chatIconButton } from "./chatStyles";
 
 function close() {
@@ -30,16 +31,46 @@ function WindowButtons({ fullPage }) {
   );
 }
 
+// Fold the window down and bring the page's own Job chat card into view.
+function showOnPage() {
+  chatDock.minimize();
+  document.getElementById(JOB_CHAT_CARD_ID)?.scrollIntoView({ block: "center" });
+}
+
+// What the window shows in place of a conversation that the page behind it is already
+// showing (a job's page, in its Job chat card). One conversation is only ever drawn once:
+// two copies would each ask the server and mark messages read on their own, and a change
+// made in one would lag in the other.
+export function OnPageNotice({ onBack, onShow, actions }) {
+  return (
+    <>
+      <header className="flex items-center gap-1 border-b border-border px-1.5 py-1.5">
+        <button type="button" onClick={onBack} aria-label="Back to conversations" className={chatIconButton}>
+          <ChevronLeftIcon className="h-5 w-5" />
+        </button>
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-fg">Job chat</h2>
+        {actions}
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+        <p className="text-sm text-muted">This chat is open on the job page, under Job chat.</p>
+        <Button variant="secondary" className="h-11" onClick={onShow}>Show it there</Button>
+      </div>
+    </>
+  );
+}
+
 // The chat window in the bottom right corner of a computer screen, about 380 by 560. It
 // shows the conversation list, then a conversation inside the same window, and can be
 // folded down to its title bar or closed. It is drawn by the app's layout (ChatShell), so
-// it stays open while the person moves between pages.
+// it stays open while the person moves between pages. A conversation the page is showing
+// itself is not drawn here a second time (see OnPageNotice).
 export default function ChatDock() {
   const dock = useChatDock();
   const unread = useChatUnread();
   const box = useRef(null);
   const restore = useRef(null);
   const { minimized, conversationId } = dock;
+  const onPage = usePageChats().includes(conversationId);
 
   // Focus stays in the window. Folding it down takes away the button that was pressed, so
   // focus goes to the title bar's button that opens it again. Opening the window, or going
@@ -48,7 +79,7 @@ export default function ChatDock() {
   useEffect(() => {
     if (minimized) restore.current?.focus();
     else if (conversationId === null || !box.current?.contains(document.activeElement)) box.current?.focus();
-  }, [minimized, conversationId]);
+  }, [minimized, conversationId, onPage]);
 
   return (
     <aside
@@ -93,6 +124,12 @@ export default function ChatDock() {
             <ChatList onOpen={chatDock.show} />
           </div>
         </>
+      ) : onPage ? (
+        <OnPageNotice
+          onBack={() => chatDock.show(null)}
+          onShow={showOnPage}
+          actions={<WindowButtons fullPage={`/chat/${conversationId}`} />}
+        />
       ) : (
         <ChatThread
           key={conversationId}

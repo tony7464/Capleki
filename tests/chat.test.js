@@ -691,6 +691,10 @@ test("after \"too many tries\" the server is left alone for as long as it asked"
 
 // ---- The shared conversation list ------------------------------------------------------
 
+// What a list store holds with nobody signed in. The last three are for a list that comes
+// a page at a time (the Jobs list); a whole list never has more.
+const NOBODY_LIST = { who: null, loaded: false, loading: false, error: null, conversations: [], hasMore: false, loadingMore: false, moreError: null };
+
 // A list store on a pretend page. Each request waits in `asks` until the test answers it.
 function setup(options = {}) {
   const browser = fakeBrowser(options);
@@ -710,7 +714,7 @@ function setup(options = {}) {
 
 test("the list is asked for only while someone is signed in and a list is on screen", async () => {
   const { browser, asks, store } = setup();
-  assert.deepEqual(store.getSnapshot(), { who: null, loaded: false, loading: false, error: null, conversations: [] });
+  assert.deepEqual(store.getSnapshot(), NOBODY_LIST);
   // Signed in, and something only reading the snapshot (a badge, an open thread): no request.
   store.setIdentity("1");
   await settle();
@@ -884,7 +888,7 @@ test("signing out or changing company clears the list and drops answers on their
   await settle();
   assert.deepEqual(store.getSnapshot().conversations.map((item) => item.id), [4]);
   store.setIdentity(null);
-  assert.deepEqual(store.getSnapshot(), { who: null, loaded: false, loading: false, error: null, conversations: [] });
+  assert.deepEqual(store.getSnapshot(), NOBODY_LIST);
   assert.equal(browser.timers.running(), 0);
   // Nothing is kept for nobody.
   store.upsert(conversation(9));

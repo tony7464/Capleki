@@ -2,30 +2,101 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { useAuth } from "../context/useAuth";
 import { getOutbox, refreshWhatsNew, registerSender, useOutboxOwner, usePolling, useWhatsNew, whatsNewStore } from "../hooks";
-import { CONVERSATION_RETRY_MS, askAgainAt, createDraftStore, isGone, totalUnread, withServerWords } from "../utils/chat";
-import { createChatListStore, createDockStore } from "../utils/chatList";
+import {
+  CONVERSATION_RETRY_MS,
+  askAgainAt,
+  chatCounts,
+  conversationStale,
+  createDraftStore,
+  isGone,
+  isJobChat,
+  jobConversationPath,
+  jobsListPath,
+  newerConversation,
+  totalUnread,
+  withServerWords,
+} from "../utils/chat";
+import { createChatListStore, createDockStore, createOnPageStore, createSegmentStore } from "../utils/chatList";
 import { whatsNewIdentity } from "../utils/whatsNew";
 
 // Team chat's shared state. This small file is loaded with the app (the chat screens
-// themselves load on first use): it holds the one conversation list, the corner window's
-// state, unsent drafts, and how a chat message in the outbox is sent.
+// themselves load on first use): it holds the team's conversation list, the list of jobs'
+// conversations, the corner window's state, unsent drafts, and how a chat message in the
+// outbox is sent.
 
 // The id of the Chat button in the top bar: focus goes back to it when the chat window closes.
 export const CHAT_BUTTON_ID = "chat-button";
+// The id of the Job chat card on a job's page, for scrolling to it.
+export const JOB_CHAT_CARD_ID = "job-chat";
 
-// The number on the Chat badges, set right away (the next whats_new answer confirms it).
-function showUnread(total) {
-  const news = whatsNewStore.getSnapshot();
-  if (news.who === null || (news.data.chat?.unread || 0) === total) return;
-  whatsNewStore.set("chat", { unread: total });
+// When each job's conversation was last read from the server, by id (see conversationStale).
+const fetchedAt = new Map();
+function noteFetched(conversation) {
+  if (isJobChat(conversation) && conversation.id) fetchedAt.set(conversation.id, Date.now());
 }
 
-// The conversation list for the whole app (see createChatListStore in utils/chatList.js).
-// A whole list from the server is the freshest count there is, so the badges follow it.
+// The numbers on the Chat badges, set right away (the next whats_new answer confirms them).
+// change: { unread } for the team's conversations, { jobs_unread } for the jobs'. The other
+// number is kept as it is.
+function showUnread(change) {
+  const news = whatsNewStore.getSnapshot();
+  if (news.who === null) return;
+  const shown = news.data.chat || {};
+  if (Object.keys(change).every((key) => (shown[key] || 0) === change[key])) return;
+  whatsNewStore.set("chat", { ...shown, ...change });
+}
+
+// The team's conversation list for the whole app (see createChatListStore in
+// utils/chatList.js): Everyone, groups and direct messages. A whole list from the server is
+// the freshest count there is, so the badges follow it.
 export const chatList = createChatListStore({
   load: () => api("/api/chat/conversations"),
-  onAnswer: (conversations) => showUnread(totalUnread(conversations)),
+  onAnswer: (conversations) => showUnread({ unread: totalUnread(conversations) }),
 });
+
+// The Jobs part of the list: the conversations of this person's jobs, newest activity
+// first, a page at a time. Its unread number comes from whats_new alone, because this list
+// is only ever a part of what the server counts.
+export const jobChats = createChatListStore({
+  paged: true,
+  load: (cursor) => api(jobsListPath({ cursor })),
+  onAnswer: (conversations) => conversations.forEach(noteFetched),
+});
+
+// Job conversations that are open somewhere (a job's page, a thread), by id. A job's page
+// can open one that the Jobs list does not show: a job with nothing said yet, or a visit a
+// manager is not on. This store is never watched, so it asks the server nothing by itself.
+export const openJobChats = createChatListStore({ load: async () => [] });
+
+// Which part of the list is showing, "team" or "jobs" (see createSegmentStore).
+export const chatSegment = createSegmentStore();
+
+// The conversations a page is showing itself (a job's page, in its Job chat card). The
+// corner window does not draw a second thread for one of these (see createOnPageStore).
+export const pageChats = createOnPageStore();
+export function usePageChats() {
+  return useSyncExternalStore(pageChats.subscribe, pageChats.getSnapshot, pageChats.getSnapshot);
+}
+
+// Put a conversation the server just sent where it belongs: a job's among the open job
+// conversations (and over its row in the Jobs list, when it has one), any other in the
+// team's list.
+function keepConversation(conversation) {
+  noteFetched(conversation);
+  if (!isJobChat(conversation)) {
+    chatList.upsert(conversation);
+    return;
+  }
+  openJobChats.upsert(conversation);
+  jobChats.update(conversation);
+}
+
+// Take a conversation that is not there any more out of every list.
+export function forgetConversation(id) {
+  chatList.remove(id);
+  jobChats.remove(id);
+  openJobChats.remove(id);
+}
 
 // The chat window in the corner of a computer screen (see createDockStore).
 export const chatDock = createDockStore();
@@ -55,20 +126,34 @@ export function useChatIdentity() {
   const who = whatsNewIdentity(auth?.user);
   useEffect(() => {
     chatList.setIdentity(who);
+    jobChats.setIdentity(who);
+    openJobChats.setIdentity(who);
     chatDrafts.setOwner(who);
     if (who !== lastWho) {
       lastWho = who;
+      fetchedAt.clear();
       chatDock.reset();
+      chatSegment.reset();
     }
   }, [who]);
   return who;
 }
 
-// Unread chat messages for the badges, from the app's one whats_new request (so showing a
-// badge asks the server nothing extra). key: a pathname, to ask again on a page change.
-export function useChatUnread(key) {
+// Unread chat messages, from the app's one whats_new request (so showing a badge asks the
+// server nothing extra): { team, jobs, total }. key: a pathname, to ask again on a page change.
+export function useChatCounts(key) {
   const data = useWhatsNew({ key });
-  return data.chat?.unread || 0;
+  return chatCounts(data.chat);
+}
+
+// The number on the Chat tab and the top bar's Chat button: team and jobs together.
+export function useChatUnread(key) {
+  return useChatCounts(key).total;
+}
+
+// Which part of the list is showing: "team" or "jobs".
+export function useChatSegment() {
+  return useSyncExternalStore(chatSegment.subscribe, chatSegment.getSnapshot, chatSegment.getSnapshot);
 }
 
 // The corner window's state: { open, minimized, conversationId }.
@@ -85,22 +170,40 @@ export function useChatShell() {
   useEffect(() => {
     if (who === null) return undefined;
     return getOutbox().onSent((item, message) => {
-      if (item.kind === "chat") chatList.noteSent(message);
+      if (item.kind !== "chat") return;
+      chatList.noteSent(message);
+      jobChats.noteSent(message);
+      openJobChats.noteSent(message);
     });
   }, [who]);
 }
 
-// The conversation list, for a screen that shows it: { who, loaded, loading, error,
+// The team's conversation list, for a screen that shows it: { who, loaded, loading, error,
 // conversations }. While this is on screen the list is asked for every 20 seconds (only
 // while the page is showing), and again whenever whats_new reports a different unread count.
 export function useChatList() {
   const who = useChatIdentity();
   const snapshot = useSyncExternalStore(chatList.subscribe, chatList.getSnapshot, chatList.getSnapshot);
-  const unread = useChatUnread();
+  const unread = useChatCounts().team;
   useEffect(() => (who === null ? undefined : chatList.watch()), [who]);
   useEffect(() => {
     const list = chatList.getSnapshot();
     if (list.loaded && totalUnread(list.conversations) !== unread) chatList.refresh();
+  }, [unread]);
+  return snapshot;
+}
+
+// The Jobs list, for a screen that shows it: the same shape, plus { hasMore, loadingMore,
+// moreError } for its older pages (jobChats.more() asks for the next one). Asked for every
+// 20 seconds while it is on screen, and again whenever whats_new reports a different
+// number of unread job messages.
+export function useJobChatList() {
+  const who = useChatIdentity();
+  const snapshot = useSyncExternalStore(jobChats.subscribe, jobChats.getSnapshot, jobChats.getSnapshot);
+  const unread = useChatCounts().jobs;
+  useEffect(() => (who === null ? undefined : jobChats.watch()), [who]);
+  useEffect(() => {
+    if (jobChats.getSnapshot().loaded) jobChats.refresh();
   }, [unread]);
   return snapshot;
 }
@@ -114,14 +217,18 @@ export function refreshConversation(id) {
   conversationAsks.set(id, number);
   const who = chatList.getSnapshot().who;
   return api(`/api/chat/conversations/${id}`).then((conversation) => {
-    if (conversationAsks.get(id) === number && chatList.getSnapshot().who === who) chatList.upsert(conversation);
+    if (conversationAsks.get(id) === number && chatList.getSnapshot().who === who) keepConversation(conversation);
     return conversation;
   });
 }
 
-// One conversation by id, from the shared list: { conversation, error, loadError, retry }.
-// When the list does not have it (a thread opened on its own, or a link to one), it alone
-// is asked for. It does not make the list poll.
+// One conversation by id, from the shared lists: { conversation, error, loadError, retry }.
+// When they do not have it (a thread opened on its own, or a link to one), it alone is
+// asked for. It does not make a list poll. A job's conversation is looked for among the
+// open job conversations, where its page or an earlier ask put it, and in the Jobs list;
+// the copy that is further along is used (the list's when neither is). One that has not
+// been read from the server for a while is read again when the thread opens, so the
+// job's day and whether this person may write are never left as they were on an earlier visit.
 // - error: the server says it is not there (404): deleted, or this person is not in it.
 // - loadError: it could not be asked for (no signal, a busy server, "too many tries"). That
 //   says nothing about the conversation, so it is asked for again every few seconds while
@@ -130,7 +237,11 @@ export function refreshConversation(id) {
 export function useConversation(id) {
   const who = useChatIdentity();
   const snapshot = useSyncExternalStore(chatList.subscribe, chatList.getSnapshot, chatList.getSnapshot);
-  const conversation = snapshot.conversations.find((item) => item.id === id) || null;
+  const opened = useSyncExternalStore(openJobChats.subscribe, openJobChats.getSnapshot, openJobChats.getSnapshot);
+  const listed = useSyncExternalStore(jobChats.subscribe, jobChats.getSnapshot, jobChats.getSnapshot);
+  const byId = (item) => item.id === id;
+  const conversation =
+    snapshot.conversations.find(byId) || newerConversation(opened.conversations.find(byId), listed.conversations.find(byId));
   const [missing, setMissing] = useState(null);
   const [failed, setFailed] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -156,6 +267,14 @@ export function useConversation(id) {
     };
   }, [id, has, waiting, who, attempt]);
 
+  // A job's conversation kept from an earlier visit: read it again, once, as the thread opens.
+  const job = isJobChat(conversation);
+  useEffect(() => {
+    if (!job || who === null) return;
+    const held = [openJobChats, jobChats].map((store) => store.getSnapshot().conversations.find((item) => item.id === id));
+    if (conversationStale(held[0] || held[1], fetchedAt.get(id))) refreshConversation(id).catch(() => {});
+  }, [id, job, who]);
+
   const gone = !has && missing?.id === id;
   const stuck = !has && !gone && failed?.id === id;
   const [retry] = useState(() => () => setAttempt((count) => count + 1));
@@ -170,19 +289,63 @@ export function useConversation(id) {
   return { conversation, error: gone ? missing.error : null, loadError: stuck ? failed.error : null, retry };
 }
 
+// A job's conversation, for the job's page: { conversation, error, retry }. Asked for once
+// when the page opens (GET /api/jobs/<id>/conversation, which makes it when the job has
+// none yet) and kept among the open job conversations, so the thread drawn from it asks
+// for nothing twice. A support view of a job with no conversation gets one with id null:
+// there is nothing to open, only "nothing here yet" to show.
+export function useJobConversation(jobId) {
+  const who = useChatIdentity();
+  const [found, setFound] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (who === null) return undefined;
+    let cancelled = false;
+    api(jobConversationPath(jobId)).then(
+      (conversation) => {
+        if (cancelled) return;
+        noteFetched(conversation);
+        if (conversation?.id) {
+          openJobChats.upsert(conversation);
+          jobChats.update(conversation);
+        }
+        setFound({ jobId, conversation, error: null });
+      },
+      (error) => {
+        if (!cancelled) setFound({ jobId, conversation: null, error });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, who, attempt]);
+  const [retry] = useState(() => () => {
+    setFound(null);
+    setAttempt((count) => count + 1);
+  });
+  const mine = found?.jobId === jobId ? found : null;
+  return { conversation: mine?.conversation || null, error: mine?.error || null, retry };
+}
+
 // Tell the server this person has read a conversation up to a message, and show it at
-// once: that conversation's count goes to zero in the list and comes off the Chat badges.
+// once: that conversation's count goes to zero in the lists and comes off the Chat badges
+// (a job's comes off the Jobs count when the Jobs list has it; whats_new is asked again
+// either way, and its answer is what stays).
 export async function markRead(conversationId, messageId) {
   const answer = await api(`/api/chat/conversations/${conversationId}/read`, {
     method: "POST",
     body: { message_id: messageId },
   });
-  const before = chatList.getSnapshot().conversations.find((item) => item.id === conversationId);
-  chatList.markRead(conversationId, answer?.last_read_message_id || messageId);
-  if (before?.unread && !before.muted) {
-    const shown = whatsNewStore.getSnapshot().data.chat?.unread || 0;
-    showUnread(Math.max(0, shown - before.unread));
-  }
+  const read = answer?.last_read_message_id || messageId;
+  const held = (store) => store.getSnapshot().conversations.find((item) => item.id === conversationId);
+  const team = held(chatList);
+  const job = held(jobChats);
+  chatList.markRead(conversationId, read);
+  jobChats.markRead(conversationId, read);
+  openJobChats.markRead(conversationId, read);
+  const shown = chatCounts(whatsNewStore.getSnapshot().data.chat);
+  if (team?.unread && !team.muted) showUnread({ unread: Math.max(0, shown.team - team.unread) });
+  if (job?.unread) showUnread({ jobs_unread: Math.max(0, shown.jobs - job.unread) });
   refreshWhatsNew();
   return answer;
 }

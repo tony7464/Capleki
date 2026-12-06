@@ -1,3 +1,5 @@
+import { hasClientAccess, inSupportView, isOwner } from "./roles.js";
+
 // Team chat, the parts with no screen: putting messages in order without showing one twice,
 // applying edits and deletes, grouping a thread by day and by person, the words and times
 // the list shows, turning web addresses into safe links, and unsent drafts.
@@ -26,6 +28,28 @@ export const CONVERSATION_RETRY_MS = 8000;
 // A search box shows in the people picker when there are more people than this.
 export const PEOPLE_SEARCH_FROM = 8;
 
+// How many jobs' conversations the Jobs list asks for at a time.
+export const JOBS_PAGE = 30;
+
+// How many messages the Job chat card shows on a phone (the full chat has them all).
+export const JOB_CARD_TAIL = 5;
+
+// The Job chat card is a window that scrolls inside only on a computer: a wide and tall
+// enough screen with a mouse. A phone held sideways, or a tablet, gets the phone's card,
+// where the page does all the scrolling.
+export const JOB_CARD_WINDOW = "(min-width: 48rem) and (min-height: 40rem) and (hover: hover) and (pointer: fine)";
+
+// A photo's addresses stop working an hour after the server hands them out. A thread that
+// has been open this long asks for fresh ones; a picture that fails to load asks too, but
+// not more often than the second number.
+export const PHOTO_LINK_MS = 45 * 60 * 1000;
+export const PHOTO_RETRY_MS = 60 * 1000;
+
+// A job's conversation held longer than this is read again when a thread opens on it: the
+// job may have moved to another day, or sending may have been turned off, since. A little
+// longer than the list's own asking, so a row just opened from the list is never read twice.
+export const CONVERSATION_FRESH_MS = 30000;
+
 const DAY_MS = 86400000;
 
 // The outbox scope for one conversation's unsent messages.
@@ -43,6 +67,53 @@ export function messagesPath(conversationId, { after, before, changesSince, limi
   if (limit) params.set("limit", String(limit));
   const query = params.toString();
   return `/api/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`;
+}
+
+// ---- A job's conversation ----------------------------------------------------------
+
+// Where a job's page asks for the job's conversation.
+export function jobConversationPath(jobId) {
+  return `/api/jobs/${jobId}/conversation`;
+}
+
+// Where the Jobs list is asked for: the newest page, or the page after cursor.
+export function jobsListPath({ cursor, limit = JOBS_PAGE } = {}) {
+  const params = new URLSearchParams({ scope: "jobs", limit: String(limit) });
+  if (cursor) params.set("cursor", String(cursor));
+  return `/api/chat/conversations?${params}`;
+}
+
+// Whether this is a job's conversation (not Everyone, a group or a direct one).
+export function isJobChat(conversation) {
+  return conversation?.kind === "job";
+}
+
+// The job's page for this person: the owner's page for the owner, the crew's for anyone else.
+export function jobPagePath(user, jobId) {
+  return isOwner(user) ? `/jobs/${jobId}` : `/my-jobs/${jobId}`;
+}
+
+// The words on the link from a job's conversation back to its page.
+export function jobPageWords(job) {
+  return job?.kind === "estimate" ? "Open visit" : "Open job";
+}
+
+// Whether this person may remove anyone's message here at any time: the owner and managers,
+// in a job's conversation only. (The server decides; this picks which messages get a menu.)
+export function canRemoveAny(conversation, user) {
+  return isJobChat(conversation) && hasClientAccess(user) && !inSupportView(user);
+}
+
+// The two parts of the chat list, and the unread counts the app's whats_new answer has for
+// them: { team, jobs, total }. The Chat tab and the top bar show the total.
+export const SEGMENTS = Object.freeze([
+  ["team", "Team"],
+  ["jobs", "Jobs"],
+]);
+export function chatCounts(chat) {
+  const team = Math.max(0, Number(chat?.unread) || 0);
+  const jobs = Math.max(0, Number(chat?.jobs_unread) || 0);
+  return { team, jobs, total: team + jobs };
 }
 
 // The server's own words for an error, without field names ("Direct messages are turned off
@@ -146,6 +217,42 @@ export function noteOwnMessage(list, message, myName) {
   });
 }
 
+// The Jobs list after an answer for its newest page ({ conversations, next_cursor }). With
+// no next_cursor the answer is the whole list. Otherwise older pages already shown stay
+// under it; a job that should be inside the page and is not there has gone (deleted, or no
+// longer this person's) and is dropped.
+export function mergeJobPage(held, answer) {
+  const page = Array.isArray(answer?.conversations) ? answer.conversations : [];
+  if (!answer?.next_cursor || !page.length) return sortConversations(page);
+  const ids = new Set(page.map((item) => item.id));
+  const oldest = Math.min(...page.map(activityOf));
+  const older = (held || []).filter((item) => !ids.has(item.id) && activityOf(item) < oldest);
+  return sortConversations([...page, ...older]);
+}
+
+// The Jobs list with an older page put under it, each job once (the newer copy wins).
+export function addJobPage(held, answer) {
+  const page = Array.isArray(answer?.conversations) ? answer.conversations : [];
+  const ids = new Set(page.map((item) => item.id));
+  return sortConversations([...(held || []).filter((item) => !ids.has(item.id)), ...page]);
+}
+
+// Which of two copies of one conversation to show: the one further along (a newer last
+// message, then more changes). When neither is, the second: pass the copy that was asked
+// for most recently, or the list's, last. Either may be missing.
+export function newerConversation(first, second) {
+  if (!first || !second) return second || first || null;
+  const reach = (conversation) => [conversation.last_message?.id || 0, conversation.changes || 0];
+  const [a, b] = [reach(first), reach(second)];
+  return a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]) ? first : second;
+}
+
+// Whether a job's conversation held since fetchedAt should be read again before a thread
+// is drawn from it. Only a job's: the team's conversations come with the list.
+export function conversationStale(conversation, fetchedAt, now = Date.now()) {
+  return isJobChat(conversation) && now - (fetchedAt || 0) > CONVERSATION_FRESH_MS;
+}
+
 // Unread messages across the list, muted conversations left out (as the server counts).
 export function totalUnread(list) {
   return (list || []).reduce((sum, item) => sum + (item.muted ? 0 : item.unread || 0), 0);
@@ -178,6 +285,7 @@ export function historyHidden(conversation) {
 // The words in the middle of a conversation with no messages to show.
 export function emptyThreadWords(conversation) {
   if (historyHidden(conversation)) return "Messages from before your password was reset are hidden on your account.";
+  if (isJobChat(conversation)) return "Nothing here yet. Notes, photos and updates on this job show here.";
   return conversation?.can_post === false ? "No messages yet." : "No messages yet. Say hello.";
 }
 
@@ -270,6 +378,19 @@ export function listTime(iso, { now = Date.now(), locale, timeZone } = {}) {
   );
 }
 
+// A job's own day ("2026-12-08") as the list and the thread header show it: "Tue, Dec 8",
+// with the year when it is not this year. "" when there is none.
+export function jobDayText(job, { now = Date.now(), locale } = {}) {
+  const [year, month, day] = String(job?.date || "").split("-").map(Number);
+  if (!year || !month || !day) return "";
+  const sameYear = year === new Date(now).getUTCFullYear();
+  return formatter(
+    locale,
+    "UTC",
+    sameYear ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" },
+  ).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
 // The words on a day divider in a thread: "Today", "Yesterday", or the date.
 export function dayLabel(time, { now = Date.now(), locale, timeZone } = {}) {
   const today = dayKey(now, { timeZone });
@@ -293,8 +414,30 @@ function version(message) {
   return timeOf(message.edited_at);
 }
 
+// A photo's label and caption can change after it was added, and so can who may change it.
+// Its addresses change too: each one the server hands out works for an hour, so a newer
+// copy's addresses are always the ones to keep.
+function samePhoto(a, b) {
+  if (!a || !b) return !a && !b;
+  return (
+    a.id === b.id &&
+    a.kind === b.kind &&
+    a.caption === b.caption &&
+    a.can_edit === b.can_edit &&
+    a.url === b.url &&
+    a.thumb_url === b.thumb_url
+  );
+}
+
 function sameShown(a, b) {
-  return a.body === b.body && a.deleted === b.deleted && a.edited_at === b.edited_at && a.can_edit === b.can_edit;
+  return (
+    a.body === b.body &&
+    a.deleted === b.deleted &&
+    a.edited_at === b.edited_at &&
+    a.can_edit === b.can_edit &&
+    a.can_delete === b.can_delete &&
+    samePhoto(a.photo, b.photo)
+  );
 }
 
 // Which copy of one message to keep: the further along one, so a late answer never undoes a
@@ -352,6 +495,73 @@ export function canEditNow(message, now = Date.now()) {
   return now - timeOf(message.created_at) < EDIT_WINDOW_MS;
 }
 
+// What this person can do to take a message away right now, or null for nothing:
+// - "delete": their own typed message within 15 minutes, or a photo they added.
+// - "remove": someone else's message or photo, or their own after the 15 minutes, where the
+//   server lets them (removeAny: the owner and managers in a job's conversation; for a
+//   photo, whoever may delete the photo itself).
+// A line the app wrote and a message already deleted can never be taken away.
+export function deleteAction(message, { now = Date.now(), removeAny = false } = {}) {
+  if (!message || message.deleted || message.kind === "system") return null;
+  // An answer from before the server sent can_delete: only the author's 15 minutes.
+  if (!(message.can_delete ?? message.can_edit)) return null;
+  if (message.kind === "photo") return message.mine ? "delete" : "remove";
+  if (message.mine && now - timeOf(message.created_at) < EDIT_WINDOW_MS) return "delete";
+  return removeAny ? "remove" : null;
+}
+
+// The words that go with deleteAction: the menu line, the question asked first, what it
+// means for everyone else, and the button while it happens.
+export function removalWords(message, action) {
+  const verb = action === "remove" ? "Remove" : "Delete";
+  const busy = action === "remove" ? "Removing…" : "Deleting…";
+  if (message?.kind === "photo") {
+    return {
+      action: verb,
+      title: `${verb} this photo?`,
+      detail: "It is deleted from the job for everyone. This cannot be undone.",
+      busy,
+    };
+  }
+  return {
+    action: verb,
+    title: `${verb} this message?`,
+    detail:
+      action === "remove"
+        ? "Everyone on the job will see that a message was removed."
+        : "Everyone in the conversation will see that a message was deleted.",
+    busy,
+  };
+}
+
+// The photos in a thread, oldest first, for looking through them one at a time.
+export function threadPhotos(messages) {
+  return messages.filter((message) => message.kind === "photo" && !message.deleted && message.photo).map((message) => message.photo);
+}
+
+// Whether a thread's photo addresses are due to be asked for again: it shows a photo, and
+// the addresses it has were handed out at freshAt, long enough ago to stop working soon.
+export function photoLinksDue(messages, freshAt, now = Date.now()) {
+  return now - (freshAt || 0) >= PHOTO_LINK_MS && threadPhotos(messages).length > 0;
+}
+
+// The id of the oldest message shown that still has its photo, or 0.
+export function oldestPhotoMessageId(messages) {
+  return messages.find((message) => message.kind === "photo" && !message.deleted && message.photo)?.id || 0;
+}
+
+// A photo message after its photo was changed here (a new label or caption), or the same
+// message when it does not hold that photo.
+export function withPhoto(message, photo) {
+  if (message.kind !== "photo" || !message.photo || message.photo.id !== photo?.id) return message;
+  return { ...message, photo };
+}
+
+// A photo message after its photo was deleted here: shown as deleted, as the server sends it.
+export function withoutPhoto(message) {
+  return { ...message, deleted: true, photo: null, body: null, can_edit: false, can_delete: false };
+}
+
 // Outbox items still to show as bubbles: those whose message has not come back yet (the
 // server echoes an item's id as the message's client_key).
 export function pendingItems(items, messages) {
@@ -371,11 +581,13 @@ export function unsavedItems(pending, settled) {
 
 // What was said to a screen reader when messages arrive from other people.
 export function arrivalWords(arrived) {
-  const typed = arrived.filter((message) => message.kind === "text" && !message.mine && !message.deleted);
+  const typed = arrived.filter((message) => (message.kind === "text" || message.kind === "photo") && !message.mine && !message.deleted);
   if (!typed.length) return "";
   if (typed.length > 1) return `${typed.length} new messages`;
   const [only] = typed;
-  return `${only.author?.name || "Former teammate"} says: ${only.body}`;
+  const name = only.author?.name || "Former teammate";
+  if (only.kind === "photo") return `${name} added a photo${only.photo?.caption ? `: ${only.photo.caption}` : ""}`;
+  return `${name} says: ${only.body}`;
 }
 
 // A thread as rows to draw, top to bottom:
@@ -432,6 +644,50 @@ export function threadRows(messages, pending = [], { now = Date.now(), locale, t
   return rows;
 }
 
+// The last few rows of a thread, for the Job chat card on a phone: { rows, cut }. count is
+// how many messages, lines and unsent messages to keep; the day they belong to stays above
+// them, the first one always shows its name, and cut says how many were left out.
+export function tailRows(rows, count) {
+  const said = rows.filter((row) => row.type !== "day");
+  if (said.length <= count) return { rows, cut: 0 };
+  const from = rows.indexOf(said[said.length - count]);
+  const kept = rows.slice(from).map((row, index) => (index === 0 && "first" in row ? { ...row, first: true } : row));
+  const day = rows.slice(0, from).findLast((row) => row.type === "day");
+  return { rows: kept[0].type === "day" || !day ? kept : [day, ...kept], cut: said.length - count };
+}
+
+// Messages from other people this person has not read yet, as the server counts them:
+// typed messages and photos, not deleted, after the last one read. Someone who has read
+// nothing here yet (lastReadId 0) starts from `since`, when the conversation was made, so
+// notes moved over from before job conversations existed are not all unread.
+export function unreadMessages(messages, lastReadId, { since } = {}) {
+  const from = timeOf(since);
+  return messages.filter((message) => {
+    if (message.mine || message.deleted || (message.kind !== "text" && message.kind !== "photo")) return false;
+    return lastReadId ? message.id > lastReadId : timeOf(message.created_at) >= from;
+  });
+}
+
+// For the Job chat card on a phone, which draws only the newest few rows: the unread
+// messages that are not drawn. { count, more }: count of those among the messages loaded;
+// more is true when the unread ones may go back further than what is loaded. While there
+// are any, nothing is marked read: the person has not been shown them.
+export function unreadAbove(messages, rows, lastReadId, { since, hasMore = false } = {}) {
+  const drawn = new Set(rows.filter((row) => row.message).map((row) => row.message.id));
+  const count = unreadMessages(messages, lastReadId, { since }).filter((message) => !drawn.has(message.id)).length;
+  const oldest = messages[0];
+  const more =
+    Boolean(hasMore && oldest) && (lastReadId ? oldest.id > lastReadId + 1 : timeOf(oldest.created_at) >= timeOf(since));
+  return { count, more };
+}
+
+// The words for them, on the link to the full chat. "" when there are none.
+export function earlierUnreadWords({ count = 0, more = false } = {}) {
+  if (more) return "Earlier unread messages.";
+  if (count <= 0) return "";
+  return count === 1 ? "1 earlier unread message." : `${count} earlier unread messages.`;
+}
+
 // ---- One open conversation ------------------------------------------------------
 
 // A conversation that has just been opened: nothing loaded yet.
@@ -453,6 +709,7 @@ function withMessages(state, messages, extra = {}) {
 // - polled { answer }: new messages and edits or deletes.
 // - earlier-start, earlier { answer }, earlier-failed: an older page.
 // - sent { message }: one this person sent, edited or deleted came back from the server.
+// - refreshed { messages }: fresh copies of messages already shown, for their photo addresses.
 // - read { messageId }: the server was told this person has read up to here.
 export function threadReducer(state, action) {
   if (!action || action.id !== state.id) return state;
@@ -500,6 +757,9 @@ export function threadReducer(state, action) {
       const lastReadId = message.mine && !message.deleted ? Math.max(state.lastReadId, message.id) : state.lastReadId;
       return withMessages(state, mergeMessages(state.messages, [message]), { lastReadId });
     }
+    case "refreshed":
+      // Fresh copies of messages already shown (new photo addresses). Nothing is added.
+      return state.status === "ready" ? withMessages(state, applyChanged(state.messages, action.messages)) : state;
     case "read":
       return withMessages(state, state.messages, { lastReadId: Math.max(state.lastReadId, action.messageId || 0) });
     default:

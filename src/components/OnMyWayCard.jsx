@@ -20,7 +20,7 @@ function stamp(iso) {
 }
 
 // Tell the client the crew is on the way: pick about how long, then send a text
-// (or an email). onSent() after sending, so the notes log can show it.
+// (or an email). onSent() after sending, so the job chat can show it.
 export default function OnMyWayCard({ jobId, onSent }) {
   const [reloadKey, setReloadKey] = useState(0);
   const { data, setData, error } = useAsync(api, `/api/jobs/${jobId}/on_my_way`, reloadKey);
