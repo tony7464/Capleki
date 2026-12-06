@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { useAuth } from "./context/useAuth";
 import { isOwner } from "./utils/roles";
 import { PICKER_SIZE, clientSearchPath } from "./utils/clientSearch";
 import { stripeLiveFrom } from "./utils/invoices";
+import { OUTBOX_EMPTY, createOutbox, createOutboxOwner } from "./utils/outbox";
+import { openStore } from "./utils/outboxStore";
 import { createPoller } from "./utils/polling";
 import { onClockChanged } from "./utils/timeEntries";
 import {
@@ -501,4 +503,85 @@ export function useTextingSummary(enabled = true) {
 export function useStripeLive(enabled = true) {
   const { data } = useAsync(enabled ? api : nothing, enabled ? "/api/business/stripe" : "");
   return enabled ? stripeLiveFrom(data) : null;
+}
+
+// The outbox, for the whole app: what this person has typed or photographed that is not on
+// the server yet (see utils/outbox.js). It is saved on the phone first, sent when there is
+// signal, and sent exactly once.
+
+// How each kind of item is sent. Screens add their own with registerSender.
+const outboxSenders = {};
+let sharedOutbox = null;
+
+// Who the outbox belongs to: it is started for whoever signs in and stopped when nobody is
+// signed in, and it asks this before every send.
+const outboxOwner = createOutboxOwner({
+  start: (who) => getOutbox().start(who),
+  stop: () => {
+    if (sharedOutbox) sharedOutbox.stop();
+  },
+});
+
+// The app's one outbox, made the first time it is needed (never while the page is drawn on
+// the server). Screens call add, retry, discard and onSent on it. From then on it also
+// follows who is signed in through what's new (whatsNewStore), which the menu and the clock
+// bar keep up to date on every page: so it stops on sign-out and changes hands when
+// someone else signs in, also while no outbox screen is open.
+export function getOutbox() {
+  if (!sharedOutbox) {
+    sharedOutbox = createOutbox({
+      store: openStore(),
+      senders: outboxSenders,
+      currentOwner: outboxOwner.current,
+    });
+    whatsNewStore.subscribe(outboxOwner.follow(() => whatsNewStore.getSnapshot().who));
+  }
+  return sharedOutbox;
+}
+
+// Say how one kind of item is sent: send(item) sends item.payload with item.id as the
+// client key and resolves to the server's answer, or rejects with the error from api().
+// Anything of that kind already waiting is sent now. Returns a function that takes the
+// sender away again.
+export function registerSender(kind, send) {
+  outboxSenders[kind] = send;
+  if (sharedOutbox) sharedOutbox.flush();
+  return () => {
+    if (outboxSenders[kind] === send) delete outboxSenders[kind];
+  };
+}
+
+function subscribeOutbox(listener) {
+  return getOutbox().subscribe(listener);
+}
+
+function readOutbox() {
+  return sharedOutbox ? sharedOutbox.getSnapshot() : OUTBOX_EMPTY;
+}
+
+function noOutbox() {
+  return OUTBOX_EMPTY;
+}
+
+// Keeps the outbox on the person signed in: it starts with their items, stops when they
+// sign out, and starts over when someone else signs in or the company changes, so nothing
+// is ever sent under the wrong login. A support view counts as someone else. Safe to call
+// from many components at once.
+export function useOutboxOwner() {
+  const auth = useAuth();
+  const who = whatsNewIdentity(auth?.user);
+  useEffect(() => {
+    outboxOwner.set(who);
+  }, [who]);
+}
+
+// This person's outbox items for one scope (such as "chat:42"), in the order they were
+// added: each is { id, kind, scope, payload, state: "waiting" | "sending" | "failed",
+// tries, createdAt, error, saved }; saved false means the phone could not keep it, so it is
+// lost if the app is closed before it is sent. A new array only when the outbox changes.
+// Empty when signed out and while the page is drawn on the server.
+export function useOutboxItems(scope) {
+  useOutboxOwner();
+  const all = useSyncExternalStore(subscribeOutbox, readOutbox, noOutbox);
+  return useMemo(() => all.filter((item) => item.scope === scope), [all, scope]);
 }
