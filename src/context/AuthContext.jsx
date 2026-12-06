@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api, setOnForbidden, setOnUnauthorized } from "../api";
+import OfflineNotice from "../components/OfflineNotice";
+import { sessionCheckFailure, showsOfflineNotice, watchReconnect } from "../utils/online";
 import { homePath } from "../utils/roles";
-import { rememberSignedIn } from "./signedIn";
+import { registerServiceWorker } from "../utils/serviceWorker";
+import { rememberSignedIn, wasSignedIn } from "./signedIn";
 import { AuthContext } from "./useAuth";
+
+// Ask the server who is signed in. Never fails: the answer is { user, offline }, where
+// offline means the server could not be reached and this person was signed in here.
+function askSession() {
+  return api("/api/check_session", { skipAuth: true }).then(
+    (user) => ({ user, offline: false }),
+    (error) => ({ user: null, offline: sessionCheckFailure(error, wasSignedIn()) === "offline" }),
+  );
+}
 
 // user is the /api/check_session payload: id, username, name, role ("owner" or
 // "employee"), companies (every company on this login: id, business_name, role,
@@ -15,6 +28,12 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [verification, setVerification] = useState(null);
+  // The session could not be checked because there is no connection, and this person was
+  // signed in on this device: they stay where they are and see the offline page, not the
+  // login page. checking: a new try is running.
+  const [offline, setOffline] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const { pathname } = useLocation();
 
   // The user as of the last render, for handlers that outlive it.
   const current = useRef(null);
@@ -22,18 +41,67 @@ export function AuthProvider({ children }) {
     current.current = user;
   }, [user]);
 
+  // Someone is signed in, as the server just said: so there is a connection too.
+  const signedInAs = useCallback((next) => {
+    setUser(next);
+    setOffline(false);
+  }, []);
+
   // Re-read the session, for example after the owner changes this person's access.
   // Returns who it found (null when logged out).
   const refresh = useCallback(async () => {
-    const next = await api("/api/check_session", { skipAuth: true }).catch(() => null);
+    let answered = true;
+    const next = await api("/api/check_session", { skipAuth: true }).catch((error) => {
+      answered = error?.status !== undefined;
+      return null;
+    });
     setUser(next);
+    // The server answered, whatever it said: not offline any more.
+    if (answered) setOffline(false);
     return next;
   }, []);
 
-  // Remember on this device whether someone is signed in (see signedIn.js).
+  // Someone signed in on a page that did not turn the service worker on (signing up, or
+  // an invite link): turn it on now, so the app opens with no signal from here on.
+  // AuthProvider is never drawn on a business's own web address (see main.jsx).
+  const signedIn = Boolean(user);
   useEffect(() => {
-    if (!loading) rememberSignedIn(Boolean(user));
-  }, [user, loading]);
+    if (signedIn) registerServiceWorker({ prod: import.meta.env.PROD, signedIn: true });
+  }, [signedIn]);
+
+  // Remember on this device whether someone is signed in (see signedIn.js).
+  // Not while offline: nobody signed out, the server just could not be asked.
+  useEffect(() => {
+    if (!loading && !offline) rememberSignedIn(Boolean(user));
+  }, [user, loading, offline]);
+
+  // Take in the answer of a session check: who is signed in, or that there is no connection.
+  const apply = useCallback((found) => {
+    setUser(found.user);
+    setOffline(found.offline);
+    setLoading(false);
+    setChecking(false);
+  }, []);
+
+  // Check again from the offline page, showing that it is checking. One check at a time.
+  const asking = useRef(false);
+  const retry = useCallback(() => {
+    if (asking.current) return undefined;
+    asking.current = true;
+    setChecking(true);
+    return askSession()
+      .then(apply)
+      .finally(() => {
+        asking.current = false;
+      });
+  }, [apply]);
+
+  // While offline, keep trying by itself: when the connection is back, when the person
+  // comes back to the app, and every so often while it is on screen.
+  useEffect(() => {
+    if (!offline) return undefined;
+    return watchReconnect(retry);
+  }, [offline, retry]);
 
   useEffect(() => {
     setOnUnauthorized(() => setUser(null));
@@ -43,24 +111,21 @@ export function AuthProvider({ children }) {
       // A support view that the owner ended: leave the business's pages for the admin's own.
       if (wasLooking && next && !next.support_view) window.location.assign("/admin");
     });
-    api("/api/check_session", { skipAuth: true })
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
-  }, [refresh]);
+    askSession().then(apply);
+  }, [refresh, apply]);
 
   async function signup(body) {
     const next = await api("/api/signup", { method: "POST", body, skipAuth: true });
     // Joining with a company code waits for the owner's OK: no session yet.
     if (next.pending) return next;
-    setUser(next);
+    signedInAs(next);
     setVerification(next.verification || null);
     return next;
   }
 
   async function login(body) {
     const next = await api("/api/login", { method: "POST", body, skipAuth: true });
-    setUser(next);
+    signedInAs(next);
     return next;
   }
 
@@ -71,7 +136,7 @@ export function AuthProvider({ children }) {
       body,
       skipAuth: true,
     });
-    setUser(next);
+    signedInAs(next);
     setVerification(null);
     return next;
   }
@@ -87,7 +152,7 @@ export function AuthProvider({ children }) {
   // Accept an emailed invite with the account you are logged in to; the server switches you to it.
   async function joinWithInvite(token) {
     const next = await api(`/api/invites/${encodeURIComponent(token)}/join`, { method: "POST" });
-    setUser(next);
+    signedInAs(next);
     return next;
   }
 
@@ -133,7 +198,8 @@ export function AuthProvider({ children }) {
         setVerification,
         resendVerification,
       }}>
-      {children}
+      {/* Only signed-in pages: a public page still shows what it can. */}
+      {showsOfflineNotice({ offline, user, pathname }) ? <OfflineNotice busy={checking} onRetry={retry} /> : children}
     </AuthContext.Provider>
   );
 }

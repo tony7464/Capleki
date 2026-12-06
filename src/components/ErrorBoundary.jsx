@@ -1,5 +1,6 @@
 import { Component } from "react";
 import { isChunkLoadError, reloadForNewVersion } from "../utils/chunkReload";
+import { updateServiceWorker } from "../utils/serviceWorker";
 import { Button } from "./ui/Button";
 import { PinMark } from "./ui/Logo";
 
@@ -16,6 +17,8 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    // A missing page file usually means a new release: also look for a newer service worker.
+    if (isChunkLoadError(error)) updateServiceWorker();
     if (isChunkLoadError(error) && reloadForNewVersion()) {
       this.setState({ reloading: true });
       return;

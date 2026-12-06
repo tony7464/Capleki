@@ -307,3 +307,24 @@ export function PencilIcon(props) {
     </Icon>
   );
 }
+
+// A house: the Today tab.
+export function HomeIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9.5V20a1 1 0 0 0 1 1h3.5v-6h5v6H18a1 1 0 0 0 1-1V9.5" />
+    </Icon>
+  );
+}
+
+// Three dots: the More tab.
+export function MoreIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="5" cy="12" r="1.25" />
+      <circle cx="12" cy="12" r="1.25" />
+      <circle cx="19" cy="12" r="1.25" />
+    </Icon>
+  );
+}

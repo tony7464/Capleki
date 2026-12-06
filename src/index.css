@@ -70,6 +70,22 @@
   --grad-b: #c23df5;
 }
 
+/* ---- Phone tab bar ---------------------------------------------------------
+   components/BottomTabs.jsx is fixed to the bottom of the screen below the md width.
+   --tabbar-h is its height, set here once. --tabbar-space is the room it takes up
+   (its height plus the phone's home-bar inset), and 0 from md up where there is no
+   bar: page padding, the floating button, toasts, and the team grid all use it. */
+:root {
+  --tabbar-h: 3.5rem;
+  --tabbar-space: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --tabbar-space: 0px;
+  }
+}
+
 .dark {
   color-scheme: dark;
   --bg: #0b0a14;
@@ -734,7 +750,8 @@
    in place while the grid scrolls. Hour lines come from a background gradient. */
 .cjt-team {
   position: relative;
-  max-height: min(75vh, 52rem);
+  /* The last term keeps the whole grid on screen between the top bar and the phone tab bar. */
+  max-height: min(75vh, 52rem, max(16rem, calc(100dvh - 5rem - var(--tabbar-space))));
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border);

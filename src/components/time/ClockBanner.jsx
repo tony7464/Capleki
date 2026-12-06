@@ -1,49 +1,21 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../../api";
 import { useAuth } from "../../context/useAuth";
-import { useMinuteClock } from "../../hooks";
+import { useClockEntry, useMinuteClock } from "../../hooks";
 import { isOwner } from "../../utils/roles";
-import { formatMinutes, liveMinutes, notifyClockChanged, onClockChanged } from "../../utils/timeEntries";
+import { formatMinutes, liveMinutes, notifyClockChanged } from "../../utils/timeEntries";
 import { Button } from "../ui/Button";
 
-const POLL_MS = 60000;
-
 // A bar under the menu while you are clocked in, on every page but that job's own,
-// so a forgotten clock-out is hard to miss.
+// so a forgotten clock-out is hard to miss. The entry comes from the shared what's-new
+// check (useClockEntry in hooks.js), which pauses while the page is hidden.
 export default function ClockBanner() {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const [entry, setEntry] = useState(null);
-  const [tick, setTick] = useState(0);
+  const { entry, setEntry, refresh } = useClockEntry(pathname);
   const [busy, setBusy] = useState(false);
   const now = useMinuteClock(() => Date.now());
-
-  useEffect(() => {
-    if (!user) return undefined;
-    const bump = () => setTick((value) => value + 1);
-    const id = setInterval(bump, POLL_MS);
-    const stop = onClockChanged(bump);
-    return () => {
-      clearInterval(id);
-      stop();
-    };
-  }, [user]);
-
-  useEffect(() => {
-    if (!user) return undefined;
-    let cancelled = false;
-    api("/api/me/clock", { skipAuth: true })
-      .then((data) => {
-        if (!cancelled) setEntry(data.entry);
-      })
-      .catch(() => {
-        // A hint only: keep what we had.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user, pathname, tick]);
 
   if (!user || !entry) return null;
   const jobPath = entry.job_id ? `${isOwner(user) ? "/jobs" : "/my-jobs"}/${entry.job_id}` : null;
@@ -56,7 +28,7 @@ export default function ClockBanner() {
       setEntry(null);
       notifyClockChanged();
     } catch {
-      setTick((value) => value + 1);
+      refresh();
     } finally {
       setBusy(false);
     }

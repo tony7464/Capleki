@@ -4,6 +4,16 @@ import { useAuth } from "./context/useAuth";
 import { isOwner } from "./utils/roles";
 import { PICKER_SIZE, clientSearchPath } from "./utils/clientSearch";
 import { stripeLiveFrom } from "./utils/invoices";
+import { createPoller } from "./utils/polling";
+import { onClockChanged } from "./utils/timeEntries";
+import {
+  WHATS_NEW_EMPTY,
+  accessChanged,
+  askWhatsNew,
+  createOnce,
+  createWhatsNewStore,
+  whatsNewIdentity,
+} from "./utils/whatsNew";
 
 // `load` must be a stable function (api or fetchAll), not an inline arrow.
 // Change reloadKey to fetch the same path again.
@@ -289,12 +299,45 @@ export function useMediaQuery(query) {
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
 }
 
-// now() again every minute, for "now" lines.
+// Calls fn now, then every ms while the page is showing. Nothing runs while the tab or the
+// installed app is hidden; fn is called again at once when it comes back or the connection
+// returns (see createPoller in utils/polling.js). fn may be an inline function: the latest
+// one is used. With enabled false nothing runs. Change key (a pathname, say) to call again
+// right away. Returns refresh(), which stays the same function: call it to run fn now.
+export function usePolling(fn, ms, { enabled = true, key = "" } = {}) {
+  const latest = useRef(fn);
+  useEffect(() => {
+    latest.current = fn;
+  });
+  const poller = useRef(null);
+  const [refresh] = useState(() => () => {
+    if (poller.current) poller.current.now();
+  });
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const made = createPoller({ fn: () => latest.current(), ms });
+    poller.current = made;
+    made.start();
+    return () => {
+      made.stop();
+      poller.current = null;
+    };
+  }, [enabled, ms, key]);
+
+  return refresh;
+}
+
+// now() again every minute, for "now" lines. It does not tick while the page is hidden, and
+// catches up at once when it shows again.
+const MINUTE_MS = 60000;
+
 export function useMinuteClock(now) {
   const [, setTick] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setTick((tick) => tick + 1), 60000);
-    return () => clearInterval(id);
+    const poller = createPoller({ fn: () => setTick((tick) => tick + 1), ms: MINUTE_MS, leading: false });
+    poller.start();
+    return poller.stop;
   }, []);
   return now();
 }
@@ -338,45 +381,101 @@ export function useSwipe({ onPrev, onNext, enabled = true }) {
 // The requests inbox badge. Pages call notifyRequestsChanged() after opening or
 // changing a request, so the menu count updates without waiting for the next poll.
 const REQUESTS_CHANGED = "cjt:requests-changed";
-const UNREAD_POLL_MS = 60000;
 
 export function notifyRequestsChanged() {
   window.dispatchEvent(new Event(REQUESTS_CHANGED));
 }
 
+// What's new, for the whole app: one GET /api/whats_new a minute while the page is showing,
+// shared by everything that reads it (see utils/whatsNew.js). skipAuth, so a flaky answer
+// never signs anyone out; a plain "not signed in" or "not allowed" from the server is
+// confirmed with one ordinary request, which signs out or re-reads the session as any
+// other request would (see askWhatsNew). Exported for tests; components use the hooks below.
+export const whatsNewStore = createWhatsNewStore({
+  load: () => askWhatsNew(api),
+});
+
+// Re-read the session once for each change of access the server reports, not once for
+// every component that notices it.
+const recheckOnce = createOnce();
+
+// Ask the server what's new right now (one request, however many callers ask at once).
+export function refreshWhatsNew() {
+  whatsNewStore.refresh();
+}
+
+// For a reader that is switched off: listens to nothing.
+function subscribeToNothing() {
+  return () => {};
+}
+
+// What's new for the person signed in, as GET /api/whats_new answers it:
+// { requests: { unread }, clock: { entry } }. Nothing new (WHATS_NEW_EMPTY) when logged out,
+// with enabled false, and until the first answer. It needs no provider: every component
+// that calls this shares one request. Asks again when key (a pathname) changes, every
+// minute, and on notifyRequestsChanged() or notifyClockChanged(). The values are cleared
+// when the person logs out or changes company. When the answer shows the owner has changed
+// what this person may open, the session is read again so the menu catches up.
+export function useWhatsNew({ enabled = true, key } = {}) {
+  const auth = useAuth();
+  const user = auth?.user;
+  const recheck = auth?.refresh;
+  const who = whatsNewIdentity(user);
+  const on = enabled && who !== null;
+  const snapshot = useSyncExternalStore(
+    on ? whatsNewStore.subscribe : subscribeToNothing,
+    whatsNewStore.getSnapshot,
+    whatsNewStore.getSnapshot,
+  );
+
+  useEffect(() => {
+    whatsNewStore.setIdentity(who);
+  }, [who]);
+
+  useEffect(() => {
+    if (!on) return undefined;
+    window.addEventListener(REQUESTS_CHANGED, refreshWhatsNew);
+    const stop = onClockChanged(refreshWhatsNew);
+    return () => {
+      window.removeEventListener(REQUESTS_CHANGED, refreshWhatsNew);
+      stop();
+    };
+  }, [on]);
+
+  useEffect(() => {
+    if (on && key !== undefined) whatsNewStore.touch(key);
+  }, [on, key]);
+
+  const mine = on && snapshot.who === who;
+  const access = mine && accessChanged(user, snapshot.data) ? JSON.stringify(snapshot.data.access) : null;
+  useEffect(() => {
+    if (!mine) return;
+    recheckOnce(access === null ? null : `${who} ${access}`, () => {
+      if (typeof recheck === "function") recheck();
+    });
+  }, [mine, who, access, recheck]);
+
+  return mine ? snapshot.data : WHATS_NEW_EMPTY;
+}
+
 // New requests nobody has opened, for people who can see the inbox. 0 otherwise.
 // Re-checks when pathname changes, every minute, and on notifyRequestsChanged().
 export function useUnreadRequests(enabled, pathname) {
-  const [count, setCount] = useState(0);
-  const [tick, setTick] = useState(0);
+  const { requests } = useWhatsNew({ enabled: Boolean(enabled), key: pathname });
+  return enabled ? requests.unread || 0 : 0;
+}
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const bump = () => setTick((value) => value + 1);
-    const id = setInterval(bump, UNREAD_POLL_MS);
-    window.addEventListener(REQUESTS_CHANGED, bump);
-    return () => {
-      clearInterval(id);
-      window.removeEventListener(REQUESTS_CHANGED, bump);
-    };
-  }, [enabled]);
+// Show a clock entry (or null) in the bar right away, before the server confirms it.
+function showClockEntry(entry) {
+  whatsNewStore.set("clock", { entry });
+}
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let cancelled = false;
-    api("/api/requests/unread_count")
-      .then((data) => {
-        if (!cancelled) setCount(data.count);
-      })
-      .catch(() => {
-        // The badge is a hint; a failed check keeps the last count.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, pathname, tick]);
-
-  return enabled ? count : 0;
+// Your open clock entry, or null: for the "on the clock" bar. Re-checks when pathname
+// changes, every minute, and on notifyClockChanged(). setEntry(entry) shows a change at
+// once; refresh() asks the server again.
+export function useClockEntry(pathname) {
+  const { clock } = useWhatsNew({ key: pathname });
+  return { entry: clock.entry || null, setEntry: showClockEntry, refresh: refreshWhatsNew };
 }
 
 // Stable, for useAsync when nothing is to be fetched.

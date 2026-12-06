@@ -57,10 +57,11 @@ export function EmptyState({ icon: Icon = InboxIcon, title, description, action,
 
 // A small message pinned to the bottom of the screen, for errors that should not
 // block the page (such as a setting that did not save). action: a button element.
+// On phones it sits above the tab bar (--tabbar-space in index.css).
 export function Toast({ tone = "danger", children, action, onClose }) {
   const [classes, Icon] = ALERT_TONES[tone];
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom),calc(var(--tabbar-space)+1rem))]">
       <div
         role={tone === "danger" ? "alert" : "status"}
         className={cx(

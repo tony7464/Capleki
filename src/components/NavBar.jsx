@@ -2,41 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useUnreadRequests } from "../hooks";
-import {
-  canSeeRequests,
-  canSeeTeamSchedule,
-  hasClientAccess,
-  isOwner,
-  isPlatformAdmin,
-  roleLabel,
-  usableCompanies,
-} from "../utils/roles";
-import CompanySwitcher, { CompanyList } from "./CompanySwitcher";
+import { ADMIN_LINK, SETTINGS_LINK, isUnder, linksFor } from "../utils/navLinks";
+import { canSeeRequests, isOwner, isPlatformAdmin } from "../utils/roles";
+import CompanySwitcher from "./CompanySwitcher";
 import ThemeToggle from "./ThemeToggle";
 import { Avatar } from "./ui/Avatar";
 import { ButtonLink } from "./ui/Button";
-import { ChevronDownIcon, LogOutIcon, MenuIcon, SettingsIcon, XIcon } from "./ui/Icons";
+import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "./ui/Icons";
 import { LogoMark, Wordmark } from "./ui/Logo";
 import { cx } from "./ui/styles";
 
-const OWNER_LINKS = [
-  ["/dashboard", "Dashboard"],
-  ["/schedule", "Schedule"],
-  ["/jobs", "Jobs"],
-  ["/clients", "Clients"],
-  ["/requests", "Requests"],
-  ["/quotes", "Quotes"],
-  ["/invoices", "Invoices"],
-  ["/price-book", "Price book"],
-  ["/employees", "Employees"],
-  ["/timesheets", "Timesheets"],
-  ["/reports", "Reports"],
-  ["/stats", "Statistics"],
-  ["/website", "Website"],
-];
-
 // The owner's top bar has no room for every link, so related links share a small
-// menu there. The phone menu lists them as plain links.
+// menu there. The More sheet on phones (BottomTabs.jsx) lists them as plain links.
 const LINK_GROUPS = [
   ["Billing", new Set(["/quotes", "/invoices", "/price-book", "/reports", "/stats"])],
   ["Team", new Set(["/employees", "/timesheets"])],
@@ -44,24 +21,6 @@ const LINK_GROUPS = [
 
 function groupOf(path) {
   return LINK_GROUPS.find(([, paths]) => paths.has(path));
-}
-
-// Settings sits beside the account link on wide screens, and in the phone menu.
-const SETTINGS_LINK = ["/settings", "Settings"];
-// Only for the people who run Capleki (see utils/roles.js).
-const ADMIN_LINK = ["/admin", "Admin"];
-
-function linksFor(user) {
-  if (isOwner(user)) return OWNER_LINKS;
-  return [
-    ["/my-jobs", "My jobs"],
-    ["/calendar", "Calendar"],
-    ["/shopping", "Shopping list"],
-    ["/my-hours", "My hours"],
-    ...(canSeeTeamSchedule(user) ? [["/schedule", "Team schedule"]] : []),
-    ...(hasClientAccess(user) ? [["/clients", "Clients"]] : []),
-    ...(canSeeRequests(user) ? [["/requests", "Requests"]] : []),
-  ];
 }
 
 // The unread count beside Requests. Hidden at 0; "99+" past 99.
@@ -75,7 +34,8 @@ function UnreadBadge({ count }) {
   );
 }
 
-function LinkLabel({ to, label, unread }) {
+// A menu link's words, with the unread count beside Requests. Shared with the More sheet.
+export function LinkLabel({ to, label, unread }) {
   return (
     <span className="inline-flex items-center">
       {label}
@@ -88,7 +48,7 @@ function LinkLabel({ to, label, unread }) {
 function GroupMenu({ label, links, linkClass, pathname }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const active = links.some(([to]) => pathname === to || pathname.startsWith(`${to}/`));
+  const active = links.some(([to]) => isUnder(pathname, to));
 
   // Close on a click outside or Escape.
   useEffect(() => {
@@ -155,29 +115,23 @@ function Brand({ compact, tight }) {
   );
 }
 
+// The top bar. From the md width up it holds the whole menu. On phones it keeps the logo and
+// the theme switch; the tab bar at the bottom (BottomTabs.jsx) is the menu there.
 export default function NavBar() {
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
   const unread = useUnreadRequests(!loading && canSeeRequests(user), pathname);
 
   async function handleLogout() {
-    setMenuOpen(false);
     await logout();
     navigate("/login");
   }
 
-  const close = () => setMenuOpen(false);
   const desktopLink = ({ isActive }) =>
     cx(
       "rounded-lg px-2 py-1.5 text-[13px] font-medium transition-colors lg:px-3 lg:text-sm",
       isActive ? "bg-brand text-primary-fg shadow-glow" : "text-muted hover:bg-surface-2 hover:text-fg",
-    );
-  const mobileLink = ({ isActive }) =>
-    cx(
-      "block rounded-lg px-3 py-2.5 text-base font-medium",
-      isActive ? "bg-primary-soft text-primary-soft-fg" : "text-fg hover:bg-surface-2",
     );
 
   return (
@@ -256,19 +210,6 @@ export default function NavBar() {
                 <LogOutIcon />
                 <span className="sr-only whitespace-nowrap xl:not-sr-only">Log out</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((open) => !open)}
-                aria-expanded={menuOpen}
-                aria-controls="mobile-menu"
-                aria-label={menuOpen ? "Close menu" : unread ? `Open menu, ${unread} new requests` : "Open menu"}
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg hover:bg-surface-2 md:hidden"
-              >
-                {menuOpen ? <XIcon className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
-                {!menuOpen && unread > 0 && (
-                  <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface" />
-                )}
-              </button>
             </>
           )}
           {!loading && !user && (
@@ -279,50 +220,6 @@ export default function NavBar() {
           )}
         </div>
       </div>
-      {menuOpen && user && (
-        <div
-          id="mobile-menu"
-          className="glass mx-auto mt-2 max-h-[calc(100dvh-5.5rem)] max-w-6xl animate-rise overflow-y-auto rounded-2xl border border-border shadow-pop md:hidden"
-        >
-          <nav aria-label="Main" className="space-y-1 px-3 py-3">
-            {[
-              ...linksFor(user),
-              ...(isOwner(user) ? [SETTINGS_LINK] : []),
-              ...(isPlatformAdmin(user) ? [ADMIN_LINK] : []),
-            ].map(([to, label]) => (
-              <NavLink key={to} to={to} className={mobileLink} onClick={close}>
-                <LinkLabel to={to} label={label} unread={unread} />
-              </NavLink>
-            ))}
-            <div className="my-2 border-t border-border" />
-            <NavLink to="/account" className={mobileLink} onClick={close}>
-              <span className="flex items-center gap-3">
-                <Avatar person={user} size="md" />
-                <span>
-                  <span className="block leading-tight">{user.name}</span>
-                  <span className="block text-xs font-normal text-muted">
-                    {[roleLabel(user), user.business_name].filter(Boolean).join(" · ")} · Account
-                  </span>
-                </span>
-              </span>
-            </NavLink>
-            {usableCompanies(user).length > 1 && (
-              <div className="mt-1 rounded-xl border border-border p-1">
-                <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Switch company</p>
-                <CompanyList onDone={close} />
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-base font-medium text-fg hover:bg-surface-2"
-            >
-              <LogOutIcon className="h-5 w-5 text-muted" />
-              Log out
-            </button>
-          </nav>
-        </div>
-      )}
     </header>
   );
 }

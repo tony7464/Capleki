@@ -1,6 +1,8 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useMatch } from "react-router-dom";
+import BottomTabs from "./components/BottomTabs";
 import NavBar from "./components/NavBar";
+import OfflineBanner from "./components/OfflineBanner";
 import ProtectedRoute from "./components/ProtectedRoute";
 import QuickAddButton from "./components/QuickAddButton";
 import SupportViewBanner from "./components/SupportViewBanner";
@@ -192,7 +194,8 @@ export default function App() {
       <SupportViewBanner />
       <NavBar />
       <ClockBanner />
-      <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+      <OfflineBanner />
+      <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--tabbar-space)+4rem)] pt-6 sm:px-6 sm:pt-8 md:pb-16">
         <VerifyEmailBanner />
         <Suspense fallback={<Loading />}>
           <Routes>
@@ -217,6 +220,7 @@ export default function App() {
         </Suspense>
       </main>
       <QuickAddButton />
+      <BottomTabs />
     </div>
   );
 }
