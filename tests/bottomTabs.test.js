@@ -41,11 +41,12 @@ function tabs(html) {
   });
 }
 
-test("a signed-in owner gets Today, Schedule, and More, with Today lit on the dashboard", async () => {
+test("a signed-in owner gets Today, Schedule, Chat, and More, with Today lit on the dashboard", async () => {
   const html = await renderApp("/dashboard", signedIn(OWNER));
   assert.deepEqual(tabs(html), [
     ["Today", "/dashboard", "page"],
     ["Schedule", "/schedule", undefined],
+    ["Chat", "/chat", undefined],
     ["More", undefined, undefined],
   ]);
 });
@@ -55,18 +56,53 @@ test("a signed-in employee gets their own Today and Schedule", async () => {
   assert.deepEqual(tabs(html), [
     ["Today", "/my-jobs", undefined],
     ["Schedule", "/calendar", "page"],
+    ["Chat", "/chat", undefined],
     ["More", undefined, undefined],
   ]);
+});
+
+test("the Chat tab is lit on the chat page, for the owner and for an employee", async () => {
+  for (const user of [OWNER, EMPLOYEE]) {
+    const lit = tabs(await renderBar("/chat", signedIn(user))).map(([label, , current]) => [label, current]);
+    assert.deepEqual(lit, [["Today", undefined], ["Schedule", undefined], ["Chat", "page"], ["More", undefined]]);
+    const inside = tabs(await renderBar("/chat/7", signedIn(user))).find(([label]) => label === "Chat");
+    assert.equal(inside[2], "page");
+  }
+});
+
+test("unread chat messages put a number on the Chat tab and the count in its spoken name", async () => {
+  const chat = (html) => part(bar(html), "a", "Chat");
+  for (const user of [OWNER, EMPLOYEE]) {
+    const quiet = chat(await app.render(h(TabBar, { user, pathname: "/chat", chatUnread: 0 }), { auth: signedIn(user) }));
+    assert.equal(attr(quiet.match(/^<[^>]+>/)[0], "aria-label"), undefined);
+    assert.equal(words(quiet), "Chat");
+    assert.doesNotMatch(quiet, /rounded-full bg-primary /);
+
+    const busy = chat(await app.render(h(TabBar, { user, pathname: "/dashboard", chatUnread: 4 }), { auth: signedIn(user) }));
+    const open = busy.match(/^<[^>]+>/)[0];
+    assert.equal(attr(open, "href"), "/chat");
+    assert.equal(attr(open, "aria-label"), "Chat, 4 unread messages");
+    // The number is drawn (not only a colour), and hidden from the spoken name, which has it already.
+    assert.match(busy, /<span aria-hidden="true" class="[^"]*rounded-full bg-primary [^"]*">4<\/span>/);
+
+    const one = chat(await app.render(h(TabBar, { user, pathname: "/dashboard", chatUnread: 1 }), { auth: signedIn(user) }));
+    assert.equal(attr(one.match(/^<[^>]+>/)[0], "aria-label"), "Chat, 1 unread message");
+    const many = chat(await app.render(h(TabBar, { user, pathname: "/dashboard", chatUnread: 250 }), { auth: signedIn(user) }));
+    assert.match(many, />99\+<\/span>/);
+    // Chat's number does not light More's dot.
+    const more = part(bar(await app.render(h(TabBar, { user, pathname: "/dashboard", chatUnread: 4 }), { auth: signedIn(user) })), "button", "More");
+    assert.doesNotMatch(more, /rounded-full bg-primary /);
+  }
 });
 
 test("a job's own page lights Today for an employee, and More for the owner", async () => {
   assert.deepEqual(
     tabs(await renderBar("/my-jobs/12", signedIn(EMPLOYEE))).map(([label, , current]) => [label, current]),
-    [["Today", "page"], ["Schedule", undefined], ["More", undefined]],
+    [["Today", "page"], ["Schedule", undefined], ["Chat", undefined], ["More", undefined]],
   );
   assert.deepEqual(
     tabs(await renderBar("/jobs/12", signedIn(OWNER))).map(([label, , current]) => [label, current]),
-    [["Today", undefined], ["Schedule", undefined], ["More", "true"]],
+    [["Today", undefined], ["Schedule", undefined], ["Chat", undefined], ["More", "true"]],
   );
 });
 

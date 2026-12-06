@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useMatch } from "react-router-dom";
+import ChatShell from "./chat/ChatShell";
 import BottomTabs from "./components/BottomTabs";
 import NavBar from "./components/NavBar";
 import OfflineBanner from "./components/OfflineBanner";
@@ -58,6 +59,8 @@ const LegalPage = lazy(() => import("./pages/landing/LegalPage"));
 const SmsConsentPage = lazy(() => import("./pages/landing/SmsConsentPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
+// Team chat: the list and one conversation. The corner chat window loads the same way (see ChatShell).
+const ChatPage = lazy(() => import("./chat/ChatPage"));
 
 // [path, page, who may visit]. See canVisit in utils/roles.js.
 const PRIVATE = [
@@ -96,6 +99,9 @@ const PRIVATE = [
   // Materials still to pick up, across the jobs each person can see.
   ["/shopping", ShoppingListPage, undefined],
   ["/account", AccountPage, undefined],
+  // Team chat, for everyone on the team: the conversation list, and one conversation.
+  ["/chat", ChatPage, undefined],
+  ["/chat/:id", ChatPage, undefined],
 ];
 
 function Home() {
@@ -221,6 +227,7 @@ export default function App() {
       </main>
       <QuickAddButton />
       <BottomTabs />
+      <ChatShell />
     </div>
   );
 }

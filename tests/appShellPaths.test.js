@@ -70,7 +70,7 @@ test("the list holds the PRIVATE pages, /start and /login, and nothing more", ()
 });
 
 test("the app's other pages are the app too", () => {
-  for (const path of ["/start", "/login", "/jobs/12", "/my-jobs/7", "/quotes/new", "/visits/new", "/admin/businesses/3", "/clients/9"]) {
+  for (const path of ["/start", "/login", "/jobs/12", "/my-jobs/7", "/quotes/new", "/visits/new", "/admin/businesses/3", "/clients/9", "/chat", "/chat/7"]) {
     assert.equal(isAppShellPath(path), true, path);
   }
 });
@@ -92,6 +92,9 @@ test("lookalikes are judged by whole parts of the address", () => {
     "/my-jobs-old",
     "/administrator",
     "/statsy",
+    "/chats",
+    "/chatter",
+    "/chat.html",
     "/Jobs",
     "/LOGIN",
     "jobs",

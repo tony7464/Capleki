@@ -35,6 +35,7 @@ export const APP_SHELL_PREFIXES = [
   "/my-hours",
   "/shopping",
   "/account",
+  "/chat",
 ];
 
 // Whether an address path (no query, such as "/jobs/12") is one of the app's own pages.

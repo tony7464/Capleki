@@ -15,12 +15,12 @@ const summary = (user) => tabsFor(user).map((tab) => [tab.label, tab.to]);
 const paths = (links) => links.map(([to]) => to);
 const lit = (user, pathname) => activeTab(pathname, tabsFor(user));
 
-test("the owner gets Today (dashboard), Schedule (team schedule), then More", () => {
-  assert.deepEqual(summary(OWNER), [["Today", "/dashboard"], ["Schedule", "/schedule"], ["More", undefined]]);
+test("the owner gets Today (dashboard), Schedule (team schedule), Chat, then More", () => {
+  assert.deepEqual(summary(OWNER), [["Today", "/dashboard"], ["Schedule", "/schedule"], ["Chat", "/chat"], ["More", undefined]]);
 });
 
-test("an employee and a manager get Today (my jobs), Schedule (their calendar), then More", () => {
-  const tabs = [["Today", "/my-jobs"], ["Schedule", "/calendar"], ["More", undefined]];
+test("an employee and a manager get Today (my jobs), Schedule (their calendar), Chat, then More", () => {
+  const tabs = [["Today", "/my-jobs"], ["Schedule", "/calendar"], ["Chat", "/chat"], ["More", undefined]];
   assert.deepEqual(summary(EMPLOYEE), tabs);
   assert.deepEqual(summary(MANAGER), tabs);
 });
@@ -57,6 +57,18 @@ test("a tab lights on its own page and on pages under it", () => {
   assert.equal(lit(EMPLOYEE, "/my-jobs/12"), "today");
   assert.equal(lit(MANAGER, "/my-jobs/12"), "today");
   assert.equal(lit(EMPLOYEE, "/calendar"), "schedule");
+});
+
+test("Chat sits between Schedule and More for everyone, and lights on the list and in a conversation", () => {
+  for (const user of [OWNER, MANAGER, EMPLOYEE, ADMIN_OWNER]) {
+    const keys = tabsFor(user).map((tab) => tab.key);
+    assert.deepEqual(keys, ["today", "schedule", "chat", "more"]);
+    assert.equal(lit(user, "/chat"), "chat");
+    assert.equal(lit(user, "/chat/12"), "chat");
+    assert.equal(lit(user, "/chats"), "more");
+    // Chat is a tab, so More does not list it again.
+    assert.ok(!paths(moreLinksFor(user)).includes("/chat"));
+  }
 });
 
 test("More lights for every other signed-in page", () => {

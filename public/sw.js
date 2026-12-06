@@ -43,6 +43,7 @@ const APP_SHELL_PREFIXES = [
   "/my-hours",
   "/shopping",
   "/account",
+  "/chat",
 ];
 
 // Whether an address path is one of the app's own pages. Whole parts only: "/quotes/4"

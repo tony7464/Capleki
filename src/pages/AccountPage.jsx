@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
 import { ResendVerification } from "../components/VerifyEmail";
@@ -169,17 +170,34 @@ function EmailCard() {
 }
 
 export default function AccountPage() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const [done, setDone] = useState(false);
   const { error, submitting, handleSubmit } = useSubmit(async (body) => {
     setDone(false);
     if (body.new_password !== body.confirm) throw new Error("The new passwords do not match.");
-    await api("/api/me/password", {
-      method: "PATCH",
-      body: { current_password: body.current_password, new_password: body.new_password },
-    });
+    try {
+      await api("/api/me/password", {
+        method: "PATCH",
+        body: { current_password: body.current_password, new_password: body.new_password },
+      });
+    } catch (err) {
+      // The server's own sentence about the new password (such as "Choose a password
+      // different from the one you were given."), without the field name in front.
+      const refused = err?.data?.errors?.new_password;
+      if (refused) throw new Error([].concat(refused).join(" "), { cause: err });
+      throw err;
+    }
     setDone(true);
+    // Now they have their own password, direct messages open up: read the session again.
+    await refresh();
   }, true);
+
+  // The chat list links here (/account#change-password): bring the form into view.
+  const passwordCard = useRef(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#change-password") passwordCard.current?.scrollIntoView({ block: "start" });
+  }, [hash]);
 
   function onSubmitForm(event) {
     const form = new FormData(event.target);
@@ -213,7 +231,13 @@ export default function AccountPage() {
         <CompaniesCard />
         <EmailCard />
         <AppearanceCard />
+        <div id="change-password" ref={passwordCard} className="scroll-mt-24">
         <Card title="Change password" description="Other devices are logged out; this one stays logged in.">
+          {user.needs_own_password && (
+            <Alert tone="info" className="mb-4">
+              Choose your own password to use direct messages. Until then only group conversations work.
+            </Alert>
+          )}
           <form onSubmit={onSubmitForm} className="space-y-4">
             <Input
               label="Current password"
@@ -250,6 +274,7 @@ export default function AccountPage() {
             </FormActions>
           </form>
         </Card>
+        </div>
       </div>
     </div>
   );

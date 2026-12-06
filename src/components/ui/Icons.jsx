@@ -328,3 +328,41 @@ export function MoreIcon(props) {
     </Icon>
   );
 }
+
+// A speech bubble: the Chat tab and the chat button.
+export function ChatIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 12a8 8 0 0 1-11.6 7.15L4 20.5l1.4-4.6A8 8 0 1 1 21 12z" />
+    </Icon>
+  );
+}
+
+// A paper plane: send a message.
+export function SendIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 3 10.5 13.5" />
+      <path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3z" />
+    </Icon>
+  );
+}
+
+// A line: fold the chat window down to its title bar.
+export function MinusIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12h14" />
+    </Icon>
+  );
+}
+
+// A padlock: a private conversation.
+export function LockIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </Icon>
+  );
+}

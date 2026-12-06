@@ -1,0 +1,609 @@
+// Team chat, the parts with no screen: putting messages in order without showing one twice,
+// applying edits and deletes, grouping a thread by day and by person, the words and times
+// the list shows, turning web addresses into safe links, and unsent drafts.
+// Nothing here touches the browser. Times take { now, locale, timeZone } so tests can fix them.
+
+// The longest message the server takes, and where the counter starts to show.
+export const CHAT_MAX = 4000;
+export const CHAT_COUNTER_FROM = 3800;
+
+// How often an open conversation asks for new messages, and how often the list is asked for.
+export const THREAD_POLL_MS = 4000;
+export const LIST_POLL_MS = 20000;
+
+// Messages from one person this close together are shown as one group.
+export const GROUP_GAP_MS = 5 * 60 * 1000;
+
+// How long after sending a message can still be changed (the server's rule).
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+// How long to leave the server alone after "too many tries" with no time given.
+export const BACKOFF_FALLBACK_MS = 30000;
+
+// How often a conversation whose details did not load is asked for again.
+export const CONVERSATION_RETRY_MS = 8000;
+
+// A search box shows in the people picker when there are more people than this.
+export const PEOPLE_SEARCH_FROM = 8;
+
+const DAY_MS = 86400000;
+
+// The outbox scope for one conversation's unsent messages.
+export function chatScope(conversationId) {
+  return `chat:${conversationId}`;
+}
+
+// The address that lists a conversation's messages. after: newer than this id (the poll).
+// before: the page older than this id. changesSince: also ask for edits and deletes.
+export function messagesPath(conversationId, { after, before, changesSince, limit } = {}) {
+  const params = new URLSearchParams();
+  if (after !== undefined && after !== null) params.set("after", String(after));
+  if (before !== undefined && before !== null) params.set("before", String(before));
+  if (changesSince !== undefined && changesSince !== null) params.set("changes_since", String(changesSince));
+  if (limit) params.set("limit", String(limit));
+  const query = params.toString();
+  return `/api/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`;
+}
+
+// The server's own words for an error, without field names ("Direct messages are turned off
+// for you."), whatever the status. fallback when it sent none.
+export function serverWords(error, fallback = "Something went wrong. Try again.") {
+  const errors = error?.data?.errors;
+  if (errors && typeof errors === "object") {
+    const said = Object.values(errors)
+      .flat()
+      .filter((line) => typeof line === "string" && line && line !== "Forbidden");
+    if (said.length) return said.join(" ");
+  }
+  if (typeof error?.status !== "number") return "No connection. Check your signal and try again.";
+  return fallback;
+}
+
+// The same error with the server's own words as its message, for the outbox to show.
+export function withServerWords(error, fallback) {
+  const next = new Error(serverWords(error, fallback));
+  next.status = error?.status;
+  next.data = error?.data;
+  if (error?.retryAfter) next.retryAfter = error.retryAfter;
+  return next;
+}
+
+// When (ms) the server may be asked again after this error: later for "too many tries"
+// (its own number of seconds when it gave one), now for anything else.
+export function askAgainAt(error, now) {
+  if (error?.status !== 429) return now;
+  const seconds = Number(error.retryAfter);
+  return now + (Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : BACKOFF_FALLBACK_MS);
+}
+
+// Whether this error means the conversation is really not there for this person (deleted,
+// or they were taken out of it). Anything else (no signal, a busy server, "too many
+// tries") says nothing about the conversation, and is worth asking again.
+export function isGone(error) {
+  return error?.status === 404;
+}
+
+function timeOf(iso) {
+  const time = Date.parse(iso || "");
+  return Number.isFinite(time) ? time : 0;
+}
+
+// ---- The conversation list ---------------------------------------------------
+
+function activityOf(conversation) {
+  return timeOf(conversation.last_message_at) || timeOf(conversation.created_at);
+}
+
+// Conversations in list order: Everyone first, then the latest activity first.
+export function sortConversations(list) {
+  return [...list].sort((a, b) => {
+    const pinned = Number(b.kind === "everyone") - Number(a.kind === "everyone");
+    return pinned || activityOf(b) - activityOf(a) || b.id - a.id;
+  });
+}
+
+// The list with this conversation added, or put in place of its older copy.
+export function upsertConversation(list, conversation) {
+  return sortConversations([...list.filter((item) => item.id !== conversation.id), conversation]);
+}
+
+// The list without this conversation.
+export function removeConversation(list, conversationId) {
+  return list.filter((item) => item.id !== conversationId);
+}
+
+// The list after this person read a conversation up to a message: nothing unread there.
+// The same list when nothing changes.
+export function markConversationRead(list, conversationId, messageId) {
+  let changed = false;
+  const next = list.map((item) => {
+    if (item.id !== conversationId) return item;
+    const read = Math.max(item.last_read_message_id || 0, messageId || 0);
+    if (!item.unread && read === (item.last_read_message_id || 0)) return item;
+    changed = true;
+    return { ...item, unread: 0, last_read_message_id: read };
+  });
+  return changed ? next : list;
+}
+
+// The list after a message this person sent reached the server: it is that conversation's
+// latest message, and the conversation moves up.
+export function noteOwnMessage(list, message, myName) {
+  const found = list.find((item) => item.id === message?.conversation_id);
+  if (!found || (found.last_message && found.last_message.id >= message.id)) return list;
+  return upsertConversation(list, {
+    ...found,
+    last_message: {
+      id: message.id,
+      kind: message.kind,
+      author_name: myName || message.author?.name || null,
+      body: (message.body || "").slice(0, 140),
+      deleted: Boolean(message.deleted),
+      created_at: message.created_at,
+    },
+    last_message_at: message.created_at,
+    last_read_message_id: Math.max(found.last_read_message_id || 0, message.id),
+  });
+}
+
+// Unread messages across the list, muted conversations left out (as the server counts).
+export function totalUnread(list) {
+  return (list || []).reduce((sum, item) => sum + (item.muted ? 0 : item.unread || 0), 0);
+}
+
+// A count for a badge: "" at zero, "99+" past 99.
+export function badgeText(count) {
+  if (!count || count < 0) return "";
+  return count > 99 ? "99+" : String(count);
+}
+
+// "1 unread message", "4 unread messages".
+export function unreadWords(count) {
+  return `${count} unread ${count === 1 ? "message" : "messages"}`;
+}
+
+function firstName(name) {
+  return (name || "").trim().split(/\s+/)[0] || "";
+}
+
+// Whether a direct conversation has messages this person can no longer see: something was
+// said in it (it has a last time) yet the server shows no last message. That happens after
+// the owner set a new password for them, which hides their direct messages so far.
+export function historyHidden(conversation) {
+  return Boolean(
+    conversation && conversation.kind === "direct" && conversation.last_message_at && !conversation.last_message,
+  );
+}
+
+// The words in the middle of a conversation with no messages to show.
+export function emptyThreadWords(conversation) {
+  if (historyHidden(conversation)) return "Messages from before your password was reset are hidden on your account.";
+  return conversation?.can_post === false ? "No messages yet." : "No messages yet. Say hello.";
+}
+
+// A few words that tell the shared conversations apart whatever they are named (a group can
+// be called "Everyone" too): "Whole team" for Everyone, "Group of 3" for a group, "" for a
+// direct conversation.
+export function kindLabel(conversation) {
+  if (conversation?.kind === "everyone") return "Whole team";
+  if (conversation?.kind !== "group") return "";
+  const count = conversation.members?.length || 0;
+  return count ? `Group of ${count}` : "Group";
+}
+
+// The line under a conversation's name in the list: who said what last.
+// "You: ..." for this person's own, a first name in front for others in a shared
+// conversation, the bare words in a direct one, "Message deleted", "No messages yet", or
+// "Earlier messages are hidden" (see historyHidden).
+// The preview carries a name, not an id, so "mine" goes by name.
+export function previewText(conversation, me) {
+  const last = conversation?.last_message;
+  if (!last && historyHidden(conversation)) return "Earlier messages are hidden";
+  if (!last) return "No messages yet";
+  if (last.deleted) return "Message deleted";
+  if (last.kind === "system" || !last.author_name) return last.body || "";
+  if (me?.name && last.author_name === me.name) return `You: ${last.body}`;
+  if (conversation.kind === "direct") return last.body;
+  return `${firstName(last.author_name)}: ${last.body}`;
+}
+
+// People matching what was typed (any part of the name, any case). Everyone for "".
+export function filterPeople(people, query) {
+  const words = (query || "").trim().toLowerCase();
+  if (!words) return people;
+  return people.filter((person) => (person.name || "").toLowerCase().includes(words));
+}
+
+// "1 person", "3 people".
+export function memberWords(count) {
+  return `${count} ${count === 1 ? "person" : "people"}`;
+}
+
+// ---- Times --------------------------------------------------------------------
+
+const formatters = new Map();
+
+function formatter(locale, timeZone, options) {
+  const key = `${locale || ""}|${timeZone || ""}|${JSON.stringify(options)}`;
+  if (!formatters.has(key)) formatters.set(key, new Intl.DateTimeFormat(locale, { ...options, timeZone }));
+  return formatters.get(key);
+}
+
+// The calendar day of a moment where the reader is, as "YYYY-MM-DD".
+export function dayKey(time, { timeZone } = {}) {
+  const parts = formatter("en-CA", timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(
+    new Date(time),
+  );
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+// Whole days from one day key back to an earlier one (0 for the same day).
+function daysApart(earlier, later) {
+  const utc = (key) => {
+    const [year, month, day] = key.split("-").map(Number);
+    return Date.UTC(year, month - 1, day);
+  };
+  return Math.round((utc(later) - utc(earlier)) / DAY_MS);
+}
+
+// "3:14 PM", in the reader's own style.
+export function clockTime(iso, { locale, timeZone } = {}) {
+  const time = timeOf(iso);
+  if (!time) return "";
+  return formatter(locale, timeZone, { hour: "numeric", minute: "2-digit" }).format(new Date(time));
+}
+
+// The time beside a conversation in the list: the time for today, the weekday within the
+// last week, the date before that (with the year when it is not this year).
+export function listTime(iso, { now = Date.now(), locale, timeZone } = {}) {
+  const time = timeOf(iso);
+  if (!time) return "";
+  const today = dayKey(now, { timeZone });
+  const day = dayKey(time, { timeZone });
+  const apart = daysApart(day, today);
+  if (apart <= 0) return clockTime(iso, { locale, timeZone });
+  if (apart < 7) return formatter(locale, timeZone, { weekday: "short" }).format(new Date(time));
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return formatter(locale, timeZone, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }).format(
+    new Date(time),
+  );
+}
+
+// The words on a day divider in a thread: "Today", "Yesterday", or the date.
+export function dayLabel(time, { now = Date.now(), locale, timeZone } = {}) {
+  const today = dayKey(now, { timeZone });
+  const day = dayKey(time, { timeZone });
+  const apart = daysApart(day, today);
+  if (apart === 0) return "Today";
+  if (apart === 1) return "Yesterday";
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return formatter(
+    locale,
+    timeZone,
+    sameYear ? { weekday: "long", month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" },
+  ).format(new Date(time));
+}
+
+// ---- Messages -----------------------------------------------------------------
+
+// How far along a message is: a deleted one is final, otherwise its last edit.
+function version(message) {
+  if (message.deleted) return Infinity;
+  return timeOf(message.edited_at);
+}
+
+function sameShown(a, b) {
+  return a.body === b.body && a.deleted === b.deleted && a.edited_at === b.edited_at && a.can_edit === b.can_edit;
+}
+
+// Which copy of one message to keep: the further along one, so a late answer never undoes a
+// newer edit or delete. The copy already held when nothing differs.
+function fresher(held, incoming) {
+  if (version(incoming) < version(held)) return held;
+  return sameShown(held, incoming) ? held : incoming;
+}
+
+// Messages already shown plus more from the server, each id once, oldest first. The very
+// same array comes back when nothing was added or changed.
+export function mergeMessages(current, incoming) {
+  if (!incoming?.length) return current;
+  const byId = new Map(current.map((message) => [message.id, message]));
+  let changed = false;
+  for (const message of incoming) {
+    if (!message || typeof message.id !== "number") continue;
+    const held = byId.get(message.id);
+    const keep = held ? fresher(held, message) : message;
+    if (keep !== held) {
+      byId.set(message.id, keep);
+      changed = true;
+    }
+  }
+  if (!changed) return current;
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+// Edits and deletes applied to the messages shown. A change to a message that is not shown
+// (older than what is loaded) is left out. The same array when nothing changed.
+export function applyChanged(current, changed) {
+  if (!changed?.length) return current;
+  const shown = new Set(current.map((message) => message.id));
+  return mergeMessages(current, changed.filter((message) => message && shown.has(message.id)));
+}
+
+// The id of the newest message shown, or 0.
+export function newestId(messages) {
+  return messages.length ? messages[messages.length - 1].id : 0;
+}
+
+// Where the next poll starts after an answer: the newest id the server has handed over in
+// order. Messages this person just sent are not counted (see the "sent" action), so
+// nothing others wrote in between is skipped.
+export function nextCursor(cursor, answer) {
+  const list = answer?.messages || [];
+  const last = list.length ? list[list.length - 1].id : 0;
+  return Math.max(cursor || 0, last);
+}
+
+// Whether this person can still change their message at this moment: the server said so
+// when it sent it, and the 15 minutes have not run out since.
+export function canEditNow(message, now = Date.now()) {
+  if (!message?.can_edit || message.deleted || message.kind !== "text") return false;
+  return now - timeOf(message.created_at) < EDIT_WINDOW_MS;
+}
+
+// Outbox items still to show as bubbles: those whose message has not come back yet (the
+// server echoes an item's id as the message's client_key).
+export function pendingItems(items, messages) {
+  if (!items?.length) return [];
+  const arrived = new Set(messages.map((message) => message.client_key).filter(Boolean));
+  return items.filter((item) => !arrived.has(item.id));
+}
+
+// Unsent items the phone could not keep (item.saved false), so they are lost if the app is
+// closed before they go. An item is unsaved for a moment while it is being kept, so one
+// only counts once keeping it has finished (its id is in settled), or it has been tried.
+export function unsavedItems(pending, settled) {
+  return pending.filter(
+    (item) => item.saved === false && (settled.has(item.id) || item.tries > 0 || item.state !== "waiting"),
+  );
+}
+
+// What was said to a screen reader when messages arrive from other people.
+export function arrivalWords(arrived) {
+  const typed = arrived.filter((message) => message.kind === "text" && !message.mine && !message.deleted);
+  if (!typed.length) return "";
+  if (typed.length > 1) return `${typed.length} new messages`;
+  const [only] = typed;
+  return `${only.author?.name || "Former teammate"} says: ${only.body}`;
+}
+
+// A thread as rows to draw, top to bottom:
+// - { type: "day", key, label }: a divider where the day changes.
+// - { type: "system", key, message }: a line the app wrote ("Lena added Eli.").
+// - { type: "message", key, message, first }: first is true where the name and time show,
+//   that is on a new person, a new day, after a system line, or after a gap.
+// - { type: "pending", key, item, first, held }: something typed here that is not sent yet.
+//   held is true when it waits behind one the server refused: messages go out in order, so
+//   it is not being sent until that one is retried or deleted.
+// A sent message keeps the key its pending bubble had, so the bubble turns into it in place.
+export function threadRows(messages, pending = [], { now = Date.now(), locale, timeZone } = {}) {
+  const rows = [];
+  let day = null;
+  let previous = null;
+
+  function divider(time) {
+    const key = dayKey(time, { timeZone });
+    if (key === day) return;
+    day = key;
+    previous = null;
+    rows.push({ type: "day", key: `day-${key}`, label: dayLabel(time, { now, locale, timeZone }) });
+  }
+
+  for (const message of messages) {
+    const time = timeOf(message.created_at);
+    divider(time);
+    if (message.kind === "system") {
+      rows.push({ type: "system", key: `m${message.id}`, message });
+      previous = null;
+      continue;
+    }
+    const author = message.mine ? "me" : message.author?.id ?? "gone";
+    const first = !previous || previous.author !== author || time - previous.time > GROUP_GAP_MS;
+    rows.push({
+      type: "message",
+      key: message.mine && message.client_key ? `k${message.client_key}` : `m${message.id}`,
+      message,
+      first,
+    });
+    previous = { author, time };
+  }
+
+  let refused = false;
+  for (const item of pending) {
+    const time = item.createdAt || now;
+    divider(time);
+    const first = !previous || previous.author !== "me" || time - previous.time > GROUP_GAP_MS;
+    const failed = item.state === "failed";
+    rows.push({ type: "pending", key: `k${item.id}`, item, first, held: refused && !failed });
+    if (failed) refused = true;
+    previous = { author: "me", time };
+  }
+  return rows;
+}
+
+// ---- One open conversation ------------------------------------------------------
+
+// A conversation that has just been opened: nothing loaded yet.
+export function newThread(id) {
+  return { id, status: "loading", error: null, messages: [], hasMore: false, loadingEarlier: false, lastReadId: 0 };
+}
+
+function withMessages(state, messages, extra = {}) {
+  const next = { ...state, ...extra, messages };
+  const same = Object.keys(next).every((key) => next[key] === state[key]);
+  return same ? state : next;
+}
+
+// How an open conversation changes. Every action names its conversation (action.id); one
+// meant for another conversation changes nothing, so an answer that comes back after the
+// person has moved on is ignored. Actions:
+// - loaded { answer }: the newest page arrived.
+// - failed { error }: the first load failed.  - retry: load again.
+// - polled { answer }: new messages and edits or deletes.
+// - earlier-start, earlier { answer }, earlier-failed: an older page.
+// - sent { message }: one this person sent, edited or deleted came back from the server.
+// - read { messageId }: the server was told this person has read up to here.
+export function threadReducer(state, action) {
+  if (!action || action.id !== state.id) return state;
+  switch (action.type) {
+    case "loaded": {
+      const answer = action.answer || {};
+      return {
+        ...state,
+        status: "ready",
+        error: null,
+        messages: mergeMessages(state.messages, answer.messages || []),
+        hasMore: Boolean(answer.has_more),
+        lastReadId: Math.max(state.lastReadId, answer.last_read_message_id || 0),
+      };
+    }
+    case "failed":
+      return state.status === "ready" ? state : { ...state, status: "error", error: action.error || null };
+    case "retry":
+      return state.status === "error" ? { ...state, status: "loading", error: null } : state;
+    case "polled": {
+      if (state.status !== "ready") return state;
+      const answer = action.answer || {};
+      const messages = applyChanged(mergeMessages(state.messages, answer.messages || []), answer.changed);
+      return withMessages(state, messages, {
+        lastReadId: Math.max(state.lastReadId, answer.last_read_message_id || 0),
+      });
+    }
+    case "earlier-start":
+      return { ...state, loadingEarlier: true };
+    case "earlier-failed":
+      return { ...state, loadingEarlier: false };
+    case "earlier": {
+      const answer = action.answer || {};
+      return {
+        ...state,
+        loadingEarlier: false,
+        hasMore: Boolean(answer.has_more),
+        messages: mergeMessages(state.messages, answer.messages || []),
+      };
+    }
+    case "sent": {
+      const message = action.message;
+      if (!message || typeof message.id !== "number") return state;
+      // Sending marks the sender's own place on the server, so there is nothing to mark.
+      const lastReadId = message.mine && !message.deleted ? Math.max(state.lastReadId, message.id) : state.lastReadId;
+      return withMessages(state, mergeMessages(state.messages, [message]), { lastReadId });
+    }
+    case "read":
+      return withMessages(state, state.messages, { lastReadId: Math.max(state.lastReadId, action.messageId || 0) });
+    default:
+      return state;
+  }
+}
+
+// The way back from a conversation that fills a phone screen. Opened from the list (the
+// list put FROM_LIST in the page's state), the arrow goes back one page, so the phone's own
+// back button then leaves chat instead of returning to the conversation. Opened any other
+// way (a link, a reload in a new tab) it goes to the list in place of this page.
+export const FROM_LIST = Object.freeze({ fromList: true });
+export function threadBack(pageState, goBack) {
+  if (pageState?.fromList) return { onClick: goBack };
+  return { to: "/chat", replace: true };
+}
+
+// ---- Links --------------------------------------------------------------------
+
+const URL_PATTERN = /https?:\/\/[^\s<>"']+/gi;
+// Punctuation that ends a sentence, not an address.
+const TRAILING = /[.,!?;:'"]+$/;
+
+// An address as the browser would open it, or null unless it is plain http or https.
+export function safeHref(text) {
+  try {
+    const url = new URL(text);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!url.hostname || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+// A closing bracket at the end belongs to the sentence unless the address opened one.
+function trimAddress(found) {
+  let address = found.replace(TRAILING, "");
+  while (/[)\]]$/.test(address)) {
+    const close = address[address.length - 1];
+    const open = close === ")" ? "(" : "[";
+    if (address.split(close).length <= address.split(open).length) break;
+    address = address.slice(0, -1).replace(TRAILING, "");
+  }
+  return address;
+}
+
+// A message's words as parts to draw: { type: "text", text } and { type: "link", text, href }.
+// Only http and https addresses become links; everything else stays text, and nothing is
+// ever treated as HTML. Joining every part's text gives the message back exactly.
+export function linkify(body) {
+  const text = typeof body === "string" ? body : "";
+  const parts = [];
+  let from = 0;
+  for (const match of text.matchAll(URL_PATTERN)) {
+    const address = trimAddress(match[0]);
+    const href = safeHref(address);
+    if (!href) continue;
+    if (match.index > from) parts.push({ type: "text", text: text.slice(from, match.index) });
+    parts.push({ type: "link", text: address, href });
+    from = match.index + address.length;
+  }
+  if (from < text.length) parts.push({ type: "text", text: text.slice(from) });
+  return parts;
+}
+
+// ---- Drafts -------------------------------------------------------------------
+
+// What a person has typed and not sent, kept per conversation while the app is open.
+// - get(id): the draft, "" when there is none.  - set(id, text): keep it ("" forgets it).
+// - setOwner(who): whose drafts these are; a different person, or nobody, forgets them all.
+export function createDraftStore() {
+  let owner = null;
+  let drafts = new Map();
+  return {
+    get(id) {
+      return drafts.get(String(id)) || "";
+    },
+    set(id, text) {
+      if (text) drafts.set(String(id), text);
+      else drafts.delete(String(id));
+    },
+    setOwner(who) {
+      const next = who ?? null;
+      if (next === owner) return;
+      owner = next;
+      drafts = new Map();
+    },
+    size() {
+      return drafts.size;
+    },
+  };
+}
+
+// What to type into the composer after a send was refused before it was kept: the text
+// that was being sent, in front of anything typed since.
+export function restoreDraft(sending, typedSince) {
+  if (!typedSince) return sending;
+  return `${sending}\n${typedSince}`;
+}
+
+// The counter under the composer, shown only near the limit: "3,950 / 4,000".
+export function counterText(length, { locale } = {}) {
+  if (length < CHAT_COUNTER_FROM) return "";
+  const number = new Intl.NumberFormat(locale);
+  return `${number.format(length)} / ${number.format(CHAT_MAX)}`;
+}

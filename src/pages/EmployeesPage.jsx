@@ -13,11 +13,20 @@ import { Alert, EmptyState } from "../components/ui/Feedback";
 import { ChevronRightIcon, PlusIcon, UsersIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
+import { Switch } from "../components/ui/Switch";
 import { useAsync, useSubmit } from "../hooks";
 import EmployeeInvites, { InviteButton } from "./EmployeeInvites";
 import { JoinCodeCard, JoinRequests } from "./EmployeeJoinRequests";
 
 const MIN_PASSWORD = 8;
+
+// What a password the owner picks means for that person's direct messages.
+const OWN_PASSWORD_NOTE = "They will be asked to choose their own password before they can use direct messages.";
+// Said before the button, because it cannot be undone.
+const RESET_REMOVES_NOTE =
+  "Their earlier direct messages will be removed from their account for good. The other person keeps their copy.";
+const RESET_INSTEAD_NOTE =
+  "If they only forgot their password and have an email here, they can use \"Forgot your password?\" on the login page instead and keep their messages.";
 
 function timeZoneOptions() {
   return typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
@@ -25,6 +34,8 @@ function timeZoneOptions() {
 
 export default function EmployeesPage() {
   const { data: employees, setData, error } = useAsync(api, "/api/employees");
+  // The business, for its time zone and the company's direct messages switch.
+  const { data: business, setData: setBusiness, error: businessError } = useAsync(api, "/api/business");
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
 
@@ -73,7 +84,12 @@ export default function EmployeesPage() {
         {employees.length ? (
           <ul className="grid gap-4 lg:grid-cols-2">
             {employees.map((employee) => (
-              <EmployeeCard key={employee.id} employee={employee} onChange={replace} />
+              <EmployeeCard
+                key={employee.id}
+                employee={employee}
+                onChange={replace}
+                companyDirectMessages={business ? business.direct_messages !== false : null}
+              />
             ))}
           </ul>
         ) : (
@@ -87,7 +103,7 @@ export default function EmployeesPage() {
       </section>
       <JoinCodeCard />
       <EmployeeInvites inviting={inviting} setInviting={setInviting} />
-      <BusinessSettings />
+      <BusinessSettings business={business} setData={setBusiness} loadError={businessError} />
       {adding && (
         <Modal title="Add an employee" onClose={() => setAdding(false)}>
           <CreateEmployeeForm onSubmit={createEmployee} onCancel={() => setAdding(false)} />
@@ -151,6 +167,7 @@ function CreateEmployeeForm({ onSubmit, onCancel }) {
       <Alert tone="info">
         Share the username and temporary password with them. They can also log in with their email. They can change the password from Account.
         A calendar color is picked for them; you can change it after.
+        <span className="mt-1.5 block">{OWN_PASSWORD_NOTE}</span>
       </Alert>
       <ErrorMessage error={error} />
       <FormActions>
@@ -165,7 +182,15 @@ function CreateEmployeeForm({ onSubmit, onCancel }) {
   );
 }
 
-function EmployeeCard({ employee, onChange }) {
+// The note under the per-person direct messages switch.
+function directMessagesNote(employee, companyOn) {
+  if (companyOn === false) return "Direct messages are turned off for the whole company in Settings, so this has no effect now.";
+  if (employee.direct_messages === false) return "Off. They cannot send or get direct messages. Everyone and groups of three or more still work. A group with only two people in it counts as a direct message, so it stops too.";
+  if (employee.needs_own_password) return "On. They need to choose their own password before direct messages work for them.";
+  return "On. Their direct messages do not show in your account.";
+}
+
+function EmployeeCard({ employee, onChange, companyDirectMessages }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [resetting, setResetting] = useState(false);
@@ -268,6 +293,13 @@ function EmployeeCard({ employee, onChange }) {
           {employee.is_active ? "Deactivate" : "Reactivate"}
         </Button>
       </div>
+      <Switch
+        label="Direct messages"
+        description={directMessagesNote(employee, companyDirectMessages)}
+        checked={employee.direct_messages !== false}
+        disabled={busy || companyDirectMessages === false}
+        onChange={(value) => patch({ direct_messages: value }).catch(() => {})}
+      />
       {renaming && (
         <NameForm
           person={employee}
@@ -346,6 +378,10 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
       onSubmit={(event) => handleSubmit(event, new FormData(event.target).get("password"))}
       className="flex flex-wrap items-end gap-2 rounded-lg bg-surface-2 p-3"
     >
+      <div role="note" className="w-full rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning-soft-fg">
+        <p className="font-medium">{RESET_REMOVES_NOTE}</p>
+        <p className="mt-1">{RESET_INSTEAD_NOTE}</p>
+      </div>
       <div className="min-w-48 flex-1">
         <Input
           label="New temporary password"
@@ -362,6 +398,7 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
       <Button type="submit" disabled={submitting}>
         Set password
       </Button>
+      <p className="w-full text-xs text-muted">{OWN_PASSWORD_NOTE}</p>
       <div className="w-full">
         <ErrorMessage error={error} />
       </div>
@@ -369,8 +406,7 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
   );
 }
 
-function BusinessSettings() {
-  const { data: business, setData, error: loadError } = useAsync(api, "/api/business");
+function BusinessSettings({ business, setData, loadError }) {
   const [saved, setSaved] = useState(false);
   const { error, submitting, handleSubmit } = useSubmit(async (body) => {
     setSaved(false);

@@ -4,20 +4,25 @@ import { isOwner, isPlatformAdmin } from "./roles.js";
 // The More tab. It has no address: it opens a sheet with every other page.
 export const MORE_TAB = { key: "more", label: "More", icon: "more" };
 
+// The Chat tab: team chat, for everyone who is signed in.
+export const CHAT_TAB = { key: "chat", label: "Chat", icon: "chat", to: "/chat" };
+
 // The tabs along the bottom of a phone for this person, left to right. Empty when nobody is
 // signed in. Each tab is { key, label, icon, to }; More comes last and has no "to".
 //   Owner: Today is the dashboard, Schedule is the team schedule.
 //   Employee and manager: Today is My jobs, Schedule is their own calendar (a manager finds
 //   the team schedule under More).
 // A platform admin gets the tabs of their own role; Admin is under More.
-// To add a tab later (such as Chat), add it to the list before MORE_TAB: the bar gives every
-// tab an equal share of the width.
+// Chat (the team's conversations) is the same for everyone and sits just before More.
+// To add a tab later, add it to the list before MORE_TAB: the bar gives every tab an equal
+// share of the width.
 export function tabsFor(user) {
   if (!user) return [];
   const owner = isOwner(user);
   return [
     { key: "today", label: "Today", icon: "today", to: owner ? "/dashboard" : "/my-jobs" },
     { key: "schedule", label: "Schedule", icon: "schedule", to: owner ? "/schedule" : "/calendar" },
+    CHAT_TAB,
     MORE_TAB,
   ];
 }

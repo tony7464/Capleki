@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { CHAT_BUTTON_ID, chatDock, useChatDock, useChatUnread } from "../chat/chatStore";
 import { useUnreadRequests } from "../hooks";
+import { badgeText, unreadWords } from "../utils/chat";
 import { ADMIN_LINK, SETTINGS_LINK, isUnder, linksFor } from "../utils/navLinks";
 import { canSeeRequests, isOwner, isPlatformAdmin } from "../utils/roles";
 import CompanySwitcher from "./CompanySwitcher";
 import ThemeToggle from "./ThemeToggle";
 import { Avatar } from "./ui/Avatar";
 import { ButtonLink } from "./ui/Button";
-import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "./ui/Icons";
+import { ChatIcon, ChevronDownIcon, LogOutIcon, SettingsIcon } from "./ui/Icons";
 import { LogoMark, Wordmark } from "./ui/Logo";
 import { cx } from "./ui/styles";
 
@@ -41,6 +43,38 @@ export function LinkLabel({ to, label, unread }) {
       {label}
       {to === "/requests" && <UnreadBadge count={unread} />}
     </span>
+  );
+}
+
+// The Chat button in the top bar of a computer screen, with the number of unread messages
+// on it (also in its spoken name). It opens and closes the chat window in the corner.
+// current: the person is on the chat page itself, so there is no window to open.
+export function ChatButton({ unread = 0, open = false, current = false, onClick }) {
+  return (
+    <button
+      type="button"
+      id={CHAT_BUTTON_ID}
+      onClick={onClick}
+      aria-label={unread > 0 ? `Chat, ${unreadWords(unread)}` : "Chat"}
+      aria-haspopup="dialog"
+      aria-expanded={current ? undefined : open}
+      aria-current={current ? "page" : undefined}
+      title="Chat"
+      className={cx(
+        "relative hidden h-9 w-9 items-center justify-center rounded-lg transition-colors md:inline-flex",
+        open || current ? "bg-primary-soft text-primary-soft-fg" : "text-muted hover:bg-surface-2 hover:text-fg",
+      )}
+    >
+      <ChatIcon className="h-[18px] w-[18px]" />
+      {unread > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -top-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-fg ring-2 ring-surface"
+        >
+          {badgeText(unread)}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -122,6 +156,9 @@ export default function NavBar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const unread = useUnreadRequests(!loading && canSeeRequests(user), pathname);
+  const chatUnread = useChatUnread(pathname);
+  const dock = useChatDock();
+  const onChatPage = isUnder(pathname, "/chat");
 
   async function handleLogout() {
     await logout();
@@ -160,6 +197,12 @@ export default function NavBar() {
           <ThemeToggle />
           {!loading && user && (
             <>
+              <ChatButton
+                unread={chatUnread}
+                open={dock.open && !onChatPage}
+                current={onChatPage}
+                onClick={onChatPage ? undefined : chatDock.toggle}
+              />
               <CompanySwitcher />
               {isPlatformAdmin(user) && (
                 <NavLink
