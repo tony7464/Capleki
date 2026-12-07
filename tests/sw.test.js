@@ -78,22 +78,21 @@ const offline = () => {
   throw new TypeError("Failed to fetch");
 };
 
-test("it is a plain script: nothing imported, nothing exported, no push yet", () => {
+test("it is a plain script: nothing imported, nothing exported", () => {
   assert.doesNotMatch(SOURCE, /^\s*(import|export)\s/m);
   assert.doesNotMatch(SOURCE, /importScripts/);
   const worker = startWorker(online);
-  assert.deepEqual(Object.keys(worker.handlers).sort(), ["activate", "fetch", "install"]);
-  // The places a later piece fills in are marked.
-  assert.match(SOURCE, /\/\/ PUSH:/);
-  assert.match(SOURCE, /\/\/ NOTIFICATIONCLICK:/);
+  assert.deepEqual(Object.keys(worker.handlers).sort(), ["activate", "fetch", "install", "message", "notificationclick", "push", "pushsubscriptionchange"]);
+  // A new version name, so phones throw away what the last release of this file saved.
+  assert.match(SOURCE, /const VERSION = "v2";/);
 });
 
 test("installing takes over at once and saves the app with the files it names", async () => {
   const worker = startWorker(online);
   await worker.send("install");
   assert.equal(worker.state.skipped, 1);
-  assert.deepEqual([...worker.caches.boxes.get("capleki-shell-v1").keys()], ["/__capleki_app_shell__"]);
-  assert.deepEqual([...worker.caches.boxes.get("capleki-assets-v1").keys()].sort(), ["/assets/chunk-def.js", "/assets/index-abc.js", "/assets/index-ghi.css"]);
+  assert.deepEqual([...worker.caches.boxes.get("capleki-shell-v2").keys()], ["/__capleki_app_shell__"]);
+  assert.deepEqual([...worker.caches.boxes.get("capleki-assets-v2").keys()].sort(), ["/assets/chunk-def.js", "/assets/index-abc.js", "/assets/index-ghi.css"]);
   assert.equal(worker.fetched[0], "/start");
 });
 
@@ -105,9 +104,10 @@ test("installing with no connection still installs", async () => {
 
 test("activating drops what older versions saved and claims the open tabs", async () => {
   const worker = startWorker(online);
-  for (const name of ["capleki-shell-v0", "capleki-assets-v0", "capleki-shell-v1", "capleki-assets-v1", "someone-elses"]) await worker.caches.open(name);
+  for (const name of ["capleki-shell-v1", "capleki-assets-v1", "capleki-shell-v2", "capleki-assets-v2", "capleki-push", "someone-elses"]) await worker.caches.open(name);
   await worker.send("activate");
-  assert.deepEqual([...worker.caches.boxes.keys()].sort(), ["capleki-assets-v1", "capleki-shell-v1", "someone-elses"]);
+  // What the push part keeps (where the API is) has no version: it outlives a release.
+  assert.deepEqual([...worker.caches.boxes.keys()].sort(), ["capleki-assets-v2", "capleki-push", "capleki-shell-v2", "someone-elses"]);
   assert.equal(worker.state.claimed, 1);
 });
 
@@ -118,7 +118,7 @@ test("an app page comes from the network when there is one, even with a copy sav
   release = 2;
   assert.match(await (await worker.open("/schedule")).response.text(), /Release 2/);
   // And the saved copy is now the new release, under the one fixed name.
-  const shell = worker.caches.boxes.get("capleki-shell-v1");
+  const shell = worker.caches.boxes.get("capleki-shell-v2");
   assert.deepEqual([...shell.keys()], ["/__capleki_app_shell__"]);
   assert.match(await shell.get("/__capleki_app_shell__").clone().text(), /Release 2/);
 });
@@ -181,14 +181,14 @@ test("public pages are not touched: not answered, not saved, online or offline",
       down = false;
       const saver = startWorker(online);
       await saver.open("/start");
-      worker.caches.boxes.set("capleki-shell-v1", saver.caches.boxes.get("capleki-shell-v1"));
+      worker.caches.boxes.set("capleki-shell-v2", saver.caches.boxes.get("capleki-shell-v2"));
       down = true;
     }
     for (const path of PUBLIC_PAGES) {
       assert.equal(await worker.open(path), undefined, path);
     }
     assert.deepEqual(worker.fetched, []);
-    assert.deepEqual([...(worker.caches.boxes.get("capleki-assets-v1")?.keys() || [])], []);
+    assert.deepEqual([...(worker.caches.boxes.get("capleki-assets-v2")?.keys() || [])], []);
   }
 });
 
@@ -232,7 +232,7 @@ test("a missing file answered with the app's page, or an error, is never saved a
     await worker.open(path, { mode: "cors" });
   }
   assert.deepEqual(worker.fetched, Object.keys(answers).flatMap((path) => [path, path]));
-  assert.deepEqual([...(worker.caches.boxes.get("capleki-assets-v1")?.keys() || [])], []);
+  assert.deepEqual([...(worker.caches.boxes.get("capleki-assets-v2")?.keys() || [])], []);
 });
 
 test("an answer that is not the app's page is never saved as the app", async () => {
@@ -242,14 +242,14 @@ test("an answer that is not the app's page is never saved as the app", async () 
     const worker = startWorker(() => answer);
     const outcome = await worker.open("/my-jobs");
     assert.equal(outcome.response, answer);
-    assert.equal(worker.caches.boxes.get("capleki-shell-v1")?.size || 0, 0);
+    assert.equal(worker.caches.boxes.get("capleki-shell-v2")?.size || 0, 0);
   }
 });
 
 test("the saved files are capped, oldest dropped first", async () => {
   const worker = startWorker(online);
   for (let index = 0; index < 205; index += 1) await worker.open(`/assets/file-${index}.js`, { mode: "cors" });
-  const kept = [...worker.caches.boxes.get("capleki-assets-v1").keys()];
+  const kept = [...worker.caches.boxes.get("capleki-assets-v2").keys()];
   assert.equal(kept.length, 200);
   assert.equal(kept[0], "/assets/file-5.js");
   assert.equal(kept.at(-1), "/assets/file-204.js");
@@ -269,10 +269,10 @@ test("a new release replaces the saved app only once all its files are saved", a
   release = "new";
   lost = true;
   await worker.open("/my-jobs");
-  const shell = worker.caches.boxes.get("capleki-shell-v1");
+  const shell = worker.caches.boxes.get("capleki-shell-v2");
   assert.match(await shell.get("/__capleki_app_shell__").clone().text(), /index-abc\.js/);
   // With no signal the older copy still opens, with every file it names.
-  const saved = [...worker.caches.boxes.get("capleki-assets-v1").keys()];
+  const saved = [...worker.caches.boxes.get("capleki-assets-v2").keys()];
   for (const path of ["/assets/index-abc.js", "/assets/chunk-def.js", "/assets/index-ghi.css"]) assert.ok(saved.includes(path), path);
   assert.ok(!saved.includes("/assets/index-new.js"));
   // Next time the file gets through, and the new release is saved.
@@ -291,14 +291,14 @@ test("a file that is not a real file keeps the older saved app in place", async 
   await worker.open("/start");
   release = "gone";
   await worker.open("/start");
-  assert.match(await worker.caches.boxes.get("capleki-shell-v1").get("/__capleki_app_shell__").clone().text(), /index-abc\.js/);
+  assert.match(await worker.caches.boxes.get("capleki-shell-v2").get("/__capleki_app_shell__").clone().text(), /index-abc\.js/);
 });
 
 test("the files the saved app names are never dropped, however old", async () => {
   const worker = startWorker(online);
   await worker.open("/start");
   for (let index = 0; index < 205; index += 1) await worker.open(`/assets/file-${index}.js`, { mode: "cors" });
-  const kept = [...worker.caches.boxes.get("capleki-assets-v1").keys()];
+  const kept = [...worker.caches.boxes.get("capleki-assets-v2").keys()];
   assert.equal(kept.length, 200);
   assert.deepEqual(kept.slice(0, 3), ["/assets/index-abc.js", "/assets/chunk-def.js", "/assets/index-ghi.css"]);
   // The oldest of the others went instead.
@@ -313,7 +313,7 @@ test("saving a new release at the cap drops neither its files nor the saved app'
   for (let index = 0; index < 197; index += 1) await worker.open(`/assets/file-${index}.js`, { mode: "cors" });
   release = "new";
   await worker.open("/start");
-  const kept = [...worker.caches.boxes.get("capleki-assets-v1").keys()];
+  const kept = [...worker.caches.boxes.get("capleki-assets-v2").keys()];
   assert.equal(kept.length, 200);
   for (const path of ["/assets/index-abc.js", "/assets/chunk-def.js", "/assets/index-ghi.css", "/assets/index-new.js"]) assert.ok(kept.includes(path), path);
   assert.ok(!kept.includes("/assets/file-0.js"));

@@ -3,6 +3,8 @@ import { useLocation } from "react-router-dom";
 import { api, setOnForbidden, setOnUnauthorized } from "../api";
 import OfflineNotice from "../components/OfflineNotice";
 import { sessionCheckFailure, showsOfflineNotice, watchReconnect } from "../utils/online";
+import { clearNotifications, forgetPushMemory, setIconCount, signOutDevice } from "../utils/push";
+import { pushBrowser } from "../utils/pushBrowser";
 import { homePath } from "../utils/roles";
 import { registerServiceWorker } from "../utils/serviceWorker";
 import { rememberSignedIn, wasSignedIn } from "./signedIn";
@@ -143,9 +145,12 @@ export function AuthProvider({ children }) {
 
   // Work in another of your companies. Reload into its home page so nothing from the
   // company you left (lists, caches, open forms) is shown in the new one.
-  async function switchCompany(id) {
+  // to: a page of the app to land on instead (a notification's conversation); it takes the
+  // place of the current address, so Back does not come through the switch again.
+  async function switchCompany(id, to) {
     const next = await api(`/api/companies/${id}/switch`, { method: "POST" });
-    window.location.assign(homePath(next));
+    if (to) window.location.replace(to);
+    else window.location.assign(homePath(next));
     return next;
   }
 
@@ -175,8 +180,22 @@ export function AuthProvider({ children }) {
     return result;
   }
 
+  // Logging out also turns notifications off on this device: the server is told which
+  // device this is as it logs out, then the browser forgets it (see signOutDevice), the
+  // count on the app's icon is cleared, notifications still on the screen are taken away
+  // (they show message previews), and what this device remembered about notifications is
+  // dropped, so the next person to sign in here starts fresh. None of the notification
+  // steps can hold the logout up: each gives up after a few seconds.
   async function logout() {
-    await api("/api/logout", { method: "DELETE" });
+    const { nav, storage, wait } = pushBrowser();
+    await signOutDevice({
+      nav,
+      wait,
+      logout: (endpoint) => api("/api/logout", { method: "DELETE", body: endpoint ? { push_endpoint: endpoint } : undefined }),
+    });
+    setIconCount(0, nav);
+    clearNotifications({ nav, wait });
+    forgetPushMemory(storage);
     setUser(null);
     setVerification(null);
   }

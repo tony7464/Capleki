@@ -1,5 +1,6 @@
 // Turns on the service worker (public/sw.js), which lets the signed-in app open with no
-// signal. Browser objects are passed in so tests can fake them.
+// signal, and shows push notifications (see utils/push.js for turning those on).
+// Browser objects are passed in so tests can fake them.
 import { isAppShellPath } from "./appShellPaths.js";
 
 // Where the worker file is served, and what it looks after: the whole address, with its

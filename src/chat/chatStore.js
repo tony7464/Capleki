@@ -12,6 +12,7 @@ import {
   isJobChat,
   jobConversationPath,
   jobsListPath,
+  mutedChange,
   newerConversation,
   totalUnread,
   withServerWords,
@@ -345,7 +346,27 @@ export async function markRead(conversationId, messageId) {
   openJobChats.markRead(conversationId, read);
   const shown = chatCounts(whatsNewStore.getSnapshot().data.chat);
   if (team?.unread && !team.muted) showUnread({ unread: Math.max(0, shown.team - team.unread) });
-  if (job?.unread) showUnread({ jobs_unread: Math.max(0, shown.jobs - job.unread) });
+  if (job?.unread && !job.muted) showUnread({ jobs_unread: Math.max(0, shown.jobs - job.unread) });
   refreshWhatsNew();
   return answer;
+}
+
+// Mute or unmute a conversation for this person only (PUT .../mute). A muted conversation
+// sends them no notification and is left out of the Chat badges; its own unread count in
+// the list stays as it is, nothing is marked read, and nobody else is affected. The lists
+// and the badges show it at once; the next whats_new answer is what stays.
+export async function setMuted(conversationId, muted) {
+  const conversation = await api(`/api/chat/conversations/${conversationId}/mute`, { method: "PUT", body: { muted: Boolean(muted) } });
+  const held = jobChats.getSnapshot().conversations.find((item) => item.id === conversationId);
+  keepConversation(conversation);
+  if (isJobChat(conversation)) {
+    // The Jobs count is the server's; move it by this conversation's share until it answers.
+    const change = mutedChange(held, conversation);
+    if (change) showUnread({ jobs_unread: Math.max(0, chatCounts(whatsNewStore.getSnapshot().data.chat).jobs + change) });
+  } else {
+    const list = chatList.getSnapshot();
+    if (list.loaded) showUnread({ unread: totalUnread(list.conversations) });
+  }
+  refreshWhatsNew();
+  return conversation;
 }

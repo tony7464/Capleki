@@ -366,3 +366,25 @@ export function LockIcon(props) {
     </Icon>
   );
 }
+
+// A bell: notifications.
+export function BellIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </Icon>
+  );
+}
+
+// A bell with a line through it: a muted conversation.
+export function BellOffIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M8.2 4.6A6 6 0 0 1 18 9c0 2.4.4 4.1.9 5.3" />
+      <path d="M6.1 7.9A6 6 0 0 0 6 9c0 6-2.5 7.5-2.5 7.5H15" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+      <path d="M3 3l18 18" />
+    </Icon>
+  );
+}

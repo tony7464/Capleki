@@ -1,7 +1,8 @@
 import { useId } from "react";
 import { cx } from "./styles";
 
-// An on/off switch with a label and an optional description beside it.
+// An on/off switch with a label and an optional description beside it. The switch looks
+// 24px tall; an unseen area above and below it makes the place to tap 44px, for thumbs.
 export function Switch({ checked, onChange, label, description, disabled = false }) {
   const labelId = useId();
   const descriptionId = useId();
@@ -21,6 +22,7 @@ export function Switch({ checked, onChange, label, description, disabled = false
         onClick={() => onChange(!checked)}
         className={cx(
           "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-55",
+          "before:absolute before:inset-x-0 before:-inset-y-2.5",
           checked ? "bg-primary" : "bg-surface-3 ring-1 ring-inset ring-border-strong",
         )}
       >

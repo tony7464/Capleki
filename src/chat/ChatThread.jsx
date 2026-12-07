@@ -4,7 +4,7 @@ import { api } from "../api";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
-import { BriefcaseIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, UsersIcon } from "../components/ui/Icons";
+import { BellOffIcon, BriefcaseIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MoreIcon, UsersIcon } from "../components/ui/Icons";
 import PhotoLightbox from "../components/photos/PhotoLightbox";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
@@ -20,6 +20,7 @@ import {
   jobPagePath,
   jobPageWords,
   memberWords,
+  muteWords,
   newestId,
   pendingItems,
   serverWords,
@@ -36,8 +37,8 @@ import { Composer } from "./Composer";
 import GroupDetails from "./GroupDetails";
 import { ThreadMessages } from "./MessageBubble";
 import { chatIconButton } from "./chatStyles";
-import { chatSegment, forgetConversation, markRead, refreshConversation, useConversation } from "./chatStore";
-import { currentTime, useInView, usePageVisible, useThread } from "./useThread";
+import { chatSegment, forgetConversation, markRead, refreshConversation, setMuted, useConversation } from "./chatStore";
+import { currentTime, useDismiss, useInView, usePageVisible, useThread } from "./useThread";
 
 // A mouse and a keyboard, as on a computer: Enter sends there.
 const COMPUTER = "(hover: hover) and (pointer: fine)";
@@ -66,13 +67,81 @@ export function ConversationFace({ conversation, size = "md" }) {
   );
 }
 
+// The conversation's own small menu, in the thread's header: mute or unmute it. Muting is
+// for this person only: no notifications from this conversation, and it is left out of
+// the Chat badges; messages still arrive. onMute(muted) does it and may reject.
+export function ConversationMenu({ conversation, onMute }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const wrap = useRef(null);
+  const opener = useRef(null);
+  const muted = Boolean(conversation.muted);
+
+  function close() {
+    setOpen(false);
+    opener.current?.focus();
+  }
+  useDismiss(open, wrap, close);
+
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try {
+      await onMute(!muted);
+      close();
+    } catch (err) {
+      setError(serverWords(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div ref={wrap} className="relative shrink-0">
+      <button
+        ref={opener}
+        type="button"
+        aria-label="Conversation options"
+        title="Conversation options"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={chatIconButton}
+      >
+        <MoreIcon className="h-5 w-5" />
+      </button>
+      {open && (
+        <div role="menu" aria-label="Conversation options" className="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-border bg-surface p-1 text-fg shadow-pop">
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            disabled={busy}
+            onClick={toggle}
+            className="flex min-h-11 w-full flex-col justify-center rounded-lg px-3 py-1.5 text-left hover:bg-surface-2 disabled:opacity-55"
+          >
+            <span className="text-base font-medium">{muteWords(conversation)}</span>
+            <span className="text-xs text-muted">
+              {muted ? "You get notifications from this conversation again." : "Only for you. No notifications, and it is left out of your unread count."}
+            </span>
+          </button>
+          {error && <p role="alert" className="px-3 py-1 text-xs font-medium text-danger">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // The top of a thread: a way back (a link to `back.to`, in place of this page with
 // `back.replace`; or a button calling `back.onClick`), the name, and one quiet line under
 // it. For a group the name and its member count are one 44px button that opens the
 // details; for a direct conversation the line says who it is between. For a job's
 // conversation the name and the job's day are one 44px link back to the job's page: the
 // owner's page for the owner, the crew's for anyone else (me is the person signed in).
-export function ThreadHeader({ conversation, me, back, onDetails, titleRef, actions }) {
+// A muted conversation says so beside its name. With onMute(muted) the header has the
+// conversation's menu (see ConversationMenu); a support view has none.
+export function ThreadHeader({ conversation, me, back, onDetails, titleRef, actions, onMute }) {
   const BackTag = back?.to ? Link : "button";
   const group = conversation?.kind === "group";
   const job = isJobChat(conversation) ? conversation.job : null;
@@ -136,6 +205,13 @@ export function ThreadHeader({ conversation, me, back, onDetails, titleRef, acti
           </span>
         )}
       </span>
+      {conversation?.muted && (
+        <span title="Muted" className="flex h-8 w-6 shrink-0 items-center justify-center text-muted">
+          <BellOffIcon className="h-4 w-4" />
+          <span className="sr-only">Muted</span>
+        </span>
+      )}
+      {conversation && onMute && <ConversationMenu conversation={conversation} onMute={onMute} />}
       {actions}
     </header>
   );
@@ -435,7 +511,15 @@ export default function ChatThread({
       className={cx("flex min-h-0 flex-1 flex-col bg-bg", embedded && EMBEDDED_END)}
     >
       {!embedded && (
-        <ThreadHeader conversation={conversation} me={user} back={back} titleRef={title} onDetails={() => setDetails(true)} actions={headerActions} />
+        <ThreadHeader
+          conversation={conversation}
+          me={user}
+          back={back}
+          titleRef={title}
+          onDetails={() => setDetails(true)}
+          actions={headerActions}
+          onMute={readOnly ? undefined : (muted) => setMuted(conversationId, muted)}
+        />
       )}
       <div className="relative min-h-0 flex-1">
         <div

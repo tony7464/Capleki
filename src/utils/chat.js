@@ -258,6 +258,20 @@ export function totalUnread(list) {
   return (list || []).reduce((sum, item) => sum + (item.muted ? 0 : item.unread || 0), 0);
 }
 
+// How much a total of unread messages moves when a conversation goes from one copy to the
+// next (it was muted or unmuted): its unread count comes off when muted and goes back on
+// when unmuted. 0 when there is no earlier copy to compare, or nothing changed.
+export function mutedChange(before, after) {
+  if (!before || !after || Boolean(before.muted) === Boolean(after.muted)) return 0;
+  const unread = after.unread || 0;
+  return after.muted ? 0 - unread : unread;
+}
+
+// What the conversation's menu offers: mute it, or unmute it.
+export function muteWords(conversation) {
+  return conversation?.muted ? "Unmute notifications" : "Mute notifications";
+}
+
 // A count for a badge: "" at zero, "99+" past 99.
 export function badgeText(count) {
   if (!count || count < 0) return "";

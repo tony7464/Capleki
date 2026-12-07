@@ -17,6 +17,7 @@ import { useSubmit } from "../hooks";
 import { prettyTimeZone } from "../utils/format";
 import { isOwner, roleLabel } from "../utils/roles";
 import CompaniesCard from "./AccountCompanies";
+import NotificationsCard from "./AccountNotifications";
 import { NameForm } from "./EmployeesPage";
 
 const MIN_PASSWORD = 8;
@@ -230,6 +231,7 @@ export default function AccountPage() {
         <NameCard />
         <CompaniesCard />
         <EmailCard />
+        <NotificationsCard />
         <AppearanceCard />
         <div id="change-password" ref={passwordCard} className="scroll-mt-24">
         <Card title="Change password" description="Other devices are logged out; this one stays logged in.">

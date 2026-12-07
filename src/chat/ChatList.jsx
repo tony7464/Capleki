@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Alert, Skeleton } from "../components/ui/Feedback";
-import { PlusIcon } from "../components/ui/Icons";
+import { BellOffIcon, PlusIcon } from "../components/ui/Icons";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useMinuteClock } from "../hooks";
@@ -10,6 +10,7 @@ import { SEGMENTS, badgeText, isJobChat, jobDayText, kindLabel, listTime, previe
 import { inSupportView } from "../utils/roles";
 import { ConversationFace } from "./ChatThread";
 import NewConversation from "./NewConversation";
+import PushOffer from "./PushOffer";
 import { chatList, chatSegment, jobChats, useChatCounts, useChatList, useChatSegment, useJobChatList } from "./chatStore";
 import { currentTime } from "./useThread";
 
@@ -17,7 +18,9 @@ import { currentTime } from "./useThread";
 // messages are unread (as a number and in words, never by colour alone). Everyone says
 // "Whole team" and a group says "Group of 3" beside the name, so the two are told apart
 // even when a group has been named "Everyone". A job's conversation is named after its job
-// and says the job's day there instead. A link when `to` is given (the chat page, with
+// and says the job's day there instead. A muted conversation has a crossed-out bell and
+// the word "Muted" (for a screen reader), and its count is drawn quiet, because it is not
+// part of the totals on the Chat badges. A link when `to` is given (the chat page, with
 // linkState as the page's state), otherwise a button calling onOpen (the corner window).
 export function ConversationRow({ conversation, me, now, active = false, to, linkState, onOpen }) {
   const unread = conversation.unread || 0;
@@ -40,6 +43,12 @@ export function ConversationRow({ conversation, me, now, active = false, to, lin
             <span className={cx("min-w-0 flex-1 truncate text-base text-fg", unread ? "font-bold" : "font-medium")}>
               {conversation.name}
             </span>
+            {conversation.muted && (
+              <span title="Muted" className="shrink-0 self-center text-muted">
+                <BellOffIcon className="h-3.5 w-3.5" />
+                <span className="sr-only">Muted</span>
+              </span>
+            )}
             {kind && (
               <span className="shrink-0 rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted">
                 {kind}
@@ -58,7 +67,12 @@ export function ConversationRow({ conversation, me, now, active = false, to, lin
               {previewText(conversation, me)}
             </span>
             {unread > 0 && (
-              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-none text-primary-fg">
+              <span
+                className={cx(
+                  "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none",
+                  conversation.muted ? "bg-surface-3 text-muted" : "bg-primary text-primary-fg",
+                )}
+              >
                 <span aria-hidden="true">{badgeText(unread)}</span>
                 <span className="sr-only">{unreadWords(unread)}</span>
               </span>
@@ -206,6 +220,7 @@ function JobChats(props) {
 // floating: on a phone the button floats above the tab bar, within reach of a thumb.
 // It has two parts, Team and Jobs (see SegmentTabs); only the one showing asks the server.
 // A new conversation can only be started in Team: a job's conversation comes with the job.
+// At the very top, once, is the offer to turn notifications on (see PushOffer).
 export default function ChatList({ activeId = null, linkTo, linkState, onOpen, floating = false }) {
   const { user } = useAuth();
   const segment = useChatSegment();
@@ -218,6 +233,7 @@ export default function ChatList({ activeId = null, linkTo, linkState, onOpen, f
 
   return (
     <div>
+      <PushOffer />
       <SegmentTabs segment={segment} counts={counts} onChange={chatSegment.set} />
       {canStart && !jobs && (
         <div className={cx("mb-2 flex justify-end px-1", floating && "hidden md:flex")}>

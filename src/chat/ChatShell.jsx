@@ -4,6 +4,7 @@ import { useAuth } from "../context/useAuth";
 import { useMediaQuery } from "../hooks";
 import { isUnder } from "../utils/navLinks";
 import { useChatDock, useChatShell } from "./chatStore";
+import { usePushShell } from "./pushStore";
 
 // The chat window loads on first use, so the main bundle stays small.
 const ChatDock = lazy(() => import("./ChatDock"));
@@ -16,8 +17,10 @@ const WIDE = "(min-width: 48rem)";
 // start), and shows the corner chat window while it is open: only on a computer-sized
 // screen, and not on the chat pages themselves, which already show the same thing.
 // Whether it is open is kept outside the pages, so it survives moving between them.
+// It also looks after push notifications for whoever is signed in (see usePushShell).
 export default function ChatShell() {
   useChatShell();
+  usePushShell();
   const { user, loading } = useAuth();
   const dock = useChatDock();
   const wide = useMediaQuery(WIDE);

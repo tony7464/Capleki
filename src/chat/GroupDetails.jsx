@@ -5,7 +5,10 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { useAsync } from "../hooks";
 import { serverWords } from "../utils/chat";
+import { prettyTimeZone } from "../utils/format";
+import { QUIET_HOURS_MEANING, quietHoursWords } from "../utils/quietHours";
 import { companyRoleName } from "../utils/roles";
+import { QuietHoursForm } from "./QuietHoursForm";
 import { chatList } from "./chatStore";
 import { chatField } from "./chatStyles";
 
@@ -45,8 +48,36 @@ export function GroupMembers({ members, me, busy, onRemove }) {
   );
 }
 
-// A group's details, in a sheet: who is in it. People who manage the group can rename it
-// and add or remove people; members who may leave get Leave group, with a second step.
+// A group's own quiet hours, in its details. Whoever runs the group sets them; everyone
+// else in it is told what they are while they are on.
+export function GroupQuietHours({ conversation, canManage, timezone, onSave }) {
+  const saved = conversation.quiet_hours;
+  if (canManage) {
+    return (
+      <section className="border-t border-border pt-4">
+        <QuietHoursForm saved={saved} timezone={timezone} what="this group" offWords="Your business's quiet hours still apply." onSave={onSave}>
+          <p className="text-sm text-muted">These add to your business's quiet hours. They never shorten them.</p>
+        </QuietHoursForm>
+      </section>
+    );
+  }
+  const words = quietHoursWords(saved);
+  if (!words) return null;
+  return (
+    <section className="border-t border-border pt-4">
+      <h3 className="text-sm font-semibold text-fg">Quiet hours</h3>
+      <p className="mt-1 text-sm text-fg">
+        {words}
+        {timezone ? `, ${timezone}` : ""}.
+      </p>
+      <p className="mt-0.5 text-sm text-muted">{QUIET_HOURS_MEANING}</p>
+    </section>
+  );
+}
+
+// A group's details, in a sheet: who is in it. People who manage the group can rename it,
+// add or remove people and set the group's quiet hours; members who may leave get Leave
+// group, with a second step.
 export default function GroupDetails({ conversation, me, onClose, onLeft }) {
   const canManage = Boolean(conversation.can_manage);
   const members = conversation.members || [];
@@ -153,6 +184,12 @@ export default function GroupDetails({ conversation, me, onClose, onLeft }) {
           </section>
         )}
         {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+        <GroupQuietHours
+          conversation={conversation}
+          canManage={canManage}
+          timezone={prettyTimeZone(me?.timezone)}
+          onSave={async (body) => chatList.upsert(await api(path, { method: "PATCH", body: { quiet_hours: body } }))}
+        />
         {conversation.can_leave && (
           <section className="border-t border-border pt-4">
             {leaving ? (
