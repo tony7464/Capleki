@@ -6,7 +6,9 @@ import { PICKER_SIZE, clientSearchPath } from "./utils/clientSearch";
 import { stripeLiveFrom } from "./utils/invoices";
 import { OUTBOX_EMPTY, createOutbox, createOutboxOwner } from "./utils/outbox";
 import { openStore } from "./utils/outboxStore";
+import { RECONNECT_EVERY_MS } from "./utils/online";
 import { createPoller } from "./utils/polling";
+import { SAVED_DB, copyFallback, createSavedCopies, savedOwner } from "./utils/savedCopies";
 import { onClockChanged } from "./utils/timeEntries";
 import {
   WHATS_NEW_EMPTY,
@@ -302,11 +304,13 @@ export function useMediaQuery(query) {
 }
 
 // Calls fn now, then every ms while the page is showing. Nothing runs while the tab or the
-// installed app is hidden; fn is called again at once when it comes back or the connection
-// returns (see createPoller in utils/polling.js). fn may be an inline function: the latest
+// installed app is hidden, or while the browser says there is no connection; fn is called
+// again at once when it comes back or the connection returns (see createPoller in
+// utils/polling.js). fn may be an inline function: the latest
 // one is used. With enabled false nothing runs. Change key (a pathname, say) to call again
 // right away. Returns refresh(), which stays the same function: call it to run fn now.
-export function usePolling(fn, ms, { enabled = true, key = "" } = {}) {
+// leading false: the first call comes after the first wait, not at once.
+export function usePolling(fn, ms, { enabled = true, key = "", leading = true } = {}) {
   const latest = useRef(fn);
   useEffect(() => {
     latest.current = fn;
@@ -318,14 +322,15 @@ export function usePolling(fn, ms, { enabled = true, key = "" } = {}) {
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const made = createPoller({ fn: () => latest.current(), ms });
+    // Every user of this hook asks the server something, so it rests with no connection.
+    const made = createPoller({ fn: () => latest.current(), ms, leading, network: true });
     poller.current = made;
     made.start();
     return () => {
       made.stop();
       poller.current = null;
     };
-  }, [enabled, ms, key]);
+  }, [enabled, ms, key, leading]);
 
   return refresh;
 }
@@ -509,8 +514,10 @@ export function useStripeLive(enabled = true) {
 // the server yet (see utils/outbox.js). It is saved on the phone first, sent when there is
 // signal, and sent exactly once.
 
-// How each kind of item is sent. Screens add their own with registerSender.
+// How each kind of item is sent, and each kind's own rules (time limit, caps; see kinds in
+// createOutbox). Screens add their own with registerSender.
 const outboxSenders = {};
+const outboxKinds = {};
 let sharedOutbox = null;
 
 // Who the outbox belongs to: it is started for whoever signs in and stopped when nobody is
@@ -532,6 +539,7 @@ export function getOutbox() {
     sharedOutbox = createOutbox({
       store: openStore(),
       senders: outboxSenders,
+      kinds: outboxKinds,
       currentOwner: outboxOwner.current,
     });
     whatsNewStore.subscribe(outboxOwner.follow(() => whatsNewStore.getSnapshot().who));
@@ -541,13 +549,18 @@ export function getOutbox() {
 
 // Say how one kind of item is sent: send(item) sends item.payload with item.id as the
 // client key and resolves to the server's answer, or rejects with the error from api().
+// It is also handed { signal }, which fires when the send is given up on. rules: this
+// kind's own time limit and caps (see kinds in createOutbox), for photos.
 // Anything of that kind already waiting is sent now. Returns a function that takes the
 // sender away again.
-export function registerSender(kind, send) {
+export function registerSender(kind, send, rules) {
   outboxSenders[kind] = send;
+  if (rules) outboxKinds[kind] = rules;
   if (sharedOutbox) sharedOutbox.flush();
   return () => {
-    if (outboxSenders[kind] === send) delete outboxSenders[kind];
+    if (outboxSenders[kind] !== send) return;
+    delete outboxSenders[kind];
+    delete outboxKinds[kind];
   };
 }
 
@@ -584,4 +597,90 @@ export function useOutboxItems(scope) {
   useOutboxOwner();
   const all = useSyncExternalStore(subscribeOutbox, readOutbox, noOutbox);
   return useMemo(() => all.filter((item) => item.scope === scope), [all, scope]);
+}
+
+// Saved copies, for the whole app: the last answer the phone got for a few crew pages, so
+// they still show with no signal (see utils/savedCopies.js). Made the first time it is
+// needed, never while the page is drawn on the server.
+let sharedSaved = null;
+
+export function getSavedCopies() {
+  if (!sharedSaved) sharedSaved = createSavedCopies({ store: openStore({ name: SAVED_DB }) });
+  return sharedSaved;
+}
+
+// Like useAsync(api, path), for a page that should still show with no signal.
+// - Every answer is saved on the phone for the person signed in (never money; see
+//   utils/savedCopies.js).
+// - When the server cannot be reached, or is having trouble (a 500, a gateway error while
+//   it restarts, "too many tries"; see copyFallback), and there is a saved copy, data is
+//   that copy and savedAt is when it was saved (a time in ms). Show savedCopyWords(savedAt)
+//   with it, and let nothing on it be changed. Otherwise savedAt is null.
+// - While a saved copy (or one of those errors) shows, the page asks again by itself:
+//   when the connection is back, when the app comes back on screen, and every 20 seconds
+//   while it is showing. The fresh answer replaces the copy.
+// - The server saying the page is gone or not allowed (403, 404) forgets the copy.
+// - setData(value) also saves a whole new answer (the reply to a tick, say); setData with a
+//   function (a change shown before the server confirms it) saves nothing.
+// Change reloadKey to fetch the same path again.
+export function useSavedAsync(path, reloadKey = 0) {
+  const auth = useAuth();
+  const owner = savedOwner(auth?.user);
+  const [state, setState] = useState({ key: null, data: null, error: null, savedAt: null });
+  const [again, setAgain] = useState(0);
+  // Another path or person starts from nothing; the same path asked again keeps what shows.
+  const key = `${owner}|${path}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    const asked = `${owner}|${path}`;
+    api(path)
+      .then((value) => {
+        if (cancelled) return;
+        setState({ key: asked, data: value, error: null, savedAt: null });
+        getSavedCopies().save(owner, path, value);
+      })
+      .catch(async (error) => {
+        const fallback = copyFallback(error);
+        if (fallback === "copy") {
+          const copy = await getSavedCopies().load(owner, path);
+          if (cancelled) return;
+          if (copy) {
+            setState({ key: asked, data: copy.data, error: null, savedAt: copy.at });
+            return;
+          }
+        } else if (fallback === "drop") {
+          getSavedCopies().drop(owner, path);
+        }
+        if (!cancelled) setState((current) => ({ key: asked, data: current.key === asked ? current.data : null, error, savedAt: null }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [owner, path, reloadKey, again]);
+
+  const mine = state.key === key;
+  const savedAt = mine ? state.savedAt : null;
+  const error = mine ? state.error : null;
+  const waiting = savedAt !== null || (error !== null && copyFallback(error) === "copy");
+  usePolling(() => setAgain((count) => count + 1), RECONNECT_EVERY_MS, { enabled: waiting, leading: false });
+
+  const [setData] = useState(() => (update) => {
+    setState((current) => {
+      const data = typeof update === "function" ? update(current.data) : update;
+      return { ...current, data };
+    });
+  });
+  const saveAnswer = useRef(null);
+  useEffect(() => {
+    saveAnswer.current = (value) => {
+      if (savedAt === null && value && typeof value === "object") getSavedCopies().save(owner, path, value);
+    };
+  });
+  const [setAndSave] = useState(() => (update) => {
+    setData(update);
+    if (typeof update !== "function") saveAnswer.current?.(update);
+  });
+
+  return { data: mine ? state.data : null, setData: setAndSave, error, savedAt };
 }

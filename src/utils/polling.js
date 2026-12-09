@@ -10,6 +10,9 @@
 // - now(): call fn right away and start the wait over. Does nothing while hidden or stopped:
 //   coming back on screen calls fn anyway.
 // - stop(): clears the timer and removes every listener. start() may be called again.
+// - network: fn asks the server something. Then a timed call is skipped while the browser
+//   says there is no connection at all (a request would only fail, and trying keeps the
+//   phone's radio awake). The "online" event calls fn at once, as above. isOnline: for tests.
 export function createPoller({
   fn,
   ms,
@@ -18,6 +21,8 @@ export function createPoller({
   win = window,
   setTimer = setInterval,
   clearTimer = clearInterval,
+  network = false,
+  isOnline = () => win.navigator?.onLine !== false,
 }) {
   let started = false;
   let timer = null;
@@ -31,10 +36,15 @@ export function createPoller({
     return !doc.hidden;
   }
 
+  function tick() {
+    if (network && !isOnline()) return;
+    fn();
+  }
+
   // Start the wait over, with one timer and only while showing.
   function restart() {
     clear();
-    if (showing()) timer = setTimer(() => fn(), ms);
+    if (showing()) timer = setTimer(tick, ms);
   }
 
   function wake() {

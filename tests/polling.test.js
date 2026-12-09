@@ -101,6 +101,38 @@ test("the connection coming back calls at once and restarts the timer", () => {
   assert.equal(browser.timers.made, before + 1);
 });
 
+test("a poller that asks the server rests while the browser says there is no connection", () => {
+  const browser = fakeBrowser();
+  const net = { online: true };
+  let calls = 0;
+  const poller = createPoller({ fn: () => (calls += 1), ms: 4000, network: true, isOnline: () => net.online, ...browser.poller });
+  poller.start();
+  browser.timers.tick();
+  assert.equal(calls, 2);
+  // No connection: the timer stays (one, as always) but nothing is asked.
+  net.online = false;
+  for (let tick = 0; tick < 10; tick += 1) browser.timers.tick();
+  assert.equal(calls, 2);
+  assert.equal(browser.timers.running(), 1);
+  // Back: asked at once, then on every tick again.
+  net.online = true;
+  browser.win.fire("online");
+  assert.equal(calls, 3);
+  browser.timers.tick();
+  assert.equal(calls, 4);
+  poller.stop();
+
+  // A poller that asks nothing (the minute clock) keeps ticking with no connection.
+  let ticks = 0;
+  const clock = createPoller({ fn: () => (ticks += 1), ms: 60000, leading: false, isOnline: () => false, ...browser.poller });
+  clock.start();
+  browser.timers.tick();
+  assert.equal(ticks, 1);
+  clock.stop();
+  // Every hook poll asks the server, so the hook turns this on.
+  assert.match(code("src/hooks.js"), /createPoller\(\{ fn: \(\) => latest\.current\(\), ms, leading, network: true \}\)/);
+});
+
 test("now() calls right away and starts the wait over with one timer", () => {
   const browser = fakeBrowser();
   const state = counting(browser);

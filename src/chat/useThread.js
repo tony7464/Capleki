@@ -42,6 +42,11 @@ export function usePageVisible() {
 // - Loads the newest page, then asks every 4 seconds for what is new and what was edited
 //   or deleted (GET .../messages?after=&changes_since=), only while the page is showing,
 //   one request at a time. After "too many tries" it waits as long as the server says.
+//   When the server cannot be reached, or answers with a server error, several times in a
+//   row, it waits longer each time (up to a minute; see askAgainAt), and starts over at
+//   once when the connection comes back or the app comes back on screen.
+// - enabled false: nothing is asked (the thread is drawn but not on screen, as on a job's
+//   page with the chat card scrolled away). It catches up at once when enabled again.
 // - Answers are merged by message id, so nothing shows twice and a late answer never
 //   undoes a newer one; an answer for a conversation this is no longer showing is dropped.
 // - A message of this person's that the outbox has just sent is added at once.
@@ -54,7 +59,7 @@ export function usePageVisible() {
 // conversation is not there (deleted, or this person was taken out of it); pollNow() asks
 // for what is new right away (after a photo was added on the same page, say) and stays the
 // same function; refreshPhotos() is for a picture that did not load.
-export function useThread(id, { onArrive } = {}) {
+export function useThread(id, { onArrive, enabled = true } = {}) {
   const [state, dispatch] = useReducer(threadReducer, id, newThread);
   const [attempt, setAttempt] = useState(0);
   const [gone, setGone] = useState(false);
@@ -63,6 +68,7 @@ export function useThread(id, { onArrive } = {}) {
   const changes = useRef(0);
   const busy = useRef(false);
   const quietUntil = useRef(0);
+  const failures = useRef(0); // polls in a row that got no answer or a server error
   const alive = useRef(true);
   const linksAt = useRef(0); // when the photo addresses shown were handed out
   const linksTried = useRef(0);
@@ -143,17 +149,35 @@ export function useThread(id, { onArrive } = {}) {
         changes.current = Math.max(changes.current, answer.changes || 0);
         dispatch({ type: "polled", id, answer });
         if (answer.messages?.length && arrive.current) arrive.current(answer.messages);
+        failures.current = 0;
         more = Boolean(answer.has_more) || (answer.changed?.length || 0) >= MAX_CHANGED;
       }
     } catch (error) {
-      quietUntil.current = askAgainAt(error, Date.now());
+      failures.current += 1;
+      quietUntil.current = askAgainAt(error, Date.now(), failures.current);
       if (error?.status === 404 && alive.current) setGone(true);
     } finally {
       busy.current = false;
     }
   }
 
-  const pollNow = usePolling(poll, THREAD_POLL_MS, { enabled: state.status === "ready" && !gone });
+  // The connection is back, or the app is back on screen: no need to sit out the rest of
+  // a wait that a run of failures set. Declared before the poller, so it hears first.
+  useEffect(() => {
+    const again = () => {
+      if (document.hidden || failures.current === 0) return;
+      failures.current = 0;
+      quietUntil.current = 0;
+    };
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, []);
+
+  const pollNow = usePolling(poll, THREAD_POLL_MS, { enabled: enabled && state.status === "ready" && !gone });
 
   useEffect(() => {
     const scope = chatScope(id);

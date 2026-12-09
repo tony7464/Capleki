@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../context/useAuth";
-import { useAsync } from "../hooks";
+import { useSavedAsync } from "../hooks";
 import { formatMoney } from "../utils/format";
 import { filterPriceBook } from "../utils/priceBook";
 import { isOwner } from "../utils/roles";
 import ErrorMessage from "./ErrorMessage";
+import LoadError from "./LoadError";
 import Loading from "./Loading";
+import SavedCopyNote from "./SavedCopyNote";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -30,9 +32,12 @@ const TITLE = "Materials and tools";
 // ticks items as picked up; the owner, a lead, or whoever added an item (can_edit) can
 // change or remove it. An item is a material (typed, or picked from the price book) or
 // a tool. Only the owner is sent the price of a price book material.
+// With no signal it shows the last copy the phone saw (never a price), marked as such, and
+// nothing on it can be ticked, added or changed until the live list is back.
 export default function MaterialsCard({ jobId }) {
   const url = `/api/jobs/${jobId}/materials`;
-  const { data, setData, error } = useAsync(api, url);
+  const { data, setData, error, savedAt } = useSavedAsync(url);
+  const frozen = savedAt !== null;
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [hideGot, setHideGot] = useState(false);
@@ -69,7 +74,7 @@ export default function MaterialsCard({ jobId }) {
   if (error) {
     return (
       <Card title={TITLE}>
-        <ErrorMessage error={error} />
+        <LoadError error={error} />
       </Card>
     );
   }
@@ -126,6 +131,7 @@ export default function MaterialsCard({ jobId }) {
                     key={item.id}
                     item={item}
                     busy={busyId === item.id}
+                    frozen={frozen}
                     onToggle={() => toggle(item)}
                     onEdit={() => setEditingId(item.id)}
                     onRemove={() => run(item.id, () => api(`${url}/${item.id}`, { method: "DELETE" }))}
@@ -136,7 +142,9 @@ export default function MaterialsCard({ jobId }) {
           )}
         </>
       )}
-      {data.can_add ? (
+      {frozen ? (
+        <SavedCopyNote at={savedAt} className="mt-3">Items can be ticked and added when you have signal.</SavedCopyNote>
+      ) : data.can_add ? (
         <AddForm busy={busyId === "new"} onAdd={(body) => run("new", () => api(url, { method: "POST", body }))} />
       ) : (
         <p className="mt-3 border-t border-border pt-3 text-sm text-muted">This job is cancelled, so nothing new can be added.</p>
@@ -146,7 +154,8 @@ export default function MaterialsCard({ jobId }) {
   );
 }
 
-function MaterialRow({ item, busy, onToggle, onEdit, onRemove }) {
+// frozen: a saved copy, so it can be read but not ticked, changed or removed.
+function MaterialRow({ item, busy, frozen = false, onToggle, onEdit, onRemove }) {
   return (
     <li className="flex items-start gap-1">
       <button
@@ -154,7 +163,7 @@ function MaterialRow({ item, busy, onToggle, onEdit, onRemove }) {
         role="checkbox"
         aria-checked={item.got}
         onClick={onToggle}
-        disabled={busy}
+        disabled={busy || frozen}
         className="flex min-h-11 flex-1 items-start gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface-2"
       >
         <span
@@ -183,7 +192,7 @@ function MaterialRow({ item, busy, onToggle, onEdit, onRemove }) {
           </span>
         </span>
       </button>
-      {item.can_edit && (
+      {item.can_edit && !frozen && (
         <>
           <button
             type="button"

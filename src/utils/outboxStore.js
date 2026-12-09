@@ -4,6 +4,7 @@
 // - all(): every saved item, in no particular order. [] when they cannot be read.
 // - read(): the same, but null when they cannot be read, so "nothing saved" and "could not
 //   look" can be told apart.
+// - get(id): one saved item, or null when it is not there or cannot be read.
 // - put(item): save an item under item.id, replacing one already there. Resolves to true
 //   when it is saved, false when it could not be.
 // - remove(id): forget an item. Resolves to true when it is gone, false when that failed.
@@ -28,6 +29,9 @@ export function memoryStore() {
     },
     async read() {
       return [...saved.values()];
+    },
+    async get(id) {
+      return saved.get(id) ?? null;
     },
     async put(item) {
       saved.set(item.id, item);
@@ -54,7 +58,7 @@ export function browserIndexedDB(scope = globalThis) {
 // browser closes it under the app (phones do this to pages left in the background), it is
 // opened again on the next call.
 // - open(): resolves to true once the database is open, false if it cannot be opened.
-// - all(), read(), put(item), remove(id): as described at the top of this file. When the
+// - all(), read(), get(id), put(item), remove(id): as described at the top of this file. When the
 //   database cannot be opened, or a call fails or gets no answer within waitMs, they answer
 //   [], null or false and nothing is thrown.
 // - setTimer, clearTimer: one-shot timers for that time limit, for tests. Each is cleared
@@ -194,6 +198,13 @@ export function idbStore({
       return (await read()) || [];
     },
     read,
+    async get(id) {
+      try {
+        return (await run("readonly", (table) => table.get(id))) ?? null;
+      } catch {
+        return null;
+      }
+    },
     async put(item) {
       try {
         await run("readwrite", (table) => table.put(item));

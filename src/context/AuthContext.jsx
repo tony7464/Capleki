@@ -2,21 +2,34 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api, setOnForbidden, setOnUnauthorized } from "../api";
 import OfflineNotice from "../components/OfflineNotice";
+import { getSavedCopies } from "../hooks";
 import { sessionCheckFailure, showsOfflineNotice, watchReconnect } from "../utils/online";
 import { clearNotifications, forgetPushMemory, setIconCount, signOutDevice } from "../utils/push";
 import { pushBrowser } from "../utils/pushBrowser";
 import { homePath } from "../utils/roles";
+import { sessionWithSaved, signOutSaved } from "../utils/savedCopies";
 import { registerServiceWorker } from "../utils/serviceWorker";
 import { rememberSignedIn, wasSignedIn } from "./signedIn";
 import { AuthContext } from "./useAuth";
 
 // Ask the server who is signed in. Never fails: the answer is { user, offline }, where
 // offline means the server could not be reached and this person was signed in here.
+// With no signal, a crew member who was signed in here is let in as the person this phone
+// remembers (user.saved_copy is true), so they see the saved copy of their jobs instead of
+// only "You're offline" (see sessionWithSaved). The server saying nobody is signed in
+// wipes everything saved.
 function askSession() {
-  return api("/api/check_session", { skipAuth: true }).then(
-    (user) => ({ user, offline: false }),
-    (error) => ({ user: null, offline: sessionCheckFailure(error, wasSignedIn()) === "offline" }),
-  );
+  return api("/api/check_session", { skipAuth: true })
+    .then(
+      (user) => ({ user, offline: false }),
+      (error) => ({ user: null, offline: sessionCheckFailure(error, wasSignedIn()) === "offline" }),
+    )
+    .then((found) => sessionWithSaved(found, getSavedCopies()));
+}
+
+// The same remembered person as before, so a check that is still offline changes nothing.
+function sameSavedPerson(before, next) {
+  return Boolean(before?.saved_copy && next?.saved_copy && before.id === next.id && before.owner_id === next.owner_id);
 }
 
 // user is the /api/check_session payload: id, username, name, role ("owner" or
@@ -79,7 +92,7 @@ export function AuthProvider({ children }) {
 
   // Take in the answer of a session check: who is signed in, or that there is no connection.
   const apply = useCallback((found) => {
-    setUser(found.user);
+    setUser((before) => (sameSavedPerson(before, found.user) ? before : found.user));
     setOffline(found.offline);
     setLoading(false);
     setChecking(false);
@@ -105,8 +118,21 @@ export function AuthProvider({ children }) {
     return watchReconnect(retry);
   }, [offline, retry]);
 
+  // Whoever the server says is signed in (after logging in, joining, a re-read) is the
+  // person this phone remembers, and anyone else's saved copies are wiped. Not for the
+  // remembered person shown with no signal: that would make an old copy look new.
   useEffect(() => {
-    setOnUnauthorized(() => setUser(null));
+    if (user && !user.saved_copy) getSavedCopies().remember(user);
+  }, [user]);
+
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      // The server says this session is over: nothing saved for it may stay on the phone.
+      getSavedCopies().clear();
+      setUser(null);
+      // The server answered, so this is not "offline": show the login page, not the offline one.
+      setOffline(false);
+    });
     setOnForbidden(async () => {
       const wasLooking = Boolean(current.current?.support_view);
       const next = await refresh();
@@ -187,12 +213,17 @@ export function AuthProvider({ children }) {
   // dropped, so the next person to sign in here starts fresh. None of the notification
   // steps can hold the logout up: each gives up after a few seconds.
   async function logout() {
+    // The saved copies of this person's jobs go first, so they are gone even if the rest
+    // of the logout cannot reach the server. If it cannot, they are still signed in, and
+    // their pages are saved again from here on (see signOutSaved).
     const { nav, storage, wait } = pushBrowser();
-    await signOutDevice({
-      nav,
-      wait,
-      logout: (endpoint) => api("/api/logout", { method: "DELETE", body: endpoint ? { push_endpoint: endpoint } : undefined }),
-    });
+    await signOutSaved(getSavedCopies(), user, () =>
+      signOutDevice({
+        nav,
+        wait,
+        logout: (endpoint) => api("/api/logout", { method: "DELETE", body: endpoint ? { push_endpoint: endpoint } : undefined }),
+      }),
+    );
     setIconCount(0, nav);
     clearNotifications({ nav, wait });
     forgetPushMemory(storage);

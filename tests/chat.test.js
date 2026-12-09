@@ -2,6 +2,7 @@
 // deletes, grouping, the list's words and times, safe links, drafts, and the shared stores.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { code } from "./ssr.js";
 import {
   CHAT_COUNTER_FROM,
   CHAT_MAX,
@@ -12,6 +13,7 @@ import {
   THREAD_POLL_MS,
   applyChanged,
   arrivalWords,
+  FAILURE_WAIT_MS,
   askAgainAt,
   badgeText,
   canEditNow,
@@ -687,6 +689,30 @@ test("after \"too many tries\" the server is left alone for as long as it asked"
   assert.equal(askAgainAt(apiError(429), 1000), 31000);
   assert.equal(askAgainAt(apiError(500), 1000), 1000);
   assert.equal(askAgainAt(new TypeError("Failed to fetch"), 1000), 1000);
+});
+
+test("a server that cannot be reached is asked less and less often, up to once a minute", () => {
+  const lost = new TypeError("Failed to fetch");
+  // The first failure adds nothing (the next poll is seconds away); then 8, 15, 30, 60 s.
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 40].map((failures) => askAgainAt(lost, 1000, failures) - 1000), [0, 8000, 15000, 30000, 60000, 60000, 60000]);
+  // A server error or a gateway error counts the same.
+  assert.equal(askAgainAt(apiError(502), 1000, 3), 16000);
+  // "Too many tries" keeps the server's own wait, and a refusal is not a reason to wait.
+  assert.equal(askAgainAt(apiError(429, null, 12), 1000, 5), 13000);
+  assert.equal(askAgainAt(apiError(404), 1000, 5), 1000);
+  assert.equal(askAgainAt(apiError(403), 1000, 5), 1000);
+  assert.deepEqual([...FAILURE_WAIT_MS], [0, 8000, 15000, 30000, 60000]);
+
+  // The open thread counts its failures, starts over on an answer, and does not sit out a
+  // long wait once the connection or the app is back. Off screen it asks nothing.
+  const thread = code("src/chat/useThread.js");
+  assert.match(thread, /failures\.current \+= 1;\s*quietUntil\.current = askAgainAt\(error, Date\.now\(\), failures\.current\);/);
+  assert.match(thread, /dispatch\(\{ type: "polled", id, answer \}\);[\s\S]{0,200}failures\.current = 0;/);
+  assert.match(thread, /window\.addEventListener\("online", again\);\s*document\.addEventListener\("visibilitychange", again\);/);
+  assert.match(thread, /usePolling\(poll, THREAD_POLL_MS, \{ enabled: enabled && state\.status === "ready" && !gone \}\)/);
+  const view = code("src/chat/ChatThread.jsx");
+  assert.match(view, /const onScreen = useInView\(root, embedded\);\s*const thread = useThread\(conversationId, \{\s*enabled: onScreen,/);
+  assert.match(view, /<section\s+ref=\{setRoot\}/);
 });
 
 // ---- The shared conversation list ------------------------------------------------------

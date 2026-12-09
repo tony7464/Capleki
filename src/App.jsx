@@ -1,6 +1,9 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useMatch } from "react-router-dom";
 import ChatShell from "./chat/ChatShell";
+// How photos waiting in the outbox are sent: loaded with the app, so they go out with no
+// job page open.
+import "./components/photos/photoOutbox";
 import BottomTabs from "./components/BottomTabs";
 import NavBar from "./components/NavBar";
 import OfflineBanner from "./components/OfflineBanner";

@@ -300,7 +300,13 @@ export default function ChatThread({
   const { error: conversationError, loadError: detailsError, retry: retryDetails } = found;
   const conversation = found.conversation || (given?.id === conversationId ? given : null);
   const [announcement, setAnnouncement] = useState("");
+  // A thread inside a card on a longer page (a job's page) only asks for what is new while
+  // some of it is on screen. Crews leave a job's page open all day with the chat card
+  // scrolled away; the badge (asked once a minute) still says when there is something new.
+  const [root, setRoot] = useState(null);
+  const onScreen = useInView(root, embedded);
   const thread = useThread(conversationId, {
+    enabled: onScreen,
     onArrive(messages) {
       const words = arrivalWords(messages);
       if (words) setAnnouncement(words);
@@ -507,6 +513,7 @@ export default function ChatThread({
 
   return (
     <section
+      ref={setRoot}
       aria-label={conversation ? `Conversation: ${conversation.name}` : "Conversation"}
       className={cx("flex min-h-0 flex-1 flex-col bg-bg", embedded && EMBEDDED_END)}
     >

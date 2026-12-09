@@ -139,12 +139,28 @@ export function withServerWords(error, fallback) {
   return next;
 }
 
+// How long to hold off after the server could not be reached, or answered with a server
+// error, several times in a row: nothing extra after the first (the next poll is seconds
+// away anyway), then 8, 15, 30 and from then on 60 seconds. A phone with a weak signal
+// would otherwise try every few seconds for as long as the screen is on, which is when
+// its radio costs the most.
+export const FAILURE_WAIT_MS = Object.freeze([0, 8000, 15000, 30000, 60000]);
+
 // When (ms) the server may be asked again after this error: later for "too many tries"
-// (its own number of seconds when it gave one), now for anything else.
-export function askAgainAt(error, now) {
-  if (error?.status !== 429) return now;
-  const seconds = Number(error.retryAfter);
-  return now + (Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : BACKOFF_FALLBACK_MS);
+// (its own number of seconds when it gave one). failures: how many asks in a row have
+// now failed, this one included, for a caller that counts them (0 otherwise). With a
+// count, no answer and server errors (500 to 599) wait longer each time (FAILURE_WAIT_MS);
+// start the count over on the first answer. Now for anything else.
+export function askAgainAt(error, now, failures = 0) {
+  if (error?.status === 429) {
+    const seconds = Number(error.retryAfter);
+    return now + (Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : BACKOFF_FALLBACK_MS);
+  }
+  const status = error?.status;
+  if (failures > 0 && (typeof status !== "number" || status >= 500)) {
+    return now + FAILURE_WAIT_MS[Math.min(failures, FAILURE_WAIT_MS.length) - 1];
+  }
+  return now;
 }
 
 // Whether this error means the conversation is really not there for this person (deleted,

@@ -38,10 +38,16 @@ export function percentOf(loaded, total) {
 }
 
 // PUT a blob to a signed URL. target: { url, method, headers } from the API.
-// onProgress(bytesSent). Signed URLs are secrets for a few minutes: never log them.
-export function putBlob(target, blob, onProgress) {
+// onProgress(bytesSent). signal: an AbortSignal that stops the upload. Signed URLs are
+// secrets for a few minutes: never log them.
+export function putBlob(target, blob, onProgress, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("upload stopped"));
+      return;
+    }
     const request = new XMLHttpRequest();
+    signal?.addEventListener?.("abort", () => request.abort(), { once: true });
     request.open(target.method || "PUT", target.url);
     Object.entries(target.headers || {}).forEach(([name, value]) => request.setRequestHeader(name, value));
     request.upload.onprogress = (event) => onProgress?.(event.loaded);
@@ -50,7 +56,8 @@ export function putBlob(target, blob, onProgress) {
         onProgress?.(blob.size);
         resolve();
       } else {
-        reject(new Error("storage refused the upload"));
+        // refused: storage answered and said no, as opposed to no answer at all.
+        reject(Object.assign(new Error("storage refused the upload"), { refused: true }));
       }
     };
     request.onerror = () => reject(new Error("network error"));

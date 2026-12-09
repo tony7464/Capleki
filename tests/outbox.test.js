@@ -15,6 +15,7 @@ import {
   sendFailure,
 } from "../src/utils/outbox.js";
 import { OUTBOX_DB, browserIndexedDB, idbStore, memoryStore, openStore } from "../src/utils/outboxStore.js";
+import { fakeIndexedDB } from "./idbFakes.js";
 import { fakeBrowser } from "./pollingFakes.js";
 import { code, startVite, words } from "./ssr.js";
 
@@ -830,111 +831,6 @@ test("the store may be a promise of a store, and items added while it loads keep
   assert.equal(sends[0].item.id, "old");
 });
 
-// A small IndexedDB: open with an upgrade the first time, one table keyed by keyPath, put,
-// getAll and delete inside transactions that finish a moment later. Every database lives in
-// `databases`, so a second open finds what the first one saved.
-// - hangOpen: open never answers. log.hang = true: reads and writes never answer.
-// - drop(): the browser closes every open connection under the app, as phones do to a page
-//   left in the background. With { tell: true } it also says so (onclose).
-function fakeIndexedDB({ failOpen = false, throwOnOpen = false, hangOpen = false } = {}) {
-  const databases = new Map();
-  const log = { opens: 0, upgrades: 0, failWrites: false, hang: false };
-  const connections = [];
-  const later = (run) => queueMicrotask(run);
-
-  function connection(tables) {
-    return {
-      closed: false,
-      objectStoreNames: { contains: (name) => tables.has(name) },
-      createObjectStore(name, { keyPath }) {
-        tables.set(name, { keyPath, rows: new Map() });
-      },
-      close() {
-        this.closed = true;
-      },
-      transaction(name, mode) {
-        if (this.closed) throw new Error("InvalidStateError: the connection is closed");
-        if (!tables.has(name)) throw new Error(`No table ${name}`);
-        const table = tables.get(name);
-        const transaction = { mode, error: null };
-        function request(work) {
-          const made = { result: undefined, error: null };
-          later(() => {
-            if (log.hang) return;
-            if (mode === "readwrite" && log.failWrites) {
-              transaction.error = new Error("QuotaExceededError");
-              transaction.onabort?.();
-              return;
-            }
-            made.result = work();
-            made.onsuccess?.();
-            later(() => transaction.oncomplete?.());
-          });
-          return made;
-        }
-        transaction.objectStore = () => ({
-          put(row) {
-            if (mode !== "readwrite") throw new Error("read only");
-            // As the browser does: what is saved is a copy, and something that cannot be
-            // copied is refused on the spot.
-            const copy = structuredClone(row);
-            return request(() => {
-              table.rows.set(copy[table.keyPath], copy);
-              return copy[table.keyPath];
-            });
-          },
-          delete(key) {
-            if (mode !== "readwrite") throw new Error("read only");
-            return request(() => void table.rows.delete(key));
-          },
-          getAll() {
-            // In key order, as the browser does.
-            return request(() =>
-              [...table.rows.keys()].sort().map((key) => structuredClone(table.rows.get(key))),
-            );
-          },
-        });
-        return transaction;
-      },
-    };
-  }
-
-  return {
-    databases,
-    log,
-    drop({ tell = false } = {}) {
-      for (const open of connections.splice(0)) {
-        open.closed = true;
-        if (tell) open.onclose?.();
-      }
-    },
-    open(name, version) {
-      if (throwOnOpen) throw new Error("SecurityError");
-      const request = { result: undefined, error: null };
-      later(() => {
-        if (hangOpen) return;
-        if (failOpen) {
-          request.error = new Error("InvalidStateError");
-          request.onerror?.();
-          return;
-        }
-        log.opens += 1;
-        log.version = version;
-        const isNew = !databases.has(name);
-        if (isNew) databases.set(name, new Map());
-        request.result = connection(databases.get(name));
-        connections.push(request.result);
-        if (isNew) {
-          log.upgrades += 1;
-          request.onupgradeneeded?.();
-        }
-        request.onsuccess?.();
-      });
-      return request;
-    },
-  };
-}
-
 test("the IndexedDB store: opens once, makes its table, saves, lists and removes", async () => {
   const indexedDB = fakeIndexedDB();
   const store = idbStore({ indexedDB });
@@ -1527,7 +1423,7 @@ test("the outbox files set no repeating timers and touch no browser objects when
   const hooks = code("src/hooks.js");
   assert.doesNotMatch(hooks, /setInterval/);
   assert.match(hooks, /export function useOutboxItems\(scope\)/);
-  assert.match(hooks, /export function registerSender\(kind, send\)/);
+  assert.match(hooks, /export function registerSender\(kind, send, rules\)/);
   // The shared outbox follows who is signed in without any outbox screen open, and asks
   // before every send.
   assert.match(hooks, /whatsNewStore\.subscribe\(outboxOwner\.follow\(/);

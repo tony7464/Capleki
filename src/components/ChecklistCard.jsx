@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { useAsync } from "../hooks";
+import { useSavedAsync } from "../hooks";
 import ErrorMessage from "./ErrorMessage";
+import LoadError from "./LoadError";
 import Loading from "./Loading";
+import SavedCopyNote from "./SavedCopyNote";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { CheckIcon, PlusIcon, XIcon } from "./ui/Icons";
@@ -14,8 +16,11 @@ const MAX_TEXT = 200;
 // can also add and remove steps on this job. onChange({ done, total }) after each load
 // or change, so the page can warn before the job is marked completed.
 // hideEmpty: show nothing (not even "add a step") when the job has no steps.
+// With no signal it shows the last copy the phone saw, marked as such, and nothing on it
+// can be ticked or changed until the live list is back.
 export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
-  const { data, setData, error } = useAsync(api, `/api/jobs/${jobId}/checklist`);
+  const { data, setData, error, savedAt } = useSavedAsync(`/api/jobs/${jobId}/checklist`);
+  const frozen = savedAt !== null;
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [text, setText] = useState("");
@@ -63,7 +68,7 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
   if (error) {
     return (
       <Card title="Checklist">
-        <ErrorMessage error={error} />
+        <LoadError error={error} />
       </Card>
     );
   }
@@ -98,7 +103,7 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
                 role="checkbox"
                 aria-checked={item.done}
                 onClick={() => toggle(item)}
-                disabled={busyId === item.id}
+                disabled={frozen || busyId === item.id}
                 className="flex min-h-11 flex-1 items-start gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface-2"
               >
                 <span
@@ -119,7 +124,7 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
                   )}
                 </span>
               </button>
-              {data.can_edit && (
+              {data.can_edit && !frozen && (
                 <button
                   type="button"
                   onClick={() => run(item.id, () => api(`/api/jobs/${jobId}/checklist/${item.id}`, { method: "DELETE" }))}
@@ -135,7 +140,8 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
       ) : (
         <p className="text-sm text-muted">No checklist for this job. Add steps here, or set one up for this service in Settings.</p>
       )}
-      {data.can_edit && (
+      {frozen && <SavedCopyNote at={savedAt} className="mt-3">Steps can be ticked when you have signal.</SavedCopyNote>}
+      {data.can_edit && !frozen && (
         <form onSubmit={add} className="mt-3 flex gap-2 border-t border-border pt-3">
           <input
             className="field"

@@ -13,6 +13,7 @@ import ClockCard from "../components/time/ClockCard";
 import JobChatCard from "../chat/JobChatCard";
 import Loading from "../components/Loading";
 import MapLink from "../components/MapLink";
+import SavedJobPage from "../components/SavedJobPage";
 import { PersonChips } from "../components/ui/Avatar";
 import { Badge, RepeatBadge, StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -21,7 +22,9 @@ import { Alert, EmptyState } from "../components/ui/Feedback";
 import { CalendarIcon, CheckIcon, ClockIcon, PhoneIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { buttonClass } from "../components/ui/styles";
-import { useAsync } from "../hooks";
+import { useSavedAsync } from "../hooks";
+import { useOnline } from "../utils/online";
+import { copyFallback } from "../utils/savedCopies";
 import { useAuth } from "../context/useAuth";
 import { DEFAULT_DURATION, formatDay, formatDuration, formatTimeRange } from "../utils/format";
 import { canQuote, hasClientAccess } from "../utils/roles";
@@ -35,7 +38,8 @@ export default function MyJobDetail() {
 
 function MyJobDetailView({ id }) {
   const { user } = useAuth();
-  const { data: job, setData, error } = useAsync(api, `/api/jobs/${id}`);
+  const online = useOnline();
+  const { data: job, setData, error, savedAt } = useSavedAsync(`/api/jobs/${id}`);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [photosKey, setPhotosKey] = useState(0);
@@ -69,8 +73,20 @@ function MyJobDetailView({ id }) {
       </>
     );
   }
+  // The server cannot be reached (or is having trouble), and this job's page was never
+  // kept on this phone. The page asks again by itself.
+  if (error && copyFallback(error) === "copy") {
+    return (
+      <>
+        <PageHeader title={online ? "Can't reach Capleki" : "You're offline"} back={back} />
+        <EmptyState title="This job was not saved on this phone." description="It loads when you have signal." />
+      </>
+    );
+  }
   if (error) return <ErrorMessage error={error} />;
   if (!job) return <Loading />;
+  // No signal: the last copy the phone saw, with only what works without one.
+  if (savedAt !== null) return <SavedJobPage job={job} savedAt={savedAt} back={back} />;
   const minutes = job.duration_minutes ?? DEFAULT_DURATION;
   const estimate = isEstimate(job);
   const doneLabel = estimate ? "Mark visit done" : "Mark completed";

@@ -67,7 +67,8 @@ export function setOnForbidden(handler) {
 }
 
 // headers: extra request headers, such as the If-Match of a website save.
-export async function api(path, { method = "GET", body, skipAuth = false, headers } = {}) {
+// signal: an AbortSignal, to stop the request (a photo upload given up on, say).
+export async function api(path, { method = "GET", body, skipAuth = false, headers, signal } = {}) {
   // Every write says it is JSON, even with no body: the API refuses other writes
   // with 415 (a CSRF guard; see server/app.py).
   const write = method !== "GET" && method !== "HEAD";
@@ -76,14 +77,15 @@ export async function api(path, { method = "GET", body, skipAuth = false, header
     credentials: "include",
     headers: write || body ? { "Content-Type": "application/json", ...headers } : headers,
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   });
   return handleResponse(response, skipAuth);
 }
 
 // POST a FormData body as multipart/form-data, such as one job photo. The browser
 // sets the Content-Type (with its boundary); the API accepts multipart writes.
-export async function apiUpload(path, formData, { method = "POST" } = {}) {
-  const response = await fetch(apiUrl(path), { method, credentials: "include", body: formData });
+export async function apiUpload(path, formData, { method = "POST", signal } = {}) {
+  const response = await fetch(apiUrl(path), { method, credentials: "include", body: formData, signal });
   return handleResponse(response, false);
 }
 
