@@ -8,7 +8,7 @@ export function PageHeader({ title, description, actions, back, children }) {
       {back && (
         <Link
           to={back.to}
-          className="-ml-1 mb-3 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm font-medium text-muted hover:text-fg"
+          className="tap-target -ml-1 mb-3 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm font-medium text-muted hover:text-fg"
         >
           <ChevronLeftIcon />
           {back.label}

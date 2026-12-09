@@ -70,3 +70,35 @@ export function stripePaymentUrl(payment, serverLive) {
   const mode = live === false ? "test/" : "";
   return `https://dashboard.stripe.com/${mode}payments/${encodeURIComponent(payment.payment_intent_id)}`;
 }
+
+// Why a client could not pay an invoice online right now, from the answer of
+// GET /api/business/stripe, by the same rule the pay page uses on the server
+// (online_payment_problem in routes/public_invoices.py). null when they can, and null
+// while the answer is not in yet, so nothing is claimed that is not known.
+// "unavailable": online payments are not set up on Capleki's side.
+// "not_connected": the owner has not connected Stripe (or must connect it again).
+// "not_ready": Stripe is connected but cannot take payments yet.
+export function onlinePaymentProblem(stripe) {
+  if (!stripe) return null;
+  if (!stripe.configured) return "unavailable";
+  if (!stripe.connected || !stripe.account_usable) return "not_connected";
+  if (!stripe.charges_enabled) return "not_ready";
+  return null;
+}
+
+// The warning's words for the owner: what is wrong, and whether Settings is where to fix it.
+export function onlinePaymentWarning(stripe) {
+  const problem = onlinePaymentProblem(stripe);
+  if (!problem) return null;
+  const why = {
+    unavailable: "Online payment is not set up yet.",
+    not_connected: "Stripe is not connected.",
+    not_ready: "Stripe has not finished setting up your account.",
+  }[problem];
+  return {
+    problem,
+    title: "Your client cannot pay this online",
+    text: `${why} The pay link will tell them to contact you. You can still send it and take cash or a check.`,
+    fixInSettings: problem !== "unavailable",
+  };
+}

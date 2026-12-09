@@ -150,9 +150,14 @@ test("every link into the Stripe Dashboard carries its payment and the server's 
     assert.ok(uses.length, name);
     for (const use of uses) assert.match(use.slice(0, use.indexOf("/>")), /\bstripeLive=\{stripeLive\}/, name);
   }
-  // The server's mode is asked for only when a payment's ids do not say its own, from
+  // The server's Stripe status is asked for when a payment's ids do not say its own mode, and
+  // while the invoice can still be paid (to warn when the client could not pay online), from
   // GET /api/business/stripe, the answer Settings reads, read as it reads it.
-  assert.match(page, /const stripeLive = useStripeLive\(Boolean\(invoice\?\.payments\?\.some\(needsServerMode\)\)\);/);
+  assert.match(page, /const payable = invoice\?\.status === "draft" \|\| invoice\?\.status === "sent";/);
+  assert.match(page, /const stripe = useStripeStatus\(payable \|\| Boolean\(invoice\?\.payments\?\.some\(needsServerMode\)\)\);/);
+  assert.match(page, /const stripeLive = stripeLiveFrom\(stripe\);/);
+  const status = code("src/hooks.js").match(/export function useStripeStatus\b[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(status, /useAsync\(enabled \? api : nothing, enabled \? "\/api\/business\/stripe" : ""\)/);
   const hook = code("src/hooks.js").match(/export function useStripeLive\b[\s\S]*?\n\}/)?.[0] ?? "";
   assert.match(hook, /useAsync\(enabled \? api : nothing, enabled \? "\/api\/business\/stripe" : ""\)/);
   assert.match(hook, /stripeLiveFrom\(data\)/);

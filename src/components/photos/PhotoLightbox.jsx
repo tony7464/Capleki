@@ -32,6 +32,9 @@ export default function PhotoLightbox({
   const photo = photos[index];
   const many = photos.length > 1;
   const go = (step) => onIndex((index + step + photos.length) % photos.length);
+  // Whether the caption or kind below has a change that is not saved yet. The pop-up stays
+  // open after Save, so it must not go on asking "Discard changes?" about saved work.
+  const [unsaved, setUnsaved] = useState(false);
 
   useEffect(() => {
     if (!many) return undefined;
@@ -48,7 +51,7 @@ export default function PhotoLightbox({
   if (!photo) return null;
 
   return (
-    <Modal title={many ? `Photo ${index + 1} of ${photos.length}` : "Photo"} onClose={onClose} size="lg">
+    <Modal title={many ? `Photo ${index + 1} of ${photos.length}` : "Photo"} onClose={onClose} size="lg" dirty={unsaved}>
       <div className="flex items-center justify-center rounded-lg bg-surface-2">
         <img
           src={photoSrc(photo)}
@@ -89,6 +92,7 @@ export default function PhotoLightbox({
           key={photo.id}
           photo={photo}
           path={pathFor(photo)}
+          onDirty={setUnsaved}
           onChanged={onChanged}
           onDeleted={() => {
             onDeleted(photo.id);
@@ -101,13 +105,17 @@ export default function PhotoLightbox({
   );
 }
 
-function PhotoEditor({ photo, path, onChanged, onDeleted }) {
+function PhotoEditor({ photo, path, onDirty, onChanged, onDeleted }) {
   const [kind, setKind] = useState(photo.kind);
   const [caption, setCaption] = useState(photo.caption || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const hasKind = Boolean(photo.kind);
   const changed = kind !== photo.kind || caption.trim() !== (photo.caption || "");
+  useEffect(() => {
+    onDirty?.(changed);
+    return () => onDirty?.(false);
+  }, [changed, onDirty]);
 
   async function save(event) {
     event.preventDefault();

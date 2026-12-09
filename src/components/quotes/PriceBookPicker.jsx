@@ -99,7 +99,8 @@ export default function PriceBookPicker({ onPick, disabled }) {
           <p className="py-3 text-sm text-muted">
             Your price book is empty.{" "}
             {isOwner(user) ? (
-              <Link to="/price-book" className="link">
+              // In a new tab: the quote or invoice being written stays open behind it.
+              <Link to="/price-book" target="_blank" rel="noopener noreferrer" className="link">
                 Add what you charge for
               </Link>
             ) : (

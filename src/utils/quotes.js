@@ -192,3 +192,21 @@ export function itemErrorsFrom(error) {
     ]),
   );
 }
+
+// "Save and send" on a draft quote or invoice. save() runs only when there are unsaved
+// edits; send() runs after it. Returns { saved, sent, sendError }:
+// - sent: what send() answered. The page shows it once, when everything is done.
+// - sendError: the save worked but the send did not. The page keeps the saved draft
+//   (saved) and says so at page level, so the owner knows it was not sent.
+// A failed save, or a failed send with nothing saved first, is thrown for the form to show.
+// The page must not redraw the draft between the two steps: that would put the Send
+// button back while the send is still going, and a second tap would send twice.
+export async function saveThenSend({ dirty, save, send }) {
+  const saved = dirty ? await save() : null;
+  try {
+    return { saved, sent: await send(), sendError: null };
+  } catch (error) {
+    if (!saved) throw error;
+    return { saved, sent: null, sendError: error };
+  }
+}

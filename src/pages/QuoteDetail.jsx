@@ -4,6 +4,7 @@ import { api } from "../api";
 import ClientSearchPicker from "../components/ClientSearchPicker";
 import ConfirmDelete from "../components/ConfirmDelete";
 import ErrorMessage from "../components/ErrorMessage";
+import LeaveGuard from "../components/LeaveGuard";
 import TaxRateHelper from "../components/tax/TaxRateHelper";
 import { Input, TextArea } from "../components/Field";
 import CopyLink from "../components/CopyLink";
@@ -35,6 +36,7 @@ import {
   formatQuantity,
   itemErrorsFrom,
   itemsBody,
+  saveThenSend,
   totalTooLarge,
   validateItems,
   validateTaxRate,
@@ -125,12 +127,15 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = 
   const [itemErrors, setItemErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(null);
+  // Whether the owner has typed anything here. A tax rate filled in for them does not count.
+  const [touched, setTouched] = useState(false);
 
   const totals = computeTotals(items, values.tax_rate);
   const dirty = snapshot(values, items) !== saved;
   const tooLarge = totalTooLarge(totals.total);
   const set = (field) => (event) => {
     const value = event.target.value;
+    setTouched(true);
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
   };
@@ -180,6 +185,8 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = 
       }}
       className="grid items-start gap-6 lg:grid-cols-3"
     >
+      {/* Unsaved edits: ask before a tap on a tab or link throws them away. */}
+      <LeaveGuard when={dirty && touched} what="quote changes" />
       <div className="space-y-6 lg:col-span-2">
         {children}
         <Card title="Line items" description="Quantities can have decimals, like 1.5 hours.">
@@ -187,6 +194,7 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = 
             items={items}
             setItems={(next) => {
               setItems(next);
+              setTouched(true);
               setErrors((current) => (current.items ? { ...current, items: undefined } : current));
             }}
             itemErrors={itemErrors}
@@ -738,7 +746,7 @@ function QuoteView({ id }) {
   // Messages carried over from the new-quote page, shown once.
   const [sendResult, setSendResult] = useState(location.state?.sendResult || null);
   const [notice, setNotice] = useState(location.state?.notice || null);
-  const [sendError] = useState(location.state?.sendError || null);
+  const [sendError, setSendError] = useState(location.state?.sendError || null);
 
   // Drop them from the history entry, so a reload does not show them again.
   const hasState = Boolean(location.state);
@@ -763,14 +771,22 @@ function QuoteView({ id }) {
     setData(updated);
     setNotice("Draft saved.");
     setSendResult(null);
+    setSendError(null);
   }
 
+  // The page is redrawn once, when both steps are done: redrawing after the save would
+  // bring the Send button back while the send is still going.
   async function send(body, dirty) {
-    if (dirty) setData(await api(`/api/quotes/${id}`, { method: "PATCH", body: { ...body, version: quote.version } }));
-    const result = await api(`/api/quotes/${id}/send`, { method: "POST" });
+    const { saved, sent, sendError: failed } = await saveThenSend({
+      dirty,
+      save: () => api(`/api/quotes/${id}`, { method: "PATCH", body: { ...body, version: quote.version } }),
+      send: () => api(`/api/quotes/${id}/send`, { method: "POST" }),
+    });
     setNotice(null);
-    setSendResult(result);
-    setData(result.quote);
+    setSendResult(sent);
+    // Saved but not sent: keep the saved draft and say why at the top of the page.
+    setSendError(failed ? failed.message : null);
+    setData(sent ? sent.quote : saved);
     window.scrollTo({ top: 0 });
   }
 

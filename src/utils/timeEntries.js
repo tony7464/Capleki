@@ -94,3 +94,31 @@ export function onClockChanged(handler) {
   window.addEventListener(CLOCK_CHANGED, handler);
   return () => window.removeEventListener(CLOCK_CHANGED, handler);
 }
+
+// What to say when "Clock out" in the top bar did not work, or null when the server says
+// the person is not on the clock any more (so the bar should just go away).
+// No status means the request never got an answer: no signal, or the server was down.
+export function clockOutProblem(error) {
+  if (error?.status === 409 && error.data?.code === "not_clocked_in") return null;
+  // The person switched jobs somewhere else since the bar was drawn; nothing was stopped.
+  if (error?.status === 409 && error.data?.code === "clock_changed") {
+    return "You are on a different job now. Tap Clock out again to stop it.";
+  }
+  if (!error?.status) return "No connection. You are still clocked in. Try again.";
+  return "Could not clock out. You are still clocked in. Try again.";
+}
+
+// The line above, kept with the entry it is about: { entryId, text }, or null. After a
+// "clock_changed" answer it is about the entry the person is on now.
+export function clockProblemFor(entry, error) {
+  const text = clockOutProblem(error);
+  if (!text) return null;
+  const now = error?.data?.code === "clock_changed" ? error.data.entry : null;
+  return { entryId: now?.id ?? entry?.id, text };
+}
+
+// The line to show in the bar: only while the bar still shows the entry it was about, so
+// an old "Could not clock out" never comes back on a later shift.
+export function problemShown(problem, entry) {
+  return problem && entry && problem.entryId === entry.id ? problem.text : null;
+}

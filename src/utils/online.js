@@ -21,11 +21,26 @@ export function watchOnline(onChange, win = window) {
   };
 }
 
-// What to do after the session check fails. "offline": the server could not be reached
-// (the error has no HTTP status) and this person was signed in here, so keep them where
+// Whether a failed session check says nothing about who is signed in: the server could
+// not be reached (no HTTP status), it is having trouble or restarting (5xx), or it is
+// turning requests away for a moment (429). Only a real answer, such as 401, counts.
+export function sessionUnknown(error) {
+  const status = error?.status;
+  return status === undefined || status >= 500 || status === 429;
+}
+
+// What to do after the session check fails when the app opens. "offline": the check told
+// us nothing (sessionUnknown) and this person was signed in here, so keep them where
 // they are and say so. "signed-out": anything else, as before.
 export function sessionCheckFailure(error, wasSignedIn) {
-  return error?.status === undefined && wasSignedIn ? "offline" : "signed-out";
+  return sessionUnknown(error) && wasSignedIn ? "offline" : "signed-out";
+}
+
+// What a failed re-check of the session means for someone already in the app.
+// "signed-out": the server said so (401). "keep": anything else, such as a dropped
+// signal or the server restarting. They stay signed in and the next request decides.
+export function sessionRecheckFailure(error) {
+  return error?.status === 401 ? "signed-out" : "keep";
 }
 
 // Whether the "You're offline" page takes the place of the page: the session could not be

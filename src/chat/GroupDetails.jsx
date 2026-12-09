@@ -131,7 +131,13 @@ export default function GroupDetails({ conversation, me, onClose, onLeft }) {
   const trimmed = name.trim();
 
   return (
-    <Modal title={conversation.name} description="Group details" onClose={onClose}>
+    <Modal
+      title={conversation.name}
+      description="Group details"
+      onClose={onClose}
+      // This sheet stays open after a save, so it says for itself what is still unsaved.
+      dirty={trimmed !== (conversation.name || "") || picked.size > 0}
+    >
       <div className="space-y-6">
         {canManage && (
           <form

@@ -11,6 +11,7 @@ import { Modal } from "../components/ui/Modal";
 import { cx } from "../components/ui/styles";
 import { formatMoney } from "../utils/format";
 import { MAX_DECLINE_REASON, formatDate, formatMoment } from "../utils/quotes";
+import { NO_CONNECTION } from "../utils/apiErrors";
 
 const FALLBACK_NAME = "Your quote";
 const FOOTER = "Quote by Capleki";
@@ -254,7 +255,7 @@ function PublicQuote({ token }) {
       } else if (err.status === 400) {
         setActionError(err.data?.errors?.reason?.[0] || err.message);
       } else {
-        setActionError(err.status ? err.message : "Could not reach the server. Check your connection and try again.");
+        setActionError(err.status ? err.message : NO_CONNECTION);
       }
     } finally {
       inFlight.current = false;

@@ -166,23 +166,34 @@ export default function CompaniesCard() {
         </ul>
         <ErrorMessage error={error} />
         {notice && <Alert tone="success" className="mt-3">{notice}</Alert>}
-        <div className="mt-4 space-y-6 border-t border-border pt-4">
-          <section className="space-y-2">
-            <h3 className="font-semibold">Join another company</h3>
-            <JoinForm
-              onJoined={async (message) => {
-                setNotice(message);
-                await refresh();
-              }}
-            />
-          </section>
-          {!ownsOne && (
+        {user.needs_own_password ? (
+          // Their employer knows this password, so the server refuses a second company until they change it.
+          <Alert tone="info" className="mt-4">
+            Choose your own password first. Your employer set the one you use now. After that you can join or start
+            another company.{" "}
+            <a href="#change-password" className="link font-medium">
+              Change password
+            </a>
+          </Alert>
+        ) : (
+          <div className="mt-4 space-y-6 border-t border-border pt-4">
             <section className="space-y-2">
-              <h3 className="font-semibold">Start your own company</h3>
-              <StartForm />
+              <h3 className="font-semibold">Join another company</h3>
+              <JoinForm
+                onJoined={async (message) => {
+                  setNotice(message);
+                  await refresh();
+                }}
+              />
             </section>
-          )}
-        </div>
+            {!ownsOne && (
+              <section className="space-y-2">
+                <h3 className="font-semibold">Start your own company</h3>
+                <StartForm />
+              </section>
+            )}
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -1,3 +1,4 @@
+import { NO_CONNECTION } from "./apiErrors.js";
 import { hasClientAccess, inSupportView, isOwner } from "./roles.js";
 
 // Team chat, the parts with no screen: putting messages in order without showing one twice,
@@ -126,7 +127,7 @@ export function serverWords(error, fallback = "Something went wrong. Try again."
       .filter((line) => typeof line === "string" && line && line !== "Forbidden");
     if (said.length) return said.join(" ");
   }
-  if (typeof error?.status !== "number") return "No connection. Check your signal and try again.";
+  if (typeof error?.status !== "number") return NO_CONNECTION;
   return fallback;
 }
 

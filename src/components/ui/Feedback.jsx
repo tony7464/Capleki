@@ -77,7 +77,7 @@ export function Toast({ tone = "danger", children, action, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Dismiss"
-            className="-mr-1 rounded-md p-1 opacity-75 hover:opacity-100"
+            className="tap-target -mr-1 rounded-md p-1 opacity-75 hover:opacity-100"
           >
             <XIcon className="h-4 w-4" />
           </button>

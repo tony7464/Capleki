@@ -32,7 +32,7 @@ function RolePicker({ value, onChange }) {
             key={role.id}
             className={cx(
               "flex cursor-pointer flex-col rounded-lg border px-2.5 py-2 text-center transition-colors",
-              value === role.id ? "border-primary bg-primary-soft ring-1 ring-primary" : "border-border hover:bg-subtle",
+              value === role.id ? "border-primary bg-primary-soft ring-1 ring-primary" : "border-border hover:bg-surface-2",
             )}
           >
             <input

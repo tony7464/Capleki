@@ -1,4 +1,5 @@
 // Who a new visit is booked for (pages/NewVisitPage.jsx), and how they can be told about it.
+import { fieldErrors } from "./requests";
 import { mayText, normalizePhone } from "./smsConsent";
 
 // A number on the form that the server cannot text (too short, for example).
@@ -40,4 +41,36 @@ export function bookingContact({ chosen, serviceRequest, customer }) {
 // What to ask the server to send: never a text the page says will not go.
 export function bookingNotify(notify, who) {
   return { ...notify, sms: Boolean(notify.sms) && mayText(who) };
+}
+
+// The boxes each step draws an error beside. An error for anything else has no box to
+// sit next to, so it is shown as a message above the step's buttons.
+export const CUSTOMER_STEP_FIELDS = ["name", "phone", "address", "email", "notes"];
+export const VISIT_STEP_FIELDS = ["date", "time", "duration_minutes", "service_type", "employee_ids", "notes"];
+
+// Where a refused booking is shown. Returns { step, errors, general }:
+// - step: the step to show, "customer" when the server faulted the new customer's
+//   details and "visit" for everything else.
+// - errors: the messages that have a box on that step, by field.
+// - general: an error to show as a message on that step (for ErrorMessage), or null when
+//   every message already sits beside its box. So a refusal is never silent: an owner who
+//   has not verified their email, a billing stop, a lost connection.
+export function bookingFailure(error) {
+  const nested = error?.data?.errors?.client;
+  const aboutCustomer = Boolean(nested) && typeof nested === "object" && !Array.isArray(nested);
+  const step = aboutCustomer ? "customer" : "visit";
+  const all = aboutCustomer ? fieldErrors({ data: { errors: nested } }) : fieldErrors(error);
+  const drawn = aboutCustomer ? CUSTOMER_STEP_FIELDS : VISIT_STEP_FIELDS;
+  const errors = Object.fromEntries(Object.entries(all).filter(([field, message]) => drawn.includes(field) && message));
+  const others = Object.entries(all).filter(([field, message]) => !drawn.includes(field) && message);
+  const shown = Object.keys(errors).length > 0;
+  let general = null;
+  if (!shown && !aboutCustomer) {
+    // Nothing to point at: the server's own message (or the browser's, with no connection).
+    general = error;
+  } else if (others.length || !shown) {
+    const message = others.map(([, text]) => text).join(" ") || "Could not book the visit. Check the details and try again.";
+    general = { message, status: error?.status, data: { code: error?.data?.code } };
+  }
+  return { step, errors, general };
 }

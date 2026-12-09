@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { FormActions, Input } from "../components/Field";
 import { BusinessHeading, PublicShell, StatusCard } from "../components/PublicPage";
@@ -100,6 +100,25 @@ function InviteSummary({ invite }) {
   );
 }
 
+// Why joining was refused. Someone still on a password their employer chose is sent to
+// where they can choose their own, since nothing on this page can fix that.
+export function JoinError({ error }) {
+  if (!error) return null;
+  return (
+    <Alert tone="danger">
+      {error.message}
+      {error.data?.code === "needs_own_password" && (
+        <>
+          {" "}
+          <Link to="/account#change-password" className="link font-medium">
+            Change password
+          </Link>
+        </>
+      )}
+    </Alert>
+  );
+}
+
 // The invited email already has an account (maybe at another company): log in, then add this one.
 function JoinExisting({ token, invite }) {
   const { user, login, logout, joinWithInvite } = useAuth();
@@ -134,7 +153,7 @@ function JoinExisting({ token, invite }) {
       </p>
       {sameAccount ? (
         <div className="space-y-3">
-          {error && <Alert tone="danger">{error.message}</Alert>}
+          <JoinError error={error} />
           <Button onClick={() => join()} disabled={submitting}>{joinLabel}</Button>
         </div>
       ) : user ? (
@@ -153,7 +172,7 @@ function JoinExisting({ token, invite }) {
             autoComplete="current-password"
             required
           />
-          {error && <Alert tone="danger">{error.message}</Alert>}
+          <JoinError error={error} />
           <FormActions>
             <Button type="submit" disabled={submitting}>{joinLabel}</Button>
           </FormActions>

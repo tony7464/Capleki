@@ -500,6 +500,14 @@ export function useTextingSummary(enabled = true) {
   return ask ? data : null;
 }
 
+// The whole answer of GET /api/business/stripe (owners only), or null until it is in, when
+// it cannot be had, or with enabled false. For warning that a client cannot pay online
+// (onlinePaymentWarning in utils/invoices.js) and for the mode (stripeLiveFrom).
+export function useStripeStatus(enabled = true) {
+  const { data } = useAsync(enabled ? api : nothing, enabled ? "/api/business/stripe" : "");
+  return enabled ? data : null;
+}
+
 // The server's Stripe mode, from GET /api/business/stripe, the answer Settings shows
 // (SettingsPaymentsCard), read as Settings reads it (stripeLiveFrom in utils/invoices.js):
 // true when it takes real payments, false in test or mock mode, and null until it answers,

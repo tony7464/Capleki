@@ -19,7 +19,8 @@
   --border-strong: #c9c3de;
   --text: #15122b;
   --muted: #5a5575;
-  --subtle: #8b86a5;
+  /* The faintest text. Still 4.5:1 or better on --bg, --surface and --surface-2. */
+  --subtle: #6b6688;
 
   --primary: #5b3df5;
   /* Chart bars: checked for contrast and lightness on this surface (dataviz validator). */
@@ -96,7 +97,7 @@
   --border-strong: #3b3661;
   --text: #edebf8;
   --muted: #a9a5c3;
-  --subtle: #777292;
+  --subtle: #8e89aa;
 
   --primary: #8f7bff;
   --chart-bar: #7c66f5;
@@ -287,18 +288,44 @@
   }
 }
 
-/* Text inputs, selects, and textareas. Used by components/Field.jsx. */
+/* Text inputs, selects, and textareas. Used by components/Field.jsx.
+   The text is 16px below the md width: an iPhone zooms the page in when a box with
+   smaller text is tapped, also when the phone is held sideways. */
 @utility field {
-  @apply block w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-base text-fg shadow-card transition-[border-color,box-shadow] placeholder:text-subtle sm:text-sm;
+  @apply block w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-base text-fg shadow-card transition-[border-color,box-shadow] placeholder:text-subtle md:text-sm;
   @apply focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none;
   @apply disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-muted;
 }
 
-/* A smaller control for toolbars and table cells. */
+/* A smaller control for toolbars and table cells. 16px text on phones, like field. */
 @utility field-sm {
-  @apply rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-fg;
+  @apply rounded-md border border-border-strong bg-surface px-2 py-1 text-base text-fg md:text-sm;
   @apply focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none;
   @apply disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+/* A 44px place to tap on touch screens, without changing how the control looks: an
+   unseen area, centered on the control, at least 44px each way. Every Button has it
+   (components/ui/styles.js). With a mouse nothing changes. It sits in the components
+   layer so a control that is placed with absolute, fixed or sticky keeps that. */
+@layer components {
+  @media (pointer: coarse) {
+    .tap-target {
+      position: relative;
+    }
+
+    .tap-target::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 /* Inline text links. */

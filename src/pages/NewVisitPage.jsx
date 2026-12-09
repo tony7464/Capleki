@@ -18,9 +18,9 @@ import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useAsync, useClientSearch, useTextingSummary } from "../hooks";
 import { DURATION_PRESETS, formatDay, formatDuration, formatTimeRange, prettyTimeZone } from "../utils/format";
-import { emailLooksValid, fieldErrors, phoneLooksValid } from "../utils/requests";
+import { emailLooksValid, phoneLooksValid } from "../utils/requests";
 import { isOwner } from "../utils/roles";
-import { bookingContact, bookingNotify } from "../utils/booking";
+import { bookingContact, bookingFailure, bookingNotify } from "../utils/booking";
 import { mayText } from "../utils/smsConsent";
 import { textingAlert } from "../utils/texting";
 import { addDays, businessToday } from "../utils/time";
@@ -130,6 +130,7 @@ export default function NewVisitPage() {
     if (customer.phone.trim() && !phoneLooksValid(customer.phone.trim())) found.phone = "Enter a phone number, like (512) 555-0101.";
     if (customer.email.trim() && !emailLooksValid(customer.email.trim())) found.email = "Enter an email address, like pat@example.com.";
     setErrors(found);
+    setSubmitError(null);
     return Object.keys(found).length === 0;
   }
 
@@ -171,14 +172,12 @@ export default function NewVisitPage() {
         setMatches(err.data.matches);
         setStep("customer");
       } else {
-        const clientErrors = err.data?.errors?.client;
-        if (clientErrors && typeof clientErrors === "object" && !Array.isArray(clientErrors)) {
-          setErrors(fieldErrors({ data: { errors: clientErrors } }));
-          setStep("customer");
-        } else {
-          setErrors(fieldErrors(err));
-        }
-        setSubmitError(err);
+        // Each message goes beside its box; anything without a box on that step is
+        // shown as a message there, so a refusal is never silent (utils/booking.js).
+        const failure = bookingFailure(err);
+        setErrors(failure.errors);
+        setSubmitError(failure.general);
+        setStep(failure.step);
       }
     } finally {
       setSubmitting(false);
@@ -221,6 +220,7 @@ export default function NewVisitPage() {
           errors={errors}
           matches={matches}
           submitting={submitting}
+          submitError={submitError}
           onUseClient={pickClient}
           onAddAnyway={() => book({ allowDuplicate: true })}
           onNext={nextFromCustomer}
@@ -243,6 +243,9 @@ export default function NewVisitPage() {
           onBack={() => {
             setChosen(null);
             setServiceRequest(null);
+            // What the server said about the visit step has nothing to do with this one.
+            setSubmitError(null);
+            setErrors({});
             setStep("customer");
           }}
           onBook={() => book()}
@@ -327,7 +330,7 @@ function ConsentForNewClientsOnly({ className }) {
   );
 }
 
-function CustomerStep({ businessName, customer, setCustomer, errors, matches, submitting, onUseClient, onAddAnyway, onNext, canSkipVisit }) {
+function CustomerStep({ businessName, customer, setCustomer, errors, matches, submitting, submitError, onUseClient, onAddAnyway, onNext, canSkipVisit }) {
   const suggestions = useSuggestions(customer);
   const set = (key) => (event) => setCustomer((current) => ({ ...current, [key]: event.target.value }));
 
@@ -413,6 +416,7 @@ function CustomerStep({ businessName, customer, setCustomer, errors, matches, su
           />
         </div>
       </Card>
+      <ErrorMessage error={submitError} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         {canSkipVisit ? (
           <Link to="/quotes/new" className="link text-sm">
@@ -596,7 +600,7 @@ function VisitStep({ user, today, who, consentLeftOut, visit, setVisit, notify, 
           aria-label="Notes for the crew"
         />
       </Card>
-      {submitError && !Object.keys(errors).length && <ErrorMessage error={submitError} />}
+      <ErrorMessage error={submitError} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" onClick={onBack}>
           Back

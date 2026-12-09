@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { api, setOnForbidden, setOnUnauthorized } from "../api";
 import OfflineNotice from "../components/OfflineNotice";
 import { getSavedCopies } from "../hooks";
-import { sessionCheckFailure, showsOfflineNotice, watchReconnect } from "../utils/online";
+import { sessionCheckFailure, sessionRecheckFailure, showsOfflineNotice, watchReconnect } from "../utils/online";
 import { clearNotifications, forgetPushMemory, setIconCount, signOutDevice } from "../utils/push";
 import { pushBrowser } from "../utils/pushBrowser";
 import { homePath } from "../utils/roles";
@@ -65,14 +65,18 @@ export function AuthProvider({ children }) {
   // Re-read the session, for example after the owner changes this person's access.
   // Returns who it found (null when logged out).
   const refresh = useCallback(async () => {
-    let answered = true;
-    const next = await api("/api/check_session", { skipAuth: true }).catch((error) => {
-      answered = error?.status !== undefined;
-      return null;
-    });
+    let next;
+    try {
+      next = await api("/api/check_session", { skipAuth: true });
+    } catch (error) {
+      // A dropped signal or a server that is restarting is not a sign-out: keep the
+      // person where they are. Only the server saying so (401) logs them out.
+      if (sessionRecheckFailure(error) === "keep") return current.current;
+      next = null;
+    }
     setUser(next);
-    // The server answered, whatever it said: not offline any more.
-    if (answered) setOffline(false);
+    // The server answered: not offline any more.
+    setOffline(false);
     return next;
   }, []);
 

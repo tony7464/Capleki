@@ -5,8 +5,10 @@ export function cx(...classes) {
   return classes.filter(Boolean).join(" ");
 }
 
+// tap-target (index.css) makes the place to tap at least 44px on touch screens, whatever
+// the size below, so the sizes can stay compact.
 const BUTTON_BASE =
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold " +
+  "tap-target inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold " +
   "transition duration-150 active:scale-[.97] disabled:pointer-events-none disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
 
 const BUTTON_VARIANTS = {

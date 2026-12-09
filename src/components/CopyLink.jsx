@@ -25,7 +25,7 @@ export default function CopyLink({ url, label = "Link", openLabel = "Open client
         value={url}
         aria-label={label}
         onFocus={(event) => event.target.select()}
-        className="field font-mono text-xs sm:text-xs"
+        className="field font-mono md:text-xs"
       />
       <div className="flex flex-col gap-2 sm:flex-row">
         <button type="button" onClick={copy} className={linkButton}>

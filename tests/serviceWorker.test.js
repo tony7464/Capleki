@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import { test } from "node:test";
 import { setImmediate } from "node:timers";
-import { RECONNECT_EVERY_MS, isOnline, sessionCheckFailure, showsOfflineNotice, watchOnline, watchReconnect } from "../src/utils/online.js";
+import {
+  RECONNECT_EVERY_MS,
+  isOnline,
+  sessionCheckFailure,
+  sessionRecheckFailure,
+  sessionUnknown,
+  showsOfflineNotice,
+  watchOnline,
+  watchReconnect,
+} from "../src/utils/online.js";
 import { WORKER_URL, registerServiceWorker, shouldRegister, updateServiceWorker } from "../src/utils/serviceWorker.js";
 
 // A browser's navigator with service workers; calls are kept for the test to read.
@@ -163,9 +172,33 @@ test("a session check that cannot reach the server keeps a signed-in person in t
   assert.equal(sessionCheckFailure(network, true), "offline");
   // Never signed in here: the login page, as before.
   assert.equal(sessionCheckFailure(network, false), "signed-out");
-  // The server answered: that is its answer, connection or not.
+  // The server answered that nobody is signed in: that is its answer, connection or not.
   assert.equal(sessionCheckFailure(refused, true), "signed-out");
-  assert.equal(sessionCheckFailure(broken, true), "signed-out");
+  // A server that is restarting, in trouble, or turning requests away for a moment has
+  // not said anybody is signed out.
+  const busy = Object.assign(new Error("Too many attempts"), { status: 429 });
+  const restarting = Object.assign(new Error("Bad gateway"), { status: 502 });
+  for (const error of [broken, restarting, busy]) {
+    assert.equal(sessionCheckFailure(error, true), "offline");
+    assert.equal(sessionCheckFailure(error, false), "signed-out");
+    assert.equal(sessionUnknown(error), true);
+  }
+  assert.equal(sessionUnknown(refused), false);
+  assert.equal(sessionUnknown(Object.assign(new Error("Forbidden"), { status: 403 })), false);
+});
+
+test("a failed re-check keeps a signed-in person in unless the server says they are signed out", async () => {
+  const { code } = await import("./ssr.js");
+  const at = (status) => Object.assign(new Error("x"), { status });
+  assert.equal(sessionRecheckFailure(new TypeError("Failed to fetch")), "keep");
+  assert.equal(sessionRecheckFailure(at(500)), "keep");
+  assert.equal(sessionRecheckFailure(at(502)), "keep");
+  assert.equal(sessionRecheckFailure(at(429)), "keep");
+  assert.equal(sessionRecheckFailure(at(401)), "signed-out");
+  // The page does what the helper says, and never drops the person on any other failure.
+  const auth = code("src/context/AuthContext.jsx");
+  assert.match(auth, /if \(sessionRecheckFailure\(error\) === "keep"\) return current\.current;/);
+  assert.doesNotMatch(auth, /check_session", \{ skipAuth: true \}\)\.catch/);
 });
 
 test("the offline page and the banner say it plainly", async () => {
@@ -288,10 +321,10 @@ test("AuthProvider clears offline whenever the server answers, and uses the rule
     assert.match(body, /signedInAs\(next\);/, name);
     assert.doesNotMatch(body, /setUser\(/, name);
   }
-  // refresh clears it when the server answered.
+  // refresh clears it when the server answered, and changes nothing when it could not be asked.
   const refresh = auth.slice(auth.indexOf("const refresh = useCallback"), auth.indexOf("return next;", auth.indexOf("const refresh = useCallback")));
-  assert.match(refresh, /answered = error\?\.status !== undefined;/);
-  assert.match(refresh, /if \(answered\) setOffline\(false\);/);
+  assert.match(refresh, /if \(sessionRecheckFailure\(error\) === "keep"\) return current\.current;/);
+  assert.match(refresh, /setUser\(next\);\s*setOffline\(false\);/);
   // The notice and the retries are the tested rules, not ones written in place.
   assert.match(auth, /showsOfflineNotice\(\{ offline, user, pathname \}\) \? <OfflineNotice busy=\{checking\} onRetry=\{retry\} \/> : children/);
   assert.match(auth, /if \(!offline\) return undefined;\s*return watchReconnect\(retry\);/);

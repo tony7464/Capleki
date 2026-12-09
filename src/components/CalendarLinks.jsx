@@ -61,7 +61,7 @@ export default function CalendarLinks({ links, onRegenerate }) {
         value={feedUrl}
         aria-label="Calendar feed URL"
         onFocus={(event) => event.target.select()}
-        className="field font-mono text-xs sm:text-xs"
+        className="field font-mono md:text-xs"
       />
       {onRegenerate && (
         <ConfirmButton

@@ -190,6 +190,8 @@ test("the hooks and the clock bar set no timers of their own: polling goes throu
   assert.match(hooks, /askWhatsNew\(api\)/);
   assert.match(code("src/utils/whatsNew.js"), /ask\(path, \{ skipAuth: true \}\)/);
   const banner = code("src/components/time/ClockBanner.jsx");
-  assert.doesNotMatch(banner, /\/api\/me\/clock/);
+  // It never asks for the entry itself (GET /api/me/clock). Clocking out is its one request.
+  assert.doesNotMatch(banner, /\/api\/me\/clock["`?]/);
+  assert.deepEqual(banner.match(/\/api\/[\w/]+/g), ["/api/me/clock_out"]);
   assert.match(banner, /useClockEntry\(pathname\)/);
 });

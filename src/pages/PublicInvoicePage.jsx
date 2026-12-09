@@ -10,6 +10,7 @@ import { cx } from "../components/ui/styles";
 import { formatMoney } from "../utils/format";
 import { publicInvoicePath } from "../utils/invoices";
 import { formatDate, formatMoment } from "../utils/quotes";
+import { NO_CONNECTION } from "../utils/apiErrors";
 
 const FALLBACK_NAME = "Your invoice";
 const FOOTER = "Invoice by Capleki · Payments by Stripe";
@@ -293,7 +294,7 @@ function PublicInvoice({ token }) {
         setBlockedUntil(Date.now() + (err.retryAfter || 60) * 1000);
         setPayError(err.message);
       } else {
-        setPayError(err.status ? err.message : "Could not reach the server. Check your connection and try again.");
+        setPayError(err.status ? err.message : NO_CONNECTION);
       }
     } finally {
       inFlight.current = false;

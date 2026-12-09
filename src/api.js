@@ -1,7 +1,6 @@
 import { apiOriginForHost, joinApiBase, pageHostname } from "./utils/apiBase";
+import { messageFrom, noAnswer } from "./utils/apiErrors";
 import { siteHost } from "./utils/siteHost";
-
-const FORBIDDEN = "You do not have access to this. Ask the business owner if you need it.";
 
 // VITE_API_BASE is baked in at build time (https://api.crewjobtrack.com in
 // production). At runtime, capleki.com and www.capleki.com call
@@ -25,33 +24,6 @@ function retryAfterSeconds(response) {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
-function messageFrom(data, status, retryAfter) {
-  // 429: too many attempts (logins, forms, reminders, "on my way"). Show the server's message as written.
-  if (status === 429) {
-    const limited = data.errors && Object.values(data.errors).flat();
-    if (limited?.length) return limited.join(" ");
-    return retryAfter
-      ? `Too many attempts. Try again in ${retryAfter} ${retryAfter === 1 ? "second" : "seconds"}.`
-      : "Too many attempts. Wait a minute and try again.";
-  }
-  // The owner has not verified their email yet: the server's sentence, without a field prefix.
-  if (status === 403 && data.code === "email_unverified" && data.errors?.email) {
-    return [].concat(data.errors.email).join(" ");
-  }
-  // A bare 403 has no useful detail; specific 403s (such as the job status rule) keep theirs.
-  const auth = data.errors?.auth;
-  if (status === 403 && (!auth || (auth.length === 1 && auth[0] === "Forbidden"))) return FORBIDDEN;
-  if (status === 403 && auth) return [].concat(auth).join(" ");
-  if (data.errors) {
-    return Object.entries(data.errors)
-      .flatMap(([field, messages]) =>
-        [].concat(messages).map((message) => `${field}: ${message}`),
-      )
-      .join(" ");
-  }
-  return data.error || "Something went wrong";
-}
-
 let onUnauthorized = () => {};
 let onForbidden = () => {};
 
@@ -66,6 +38,12 @@ export function setOnForbidden(handler) {
   onForbidden = handler;
 }
 
+// A request that got no answer says so in plain words, not the browser's "Load failed"
+// or "Failed to fetch". The error still has no status (see noAnswer).
+function unanswered(error) {
+  throw noAnswer(error);
+}
+
 // headers: extra request headers, such as the If-Match of a website save.
 // signal: an AbortSignal, to stop the request (a photo upload given up on, say).
 export async function api(path, { method = "GET", body, skipAuth = false, headers, signal } = {}) {
@@ -78,14 +56,14 @@ export async function api(path, { method = "GET", body, skipAuth = false, header
     headers: write || body ? { "Content-Type": "application/json", ...headers } : headers,
     body: body ? JSON.stringify(body) : undefined,
     signal,
-  });
+  }).catch(unanswered);
   return handleResponse(response, skipAuth);
 }
 
 // POST a FormData body as multipart/form-data, such as one job photo. The browser
 // sets the Content-Type (with its boundary); the API accepts multipart writes.
 export async function apiUpload(path, formData, { method = "POST", signal } = {}) {
-  const response = await fetch(apiUrl(path), { method, credentials: "include", body: formData, signal });
+  const response = await fetch(apiUrl(path), { method, credentials: "include", body: formData, signal }).catch(unanswered);
   return handleResponse(response, false);
 }
 

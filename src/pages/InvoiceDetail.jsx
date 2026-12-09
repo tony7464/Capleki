@@ -5,9 +5,11 @@ import ConfirmDelete from "../components/ConfirmDelete";
 import CopyLink from "../components/CopyLink";
 import EmailSendResult from "../components/EmailSendResult";
 import ErrorMessage from "../components/ErrorMessage";
+import LeaveGuard from "../components/LeaveGuard";
 import TaxRateHelper from "../components/tax/TaxRateHelper";
 import { Input, Select, TextArea } from "../components/Field";
 import Loading from "../components/Loading";
+import OnlinePaymentWarning from "../components/OnlinePaymentWarning";
 import { ItemsEditor, QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import { Badge, InvoiceStatusBadge, PaidBadge, StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -17,7 +19,7 @@ import { BriefcaseIcon, CheckIcon, DollarIcon, ExternalIcon, MailIcon, MapPinIco
 import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
-import { useAsync, useStripeLive } from "../hooks";
+import { useAsync, useStripeStatus } from "../hooks";
 import { formatDay, formatMoney } from "../utils/format";
 import {
   MANUAL_METHODS,
@@ -27,6 +29,7 @@ import {
   invoicePath,
   needsServerMode,
   opensInStripe,
+  stripeLiveFrom,
   stripePaymentUrl,
 } from "../utils/invoices";
 import {
@@ -40,6 +43,7 @@ import {
   formatQuantity,
   itemErrorsFrom,
   itemsBody,
+  saveThenSend,
   totalTooLarge,
   validateItems,
   validateTaxRate,
@@ -108,7 +112,8 @@ function validate(values, items, total, { sending }) {
 // --- Draft editor ---------------------------------------------------------------
 
 // jobId: the job this invoice is for, if any, so its materials and clocked hours can be added as lines.
-function InvoiceEditor({ initial, jobId, onSave, onSend, onMarkPaid, children }) {
+// stripe: the business's Stripe status, to warn by Send when the client could not pay online.
+function InvoiceEditor({ initial, jobId, stripe, onSave, onSend, onMarkPaid, children }) {
   const [values, setValues] = useState(initial.values);
   const fillTaxRate = useCallback((rate) => setValues((current) => ({ ...current, tax_rate: rate })), []);
   const [items, setItems] = useState(initial.items);
@@ -117,12 +122,15 @@ function InvoiceEditor({ initial, jobId, onSave, onSend, onMarkPaid, children })
   const [itemErrors, setItemErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(null);
+  // Whether the owner has typed anything here. A tax rate filled in for them does not count.
+  const [touched, setTouched] = useState(false);
 
   const totals = computeTotals(items, values.tax_rate);
   const dirty = snapshot(values, items) !== saved;
   const tooLarge = totalTooLarge(totals.total);
   const set = (field) => (event) => {
     const value = event.target.value;
+    setTouched(true);
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
   };
@@ -170,6 +178,8 @@ function InvoiceEditor({ initial, jobId, onSave, onSend, onMarkPaid, children })
       }}
       className="grid items-start gap-6 lg:grid-cols-3"
     >
+      {/* Unsaved edits: ask before a tap on a tab or link throws them away. */}
+      <LeaveGuard when={dirty && touched} what="invoice changes" />
       <div className="space-y-6 lg:col-span-2">
         {children}
         <Card title="Line items" description="Quantities can have decimals, like 1.5 hours.">
@@ -177,6 +187,7 @@ function InvoiceEditor({ initial, jobId, onSave, onSend, onMarkPaid, children })
             items={items}
             setItems={(next) => {
               setItems(next);
+              setTouched(true);
               setErrors((current) => (current.items ? { ...current, items: undefined } : current));
             }}
             itemErrors={itemErrors}
@@ -287,6 +298,7 @@ function InvoiceEditor({ initial, jobId, onSave, onSend, onMarkPaid, children })
           </p>
           {tooLarge && <Alert tone="danger" className="mt-3">The total is over $999,999.99, the most one invoice can be.</Alert>}
           {formError && <Alert tone="danger" className="mt-3">{formError}</Alert>}
+          <OnlinePaymentWarning stripe={stripe} className="mt-3" />
           <div className="mt-4 flex flex-col gap-2">
             <Button size="lg" block onClick={() => run("send")} disabled={disabled}>
               {busy === "send" ? <Spinner className="h-4 w-4 text-current" /> : <MailIcon />}
@@ -322,7 +334,7 @@ function InvoiceEditor({ initial, jobId, onSave, onSend, onMarkPaid, children })
 // --- Messages -------------------------------------------------------------------
 
 // Payments that arrived but could not be applied: refund them in Stripe, or sort it out with the client.
-// stripeLive: the server's Stripe mode (useStripeLive), for dashboard links whose payment's
+// stripeLive: the server's Stripe mode (stripeLiveFrom), for dashboard links whose payment's
 // own ids do not say its mode.
 function AttentionAlert({ invoice, stripeLive }) {
   const flagged = (invoice.payments || []).filter((payment) => !payment.applied);
@@ -653,7 +665,7 @@ function MarkPaidDialog({ invoice, onClose, onConfirm }) {
   );
 }
 
-function InvoiceSummary({ invoice, stripeLive, sendResult, onResend, onRevise, onVoid, onMarkPaid, onRemind }) {
+function InvoiceSummary({ invoice, stripe, stripeLive, sendResult, onResend, onRevise, onVoid, onMarkPaid, onRemind }) {
   const paid = invoice.status === "paid";
   return (
     <div className="space-y-6">
@@ -712,6 +724,7 @@ function InvoiceSummary({ invoice, stripeLive, sendResult, onResend, onRevise, o
             }
           >
             <CopyLink url={invoice.url} label="Pay link" openLabel="Open public page" />
+            {invoice.status === "sent" && <OnlinePaymentWarning stripe={stripe} className="mt-3" />}
             {invoice.status === "sent" && (
               <div className="mt-4 border-t border-border pt-4">
                 <SentActions
@@ -745,9 +758,14 @@ function InvoiceView({ id }) {
   const { data: invoice, setData, error } = useAsync(api, invoicePath(id));
   // Live or test, for links into Stripe's dashboard whose payment's own ids do not say: asked
   // only when a payment needs it.
-  const stripeLive = useStripeLive(Boolean(invoice?.payments?.some(needsServerMode)));
+  // The status is also asked while the invoice can still be paid (draft or sent), to warn
+  // the owner when the client could not pay it online.
+  const payable = invoice?.status === "draft" || invoice?.status === "sent";
+  const stripe = useStripeStatus(payable || Boolean(invoice?.payments?.some(needsServerMode)));
+  const stripeLive = stripeLiveFrom(stripe);
   const [sendResult, setSendResult] = useState(null);
   const [notice, setNotice] = useState(location.state?.notice || null);
+  const [sendError, setSendError] = useState(null);
   const [markingPaid, setMarkingPaid] = useState(false);
 
   // Drop the carried-over notice from the history entry, so a reload does not show it again.
@@ -771,14 +789,22 @@ function InvoiceView({ id }) {
     setData(await api(invoicePath(id), { method: "PATCH", body }));
     setNotice("Draft saved.");
     setSendResult(null);
+    setSendError(null);
   }
 
+  // The page is redrawn once, when both steps are done: redrawing after the save would
+  // bring the Send button back while the send is still going.
   async function send(body, dirty) {
-    if (dirty) setData(await api(invoicePath(id), { method: "PATCH", body }));
-    const result = await api(invoicePath(id, "/send"), { method: "POST" });
+    const { saved, sent, sendError: failed } = await saveThenSend({
+      dirty,
+      save: () => api(invoicePath(id), { method: "PATCH", body }),
+      send: () => api(invoicePath(id, "/send"), { method: "POST" }),
+    });
     setNotice(null);
-    setSendResult(result);
-    setData(result.invoice);
+    setSendResult(sent);
+    // Saved but not sent: keep the saved draft and say why at the top of the page.
+    setSendError(failed ? failed.message : null);
+    setData(sent ? sent.invoice : saved);
     window.scrollTo({ top: 0 });
   }
 
@@ -842,11 +868,13 @@ function InvoiceView({ id }) {
             key={invoice.updated_at}
             initial={formFromInvoice(invoice)}
             jobId={invoice.job?.id}
+            stripe={stripe}
             onSave={save}
             onSend={send}
             onMarkPaid={() => setMarkingPaid(true)}
           >
             {notice && <Alert tone="success">{notice}</Alert>}
+            {sendError && <Alert tone="danger" title="Saved as a draft, but not sent">{sendError}</Alert>}
             <AttentionAlert invoice={invoice} stripeLive={stripeLive} />
             <Card title="Linked">
               <Linked invoice={invoice} />
@@ -866,6 +894,7 @@ function InvoiceView({ id }) {
       ) : (
         <InvoiceSummary
           invoice={invoice}
+          stripe={stripe}
           stripeLive={stripeLive}
           sendResult={sendResult}
           onResend={resend}

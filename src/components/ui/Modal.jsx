@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { closeStep, holdOpen, isBackdropClick, isFormEntry, onBackdrop } from "../../utils/modal";
+import { Button } from "./Button";
 import { XIcon } from "./Icons";
 import { cx } from "./styles";
 
@@ -8,15 +10,27 @@ const SIZES = { sm: "sm:max-w-md", md: "sm:max-w-lg", lg: "sm:max-w-2xl" };
 // A native <dialog> opened as a modal: it traps focus, closes on Escape, and sits
 // above everything. Render it only while open: {open && <Modal onClose={...} />}.
 // On phones it is a bottom sheet; from the sm breakpoint up it is centered.
-export function Modal({ title, description, onClose, children, size = "md" }) {
+//
+// A click on the dark area, or Escape, closes it. Once something has been typed into it,
+// those two ask "Discard changes?" first, so a stray tap does not throw the work away.
+// The X and a form's own Cancel button close at once: they are meant.
+// dirty: a form can say for itself whether it has unsaved changes (true or false). Left
+// out, the pop-up counts anything entered into a text box, choice or tick box.
+export function Modal({ title, description, onClose, children, size = "md", dirty }) {
   const ref = useRef(null);
   const titleId = useId();
+  // Where the press began: only a press that starts on the dark area can close.
+  const pressedBackdrop = useRef(false);
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(false);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog.open) dialog.showModal();
-    return () => dialog.close();
-  }, []);
+  function requestClose() {
+    if (closeStep({ dirty, typed: typed.current }) === "ask") setAsking(true);
+    else onClose();
+  }
+
+  // Opened here, and put back if the browser closes it on its own (a second Escape in Chrome).
+  useEffect(() => holdOpen(ref.current), []);
 
   return createPortal(
     <dialog
@@ -24,11 +38,20 @@ export function Modal({ title, description, onClose, children, size = "md" }) {
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
+      }}
+      onInput={(event) => {
+        if (isFormEntry(event.target)) typed.current = true;
+      }}
+      onPointerDown={(event) => {
+        pressedBackdrop.current = onBackdrop(event);
       }}
       // A click on the dialog element itself (not its content) is a click on the backdrop.
+      // Dragging out of a text box ends there too, so the press must have started there.
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        const close = isBackdropClick(event, pressedBackdrop.current);
+        pressedBackdrop.current = false;
+        if (close) requestClose();
       }}
       className={cx(
         "mx-0 mb-0 mt-auto max-h-[92dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-fg shadow-pop",
@@ -47,11 +70,24 @@ export function Modal({ title, description, onClose, children, size = "md" }) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-2 -mt-1 rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg"
+            className="tap-target -mr-2 -mt-1 rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg"
           >
             <XIcon className="h-5 w-5" />
           </button>
         </div>
+        {asking && (
+          <div role="alertdialog" aria-label="Discard changes?" className="border-b border-warning/30 bg-warning-soft px-5 py-3 text-warning-soft-fg">
+            <p className="text-sm font-medium">Discard changes? What you typed here will be lost.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button variant="secondary" className="min-h-11" autoFocus onClick={() => setAsking(false)}>
+                Keep editing
+              </Button>
+              <Button variant="danger" className="min-h-11" onClick={onClose}>
+                Discard
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="overflow-y-auto px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </dialog>,
