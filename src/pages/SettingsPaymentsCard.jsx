@@ -9,7 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
 import { CheckIcon, XIcon } from "../components/ui/Icons";
-import { useAsync } from "../hooks";
+import { useAsync, usePageRestored } from "../hooks";
 
 const PATH = "/api/business/stripe";
 
@@ -86,6 +86,8 @@ export default function SettingsPaymentsCard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const refreshedOnLoad = useRef(false);
+  // Back from Stripe with the Back button: the Connect button works again.
+  usePageRestored(() => setConnecting(false));
 
   // Drop ?stripe=… from the address so a reload does not show the message again.
   useEffect(() => {

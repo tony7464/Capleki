@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
@@ -9,7 +9,8 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
 import { RefreshIcon } from "../components/ui/Icons";
-import { useAsync } from "../hooks";
+import { useAsync, usePageRestored } from "../hooks";
+import { quickBooksProblemName } from "../utils/invoices";
 
 const PATH = "/api/business/quickbooks";
 
@@ -48,6 +49,8 @@ export default function SettingsQuickBooksCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  // Back from QuickBooks with the Back button: the Connect button works again.
+  usePageRestored(() => setBusy(false));
 
   useEffect(() => {
     if (!searchParams.has("quickbooks")) return;
@@ -142,12 +145,14 @@ export default function SettingsQuickBooksCard() {
                 <details className="rounded-lg border border-border p-3 text-sm">
                   <summary className="cursor-pointer font-medium">What could not be copied</summary>
                   <ul className="mt-2 space-y-1 text-muted">
-                    {books.problems.map((problem) => (
-                      <li key={`${problem.kind}-${problem.id}`}>
-                        {problem.kind === "invoice" ? "Invoice" : problem.kind === "payment" ? "Payment" : "Customer"}{" "}
-                        #{problem.id}: {problem.error}
-                      </li>
-                    ))}
+                    {books.problems.map((problem) => {
+                      const name = quickBooksProblemName(problem);
+                      return (
+                        <li key={`${problem.kind}-${problem.id}`}>
+                          {name.to ? <Link to={name.to} className="link">{name.text}</Link> : name.text}: {problem.error}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </details>
               )}

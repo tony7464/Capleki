@@ -7,9 +7,12 @@ import { Alert } from "./ui/Feedback";
 // Resend answers after the page does, so a refusal there shows in the server
 // log, not here; the copy says so instead of promising delivery.
 //
+// setup: say what to set up on the server when email is off (RESEND_API_KEY). False for
+// crew quoting on site, who cannot change it and get plain words instead.
+//
 // verification: the email holds a link only the recipient should use (email
 // verification), so there is no link to copy here; log mode points to the server log.
-export default function EmailSendResult({ result, kind, linkName, to, customerName, verification = false }) {
+export default function EmailSendResult({ result, kind, linkName, to, customerName, verification = false, setup = true }) {
   if (!result) return null;
   if (verification) return <VerificationResult result={result} to={to} />;
   const sentTitle = `${kind} sent`;
@@ -23,8 +26,8 @@ export default function EmailSendResult({ result, kind, linkName, to, customerNa
   if (result.email === "queued") {
     return (
       <Alert tone="warning" title={`${sentTitle}, but not emailed`}>
-        Email isn't set up (RESEND_API_KEY), so nothing was sent to {to}. Copy the link below and send it to them
-        yourself.
+        {setup ? "Email isn't set up (RESEND_API_KEY)" : "Email is not set up yet"}, so nothing was sent to {to}. Copy
+        the link below and send it to them yourself.
       </Alert>
     );
   }

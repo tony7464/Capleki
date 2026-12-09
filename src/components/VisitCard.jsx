@@ -4,28 +4,16 @@ import { useAsync } from "../hooks";
 import { DURATION_PRESETS, formatDuration, inputTime } from "../utils/format";
 import { fieldErrors } from "../utils/requests";
 import { deliveryBadge } from "../utils/texting";
-import { cancelQuestion, cancelVisitBody, cancelledNotice, tellWays } from "../utils/visits";
+import { cancelQuestion, cancelVisitBody, cancelledNotice, tellWays, visitQuoteTotal } from "../utils/visits";
 import ErrorMessage from "./ErrorMessage";
 import { Checkbox, Input, Select, TextArea } from "./Field";
 import { Avatar } from "./ui/Avatar";
-import { Badge } from "./ui/Badge";
+import { Badge, QuoteStatusBadge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Alert } from "./ui/Feedback";
 import { CheckIcon } from "./ui/Icons";
 import { cx } from "./ui/styles";
-
-const QUOTE_LABELS = {
-  draft: ["Draft: not sent yet", "warning"],
-  sent: ["Sent to the customer", "primary"],
-  accepted: ["Accepted", "success"],
-  declined: ["Declined", "danger"],
-};
-
-function QuoteStatus({ quote }) {
-  const [label, tone] = QUOTE_LABELS[quote.status] || [quote.status, "neutral"];
-  return <Badge tone={tone}>{label}</Badge>;
-}
 
 // The second step of "Cancel visit": cancelling tells the customer, so it is never one tap.
 // onConfirm(tell): tell is whether the customer gets the cancellation text and email.
@@ -111,8 +99,8 @@ export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quoti
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-sm">
               <span className="font-medium text-fg">Quote</span>
-              {quote ? <QuoteStatus quote={quote} /> : <span className="text-muted">None yet</span>}
-              {quote?.total && quote.status !== "draft" && <span className="tabular-nums text-muted">${quote.total}</span>}
+              {quote ? <QuoteStatusBadge quote={quote} /> : <span className="text-muted">None yet</span>}
+              {visitQuoteTotal(quote) && <span className="tabular-nums text-muted">{visitQuoteTotal(quote)}</span>}
             </span>
             {canOpenQuote &&
               (quote ? (

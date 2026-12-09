@@ -1,4 +1,13 @@
 // Estimate visits: free visits (Job.kind "estimate") to look at the work and quote it.
+import { formatMoney } from "./format.js";
+
+// The quote's total on the visit card, written as money is everywhere else ("$12,500.00"),
+// or "" when there is none to show: a draft, or someone who does not see prices (the
+// server leaves the total out for them).
+export function visitQuoteTotal(quote) {
+  if (!quote || quote.status === "draft" || !Number.isInteger(quote.total_cents)) return "";
+  return formatMoney(quote.total_cents);
+}
 
 export function isEstimate(job) {
   return job?.kind === "estimate";

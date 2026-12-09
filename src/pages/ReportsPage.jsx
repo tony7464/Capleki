@@ -13,6 +13,7 @@ import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
 import { formatMoney } from "../utils/format";
 import { businessToday } from "../utils/time";
+import { moneyNote } from "../utils/reports";
 import { formatHours } from "../utils/timeEntries";
 
 const MONTH = new Intl.DateTimeFormat(undefined, { month: "short", year: "2-digit", timeZone: "UTC" });
@@ -63,7 +64,8 @@ function MonthChart({ months }) {
           <p className="text-muted">Hover or tap a month for its numbers.</p>
         )}
       </div>
-      <div className="flex h-48 items-end gap-0.5 border-b border-border" role="img" aria-label="Completed work by month. The numbers are in the table below.">
+      {/* A group, not an image: the bars are buttons, and an image hides what is inside it from screen readers. */}
+      <div className="flex h-48 items-end gap-0.5 border-b border-border" role="group" aria-label="Completed work by month. The numbers are in the table below.">
         {months.map((row, index) => (
           <button
             key={row.month}
@@ -111,19 +113,21 @@ export default function ReportsPage() {
   const preset = RANGES.find(([key]) => key === range);
   const start = preset ? monthsBack(today, preset[2]) : custom.start;
   const end = preset ? today : custom.end;
-  const { data, error } = useAsync(api, `/api/reports?start=${start}&end=${end}`);
+  const [again, setAgain] = useState(0);
+  // data stays on screen while another range loads (dimmed), so the page does not jump.
+  const { data, error, loading, retrying } = useAsync(api, `/api/reports?start=${start}&end=${end}`, again);
 
   return (
     <div className="space-y-6 sm:space-y-8">
       <PageHeader title="Reports" description="How the business is doing: work, money, quotes, and hours." />
 
-      <div className="flex flex-wrap items-end gap-2">
+      <div role="group" aria-label="Range" className="flex flex-wrap items-end gap-2">
         {RANGES.map(([key, label]) => (
-          <Button key={key} size="sm" variant={range === key ? "primary" : "secondary"} onClick={() => setRange(key)}>
+          <Button key={key} size="sm" variant={range === key ? "primary" : "secondary"} aria-pressed={range === key} onClick={() => setRange(key)}>
             {label}
           </Button>
         ))}
-        <Button size="sm" variant={range === "custom" ? "primary" : "secondary"} onClick={() => setRange("custom")}>
+        <Button size="sm" variant={range === "custom" ? "primary" : "secondary"} aria-pressed={range === "custom"} onClick={() => setRange("custom")}>
           Custom
         </Button>
         {range === "custom" && (
@@ -135,16 +139,21 @@ export default function ReportsPage() {
       </div>
 
       {error ? (
-        <ErrorMessage error={error} />
+        <div className="space-y-3">
+          <ErrorMessage error={error} />
+          <Button variant="secondary" disabled={retrying} onClick={() => setAgain((count) => count + 1)}>
+            {retrying ? "Trying…" : "Try again"}
+          </Button>
+        </div>
       ) : !data ? (
         <Loading />
       ) : (
-        <>
+        <div className={cx("space-y-6 sm:space-y-8", loading && "opacity-60")} aria-busy={loading || undefined}>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Completed work" value={formatMoney(data.totals.completed_cents)} detail={`${data.totals.completed_jobs} jobs`} />
-            <Stat label="Collected" value={formatMoney(data.totals.collected_cents)} detail="Payments received" />
+            <Stat label="Collected on invoices" value={formatMoney(data.totals.collected_cents)} detail="Invoice payments received in this range" />
             <Stat
-              label="Owed to you"
+              label="Owed on invoices"
               value={formatMoney(data.totals.outstanding_cents)}
               detail={`${data.totals.outstanding_invoices} sent ${data.totals.outstanding_invoices === 1 ? "invoice" : "invoices"}, as of today`}
             />
@@ -155,6 +164,8 @@ export default function ReportsPage() {
               tone={data.totals.overdue_invoices ? "warning" : undefined}
             />
           </div>
+
+          <p className="text-sm text-muted">{moneyNote(data.totals)}</p>
 
           <Card title="Completed work by month">
             <MonthChart months={data.months} />
@@ -270,7 +281,7 @@ export default function ReportsPage() {
               )}
             </Card>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api";
-import { BusinessHeading, PublicShell, StatusCard } from "../components/PublicPage";
+import { BusinessHeading, CallBusiness, PublicShell, StatusCard } from "../components/PublicPage";
 import { QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import QuotePhotos from "../components/QuotePhotos";
 import { Button } from "../components/ui/Button";
@@ -67,6 +67,7 @@ function StateBanner({ quote }) {
           <p className="mb-1 whitespace-pre-wrap italic">“{quote.decline_reason}”</p>
         )}
         <p>Changed your mind? Contact {business} directly.</p>
+        <CallBusiness name={quote.business_name} phone={quote.business_phone} className="mt-2" />
       </Banner>
     );
   }
@@ -80,7 +81,8 @@ function StateBanner({ quote }) {
   if (quote.closed_reason === "expired") {
     return (
       <Banner icon={ClockIcon} tone="warning" title={`This quote expired on ${formatDate(quote.valid_until)}`}>
-        It can no longer be accepted. Contact {business} for an updated quote.
+        <p>It can no longer be accepted. Contact {business} for an updated quote.</p>
+        <CallBusiness name={quote.business_name} phone={quote.business_phone} className="mt-2" />
       </Banner>
     );
   }

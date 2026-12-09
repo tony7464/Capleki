@@ -29,8 +29,12 @@ import {
   invoicePath,
   needsServerMode,
   opensInStripe,
+  reminderResult,
+  overdueAdvice,
+  sentEmailActions,
   stripeLiveFrom,
   stripePaymentUrl,
+  undoPaymentWords,
 } from "../utils/invoices";
 import {
   MAX_NOTES,
@@ -386,7 +390,7 @@ function StatusAlert({ invoice }) {
   if (invoice.overdue) {
     return (
       <Alert tone="warning" title={`Overdue since ${formatDate(invoice.due_date)}`}>
-        The client can still pay it from the link. Email it again as a reminder.
+        The client can still pay it from the link. {overdueAdvice(invoice)}
       </Alert>
     );
   }
@@ -395,7 +399,47 @@ function StatusAlert({ invoice }) {
 
 // --- Cards ----------------------------------------------------------------------
 
-function PaymentsCard({ invoice, stripeLive }) {
+// Taking back a payment recorded by mistake with "Mark paid". It asks first.
+function UndoPayment({ invoice, payment, onUndo }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function undo() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onUndo(payment);
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  }
+
+  if (!asking) {
+    return (
+      <Button variant="secondary" size="sm" className="mt-3" onClick={() => setAsking(true)}>
+        Undo payment
+      </Button>
+    );
+  }
+  return (
+    <div className="mt-3 space-y-3">
+      <Alert tone="warning" title="Undo this payment?">{undoPaymentWords(invoice)}</Alert>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="danger" onClick={undo} disabled={busy}>
+          {busy ? "Undoing…" : "Undo payment"}
+        </Button>
+        <Button variant="ghost" onClick={() => setAsking(false)} disabled={busy}>
+          Keep it
+        </Button>
+      </div>
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
+function PaymentsCard({ invoice, stripeLive, onUndo }) {
   const payments = invoice.payments || [];
   if (!payments.length) return null;
   return (
@@ -416,6 +460,7 @@ function PaymentsCard({ invoice, stripeLive }) {
               </div>
             </div>
             {payment.note && <p className="mt-1.5 whitespace-pre-wrap text-sm text-fg">{payment.note}</p>}
+            {payment.can_undo && onUndo && <UndoPayment invoice={invoice} payment={payment} onUndo={onUndo} />}
             {(payment.payment_intent_id || payment.checkout_session_id) && (
               <dl className="mt-2 space-y-0.5 text-xs text-muted">
                 {payment.payment_intent_id && (
@@ -532,6 +577,9 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
     }
   }
 
+  const emails = sentEmailActions(invoice);
+  const told = reminderResult(reminded, invoice.customer_email);
+
   if (confirm) {
     const voiding = confirm === "void";
     return (
@@ -565,13 +613,13 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
           <DollarIcon />
           Mark paid
         </Button>
-        {invoice.customer_email && (
+        {emails.includes("resend") && (
           <Button variant="secondary" onClick={() => run("resend", onResend)} disabled={Boolean(busy)}>
             <MailIcon />
             {busy === "resend" ? "Sending…" : "Email it again"}
           </Button>
         )}
-        {invoice.customer_email && invoice.overdue && (
+        {emails.includes("remind") && (
           <Button
             variant="secondary"
             onClick={() => run("remind", async () => setReminded(await onRemind()))}
@@ -581,22 +629,18 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
             {busy === "remind" ? "Sending…" : "Send reminder"}
           </Button>
         )}
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={() => setConfirm("revise")} disabled={Boolean(busy)}>
-            Revise
-          </Button>
-          <Button variant="danger-outline" onClick={() => setConfirm("void")} disabled={Boolean(busy)}>
+        <Button variant="secondary" onClick={() => setConfirm("revise")} disabled={Boolean(busy)}>
+          Revise
+        </Button>
+        {/* Void is final, so it sits apart from Revise: a thumb aiming at one does not hit the other. */}
+        <div className="mt-2 border-t border-border pt-4">
+          <Button variant="danger-outline" block onClick={() => setConfirm("void")} disabled={Boolean(busy)}>
             Void
           </Button>
         </div>
       </div>
-      {reminded && (
-        <p className="text-xs text-muted">
-          {reminded.email_delivery === "log"
-            ? "Email is not set up yet, so the reminder was only written to the server log."
-            : `Reminder sent to ${invoice.customer_email}.`}
-        </p>
-      )}
+      {told && told.tone === "danger" && <Alert tone="danger">{told.text}</Alert>}
+      {told && told.tone !== "danger" && <p className="text-xs text-muted">{told.text}</p>}
       {invoice.last_reminder_at && !reminded && (
         <p className="text-xs text-muted">
           Last reminder {new Date(invoice.last_reminder_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
@@ -636,7 +680,7 @@ function MarkPaidDialog({ invoice, onClose, onConfirm }) {
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-fg">
           This records <span className="font-semibold tabular-nums">{formatMoney(invoice.total_cents)}</span>, the full
-          total, and marks the invoice{invoice.job ? " and its job" : ""} paid. It cannot be undone.
+          total, and marks the invoice{invoice.job ? " and its job" : ""} paid. If it is a mistake, you can undo it on the invoice.
           {invoice.customer_email && ` ${invoice.customer_name} gets a receipt by email.`}
         </p>
         <Select label="Method" value={method} onChange={(event) => setMethod(event.target.value)} disabled={busy}>
@@ -665,10 +709,11 @@ function MarkPaidDialog({ invoice, onClose, onConfirm }) {
   );
 }
 
-function InvoiceSummary({ invoice, stripe, stripeLive, sendResult, onResend, onRevise, onVoid, onMarkPaid, onRemind }) {
+function InvoiceSummary({ invoice, stripe, stripeLive, sendResult, notice, onResend, onRevise, onVoid, onMarkPaid, onRemind, onUndo }) {
   const paid = invoice.status === "paid";
   return (
     <div className="space-y-6">
+      {notice && <Alert tone="success">{notice}</Alert>}
       <EmailSendResult
         result={sendResult}
         kind="Invoice"
@@ -690,7 +735,7 @@ function InvoiceSummary({ invoice, stripe, stripeLive, sendResult, onResend, onR
               total={invoice.total_cents}
             />
           </Card>
-          <PaymentsCard invoice={invoice} stripeLive={stripeLive} />
+          <PaymentsCard invoice={invoice} stripeLive={stripeLive} onUndo={onUndo} />
           <Card title="Details">
             <dl className="space-y-3 text-sm">
               <div>
@@ -810,12 +855,14 @@ function InvoiceView({ id }) {
 
   async function resend() {
     const result = await api(invoicePath(id, "/send"), { method: "POST" });
+    setNotice(null);
     setSendResult(result);
     setData(result.invoice);
   }
 
   async function remind() {
     const result = await api(invoicePath(id, "/remind"), { method: "POST" });
+    setNotice(null);
     setData(result.invoice);
     return result;
   }
@@ -837,6 +884,18 @@ function InvoiceView({ id }) {
     setMarkingPaid(false);
     setSendResult(null);
     setNotice(null);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function undoPayment(payment) {
+    const result = await api(invoicePath(id, `/payments/${payment.id}/undo`), { method: "POST" });
+    setData(result.invoice);
+    setSendResult(null);
+    setNotice(
+      result.quickbooks_copied
+        ? "Payment undone. The invoice is unpaid again. This payment was already copied to QuickBooks: delete it there too."
+        : "Payment undone. The invoice is unpaid again.",
+    );
     window.scrollTo({ top: 0 });
   }
 
@@ -902,6 +961,8 @@ function InvoiceView({ id }) {
           onVoid={voidInvoice}
           onMarkPaid={() => setMarkingPaid(true)}
           onRemind={remind}
+          onUndo={undoPayment}
+          notice={notice}
         />
       )}
       {markingPaid && <MarkPaidDialog invoice={invoice} onClose={() => setMarkingPaid(false)} onConfirm={markPaid} />}

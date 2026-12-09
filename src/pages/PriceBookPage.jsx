@@ -12,7 +12,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
 import { useAsync } from "../hooks";
 import { formatMoney } from "../utils/format";
-import { PRICE_BOOK_KINDS, filterPriceBook, kindLabel } from "../utils/priceBook";
+import { DELETE_ITEM_WARNING, PRICE_BOOK_KINDS, filterPriceBook, kindLabel } from "../utils/priceBook";
 
 const PATH = "/api/price_book?include_archived=true";
 
@@ -135,8 +135,54 @@ function ItemForm({ item, startKind = "service", categories, onSave, onCancel })
   );
 }
 
+// Delete for good, under the edit form. It asks first. Hide is the gentler choice: it keeps
+// the item for later and only takes it out of the picker.
+function DeleteItem({ item, onDeleted }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function confirm() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await api(`/api/price_book/${item.id}`, { method: "DELETE" });
+      onDeleted(item.id);
+    } catch (err) {
+      setError(err);
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-border pt-3">
+      {confirming ? (
+        <div role="group" aria-label={`Delete ${item.name}?`} className="space-y-3">
+          <div>
+            <p className="font-medium text-fg [overflow-wrap:anywhere]">Delete {item.name}?</p>
+            <p className="mt-0.5 text-sm text-muted">{DELETE_ITEM_WARNING}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" className="min-h-11" onClick={() => setConfirming(false)} disabled={deleting}>
+              Keep it
+            </Button>
+            <Button variant="danger" className="min-h-11" onClick={confirm} disabled={deleting}>
+              {deleting ? "Deleting…" : "Delete for good"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button variant="danger-outline" size="sm" onClick={() => setConfirming(true)}>
+          Delete
+        </Button>
+      )}
+      <ErrorMessage error={error} className="mt-3" />
+    </div>
+  );
+}
+
 // showKind: label the row with its type (when the list mixes types).
-function ItemRow({ item, categories, showKind, onChanged }) {
+function ItemRow({ item, categories, showKind, onChanged, onDeleted }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -170,6 +216,7 @@ function ItemRow({ item, categories, showKind, onChanged }) {
             setEditing(false);
           }}
         />
+        <DeleteItem item={item} onDeleted={onDeleted} />
       </li>
     );
   }
@@ -228,6 +275,7 @@ export default function PriceBookPage() {
   const newKind = kind === "all" ? "service" : kind;
 
   const replace = (next) => setData((current) => current.map((item) => (item.id === next.id ? next : item)));
+  const remove = (id) => setData((current) => current.filter((item) => item.id !== id));
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -299,7 +347,7 @@ export default function PriceBookPage() {
                       aria-pressed={kind === value}
                       onClick={() => setKind(value)}
                       className={cx(
-                        "rounded-full border px-3 py-1.5 text-sm font-medium",
+                        "tap-target rounded-full border px-3 py-1.5 text-sm font-medium",
                         kind === value ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:text-fg",
                       )}
                     >
@@ -316,7 +364,7 @@ export default function PriceBookPage() {
                   <Card key={category} title={category}>
                     <ul className="-my-3 divide-y divide-border">
                       {rows.map((item) => (
-                        <ItemRow key={item.id} item={item} categories={categories} showKind={kind === "all"} onChanged={replace} />
+                        <ItemRow key={item.id} item={item} categories={categories} showKind={kind === "all"} onChanged={replace} onDeleted={remove} />
                       ))}
                     </ul>
                   </Card>

@@ -170,7 +170,7 @@ function JoinRequestCard({ request, onDone }) {
         ].map(([value, label, hint]) => (
           <label
             key={label}
-            className={`flex flex-1 cursor-pointer flex-col rounded-lg border px-3 py-2 ${
+            className={`flex flex-1 cursor-pointer flex-col rounded-lg border px-3 py-2 has-focus-visible:ring-4 has-focus-visible:ring-ring ${
               manager === value ? "border-primary bg-primary-soft" : "border-border"
             }`}
           >

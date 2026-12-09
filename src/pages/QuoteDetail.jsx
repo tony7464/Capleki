@@ -12,19 +12,18 @@ import CreateInvoiceButton from "../components/CreateInvoiceButton";
 import EmailSendResult from "../components/EmailSendResult";
 import Loading from "../components/Loading";
 import { ItemsEditor, QuoteItems, QuoteTotals } from "../components/QuoteLines";
-import TextingAlert from "../components/TextingAlert";
 import { Badge, QuoteStatusBadge, RequestStatusBadge, StatusBadge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
 import QuotePhotos from "../components/QuotePhotos";
+import TextSendResult from "../components/quotes/TextSendResult";
 import VisitPhotoPicker from "../components/quotes/VisitPhotoPicker";
 import { Card } from "../components/ui/Card";
 import { Alert, EmptyState, Spinner } from "../components/ui/Feedback";
 import { BriefcaseIcon, CalendarIcon, InboxIcon, MailIcon, MapPinIcon, PhoneIcon, UsersIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
-import { useAsync, useHasClients, useTextingSummary } from "../hooks";
+import { useAsync, useHasClients } from "../hooks";
 import { formatDay, formatMoney } from "../utils/format";
-import { textingAlert } from "../utils/texting";
 import {
   MAX_NOTES,
   MAX_TITLE,
@@ -35,7 +34,12 @@ import {
   formatMoment,
   formatQuantity,
   itemErrorsFrom,
+  REVISED_NOTICE,
+  REVISE_WARNING,
+  canSendAgain,
+  sendAgainHint,
   itemsBody,
+  newQuoteStart,
   saveThenSend,
   totalTooLarge,
   validateItems,
@@ -335,8 +339,8 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = 
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted">
-            Sending makes the quote's link work and emails it to the customer. Sent quotes cannot be edited; revise one to
-            change it.
+            Sending makes the quote's link work and emails it to the customer. It is texted too if they agreed to job
+            texts. Sent quotes cannot be edited; revise one to change it.
           </p>
         </Card>
       </div>
@@ -410,12 +414,7 @@ function NewQuoteFrom({ kind, sourceId }) {
   if (error) return <ErrorMessage error={error} />;
   if (!source) return <Loading />;
 
-  const initial = formFromQuote({
-    title: kind === "request" ? source.service_type : "",
-    customer_name: source.name,
-    customer_email: source.email,
-    customer_address: source.address,
-  });
+  const initial = formFromQuote(newQuoteStart(kind, source));
   const sourceKey = kind === "request" ? { request_id: source.id } : { client_id: source.id };
   const archived = kind === "client" && source.archived;
 
@@ -558,35 +557,6 @@ function Linked({ quote }) {
   return <ul className="space-y-2.5 text-sm">{rows}</ul>;
 }
 
-// Whether the quote link also went out by text.
-function TextSendResult({ result, phone }) {
-  // Twilio took the text, but carriers may be blocking texts right now (owners are told).
-  const handed = result?.sms === "queued" && result.sms_delivery === "twilio";
-  const texting = useTextingSummary(handed);
-  if (!result?.sms) return null;
-  if (result.sms === "queued") {
-    return handed ? (
-      <>
-        {textingAlert(texting) ? (
-          <Alert tone="warning">The link went to Twilio for {phone}, but texts are not arriving right now (see below).</Alert>
-        ) : (
-          <Alert tone="success">The link was also texted to {phone}.</Alert>
-        )}
-        <TextingAlert summary={texting} />
-      </>
-    ) : (
-      <Alert tone="info">Texting isn't set up yet, so the link was not texted to {phone}.</Alert>
-    );
-  }
-  const reasons = {
-    skipped_opted_out: "Not texted: they are marked not to be texted.",
-    skipped_no_consent: "Not texted: they have not agreed to job texts at this number.",
-    recently_texted: "Not texted again: the link was texted to them a few minutes ago.",
-    limit: "Not texted: today's text limit for your business is used up.",
-  };
-  return reasons[result.sms] ? <Alert tone="info">{reasons[result.sms]}</Alert> : null;
-}
-
 function CustomerDetails({ quote }) {
   return (
     <dl className="space-y-2.5 text-sm">
@@ -634,14 +604,12 @@ function SentActions({ quote, onResend, onRevise }) {
     }
   }
 
-  const canResend = quote.customer_email && !quote.closed_reason;
+  const canResend = canSendAgain(quote);
   return (
     <div className="space-y-3">
       {confirmRevise ? (
         <>
-          <Alert tone="warning">
-            The link stops working until you send the quote again, so the client cannot accept it while you edit.
-          </Alert>
+          <Alert tone="warning">{REVISE_WARNING}</Alert>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => run("revise", onRevise)} disabled={Boolean(busy)}>
               {busy === "revise" ? "Moving to draft…" : "Revise quote"}
@@ -656,7 +624,7 @@ function SentActions({ quote, onResend, onRevise }) {
           {canResend && (
             <Button variant="secondary" onClick={() => run("resend", onResend)} disabled={Boolean(busy)}>
               <MailIcon />
-              {busy === "resend" ? "Sending…" : "Email it again"}
+              {busy === "resend" ? "Sending…" : "Send it again"}
             </Button>
           )}
           <Button variant="secondary" onClick={() => setConfirmRevise(true)} disabled={Boolean(busy)}>
@@ -664,6 +632,8 @@ function SentActions({ quote, onResend, onRevise }) {
           </Button>
         </div>
       )}
+      {/* Under the buttons at every width, not a third column beside them. */}
+      {!confirmRevise && canResend && <p className="text-xs text-muted">{sendAgainHint(quote)}</p>}
       <ErrorMessage error={error} />
     </div>
   );
@@ -799,7 +769,7 @@ function QuoteView({ id }) {
   async function revise() {
     setData(await api(`/api/quotes/${id}/revise`, { method: "POST" }));
     setSendResult(null);
-    setNotice("Moved back to draft. The link works again once you send it.");
+    setNotice(REVISED_NOTICE);
   }
 
   const draft = quote.status === "draft";

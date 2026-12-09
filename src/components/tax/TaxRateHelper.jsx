@@ -136,9 +136,9 @@ export default function TaxRateHelper({ address, value, onUse, disabled, autoFil
       )}
 
       {typed !== null && !sameRate(typed, saved?.rate) && (
-        <button type="button" className="link text-xs" disabled={off} onClick={() => save(typed)}>
+        <Button variant="ghost" size="sm" disabled={off} onClick={() => save(typed)}>
           {saved?.rate ? `Change your rate for ${zip} to ${formatPercent(typed)}` : `Save ${formatPercent(typed)} as your rate for ${zip}`}
-        </button>
+        </Button>
       )}
       {problem?.zip === zip && <p className="font-medium text-danger">{problem.message}</p>}
     </div>

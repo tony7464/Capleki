@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { BusinessHeading, PublicShell, StatusCard } from "../components/PublicPage";
+import { BusinessHeading, CallBusiness, PublicShell, StatusCard } from "../components/PublicPage";
 import { QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon, DollarIcon, InfoIcon, XIcon } from "../components/ui/Icons";
 import { cx } from "../components/ui/styles";
 import { formatMoney } from "../utils/format";
-import { publicInvoicePath } from "../utils/invoices";
+import { usePageRestored } from "../hooks";
+import { amountHeading, publicInvoicePath } from "../utils/invoices";
 import { formatDate, formatMoment } from "../utils/quotes";
 import { NO_CONNECTION } from "../utils/apiErrors";
 
@@ -62,7 +63,7 @@ function InvoiceCard({ invoice, children }) {
           </div>
           <div className="shrink-0 text-right">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-              {invoice.status === "paid" ? "Paid" : "Amount due"}
+              {amountHeading(invoice.status)}
             </p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-fg sm:text-xl">{formatMoney(invoice.total_cents)}</p>
           </div>
@@ -175,6 +176,9 @@ function PublicInvoice({ token }) {
   const [unavailable, setUnavailable] = useState(null);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const inFlight = useRef(false);
+  // Back from Stripe with the Back button, the page can come back as it was left, with the
+  // Pay button still disabled on "Opening secure checkout…". Make it work again.
+  usePageRestored(() => setPaying(null));
 
   const fetchInvoice = useCallback(
     (sessionId) => api(publicInvoicePath(token, sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""), { skipAuth: true }),
@@ -341,6 +345,12 @@ function PublicInvoice({ token }) {
   }
 
   const business = invoice.business_name || "the business";
+  // A link to call, wherever the page says to contact the business. Nothing without a number.
+  const call = invoice.business_phone ? (
+    <div>
+      <CallBusiness name={invoice.business_name} phone={invoice.business_phone} className="mt-2" />
+    </div>
+  ) : null;
   // Only while the invoice is still unpaid; once paid (or voided) the receipt or banner shows instead.
   const confirming = invoice.status === "sent" ? checking : null;
   const unavailableMessage = invoice.status === "sent" && !invoice.can_pay ? invoice.payment_unavailable || unavailable : null;
@@ -357,6 +367,7 @@ function PublicInvoice({ token }) {
       {invoice.status === "void" && (
         <Banner icon={XIcon} tone="neutral" title="This invoice was voided">
           There is nothing to pay. Contact {business} if you think this is a mistake.
+          {call}
         </Banner>
       )}
       {confirming === "checking" && (
@@ -370,6 +381,7 @@ function PublicInvoice({ token }) {
       {confirming === "slow" && (
         <Banner icon={ClockIcon} tone="warning" title="Your payment is still processing">
           Stripe has not confirmed it yet. Do not pay again: refresh this page in a minute, or contact {business}.
+          {call}
         </Banner>
       )}
       {invoice.status === "sent" && !confirming && returned.checkout === "cancelled" && (
@@ -381,7 +393,10 @@ function PublicInvoice({ token }) {
         {invoice.status === "sent" && !confirming && (
           <div className="border-t border-border bg-surface-2/60 p-4 print:hidden sm:p-6">
             {unavailableMessage ? (
-              <Alert tone="warning">{unavailableMessage}</Alert>
+              <Alert tone="warning">
+                {unavailableMessage}
+                {call}
+              </Alert>
             ) : (
               <>
                 {payError && <Alert tone="danger" className="mb-3">{payError}</Alert>}

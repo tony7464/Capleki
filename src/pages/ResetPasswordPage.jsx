@@ -6,6 +6,7 @@ import { Input } from "../components/Field";
 import { ButtonLink } from "../components/ui/Button";
 import { Alert } from "../components/ui/Feedback";
 import { useAuth } from "../context/useAuth";
+import { PASSWORD_MISMATCH, passwordsMatch } from "../utils/authFlow";
 
 const MIN_PASSWORD = 8;
 
@@ -43,9 +44,7 @@ export default function ResetPasswordPage() {
 
   async function submit(form) {
     const password = String(form.get("new_password") || "");
-    if (password !== String(form.get("confirm_password") || "")) {
-      throw new Error("The two passwords do not match.");
-    }
+    if (!passwordsMatch(password, form.get("confirm_password") || "")) throw new Error(PASSWORD_MISMATCH);
     try {
       await api("/api/password/reset", { method: "POST", body: { token, new_password: password }, skipAuth: true });
     } catch (err) {
@@ -82,7 +81,7 @@ export default function ResetPasswordPage() {
       }
       footer={
         !shown && (
-          <Link to="/login" className="link">
+          <Link to="/login" className="link tap-target">
             Back to log in
           </Link>
         )
@@ -98,7 +97,7 @@ export default function ResetPasswordPage() {
         hint={`At least ${MIN_PASSWORD} characters.`}
       />
       <Input
-        label="New password again"
+        label="Confirm new password"
         name="confirm_password"
         type="password"
         autoComplete="new-password"

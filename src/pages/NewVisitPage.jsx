@@ -20,7 +20,7 @@ import { useAsync, useClientSearch, useTextingSummary } from "../hooks";
 import { DURATION_PRESETS, formatDay, formatDuration, formatTimeRange, prettyTimeZone } from "../utils/format";
 import { emailLooksValid, phoneLooksValid } from "../utils/requests";
 import { isOwner } from "../utils/roles";
-import { bookingContact, bookingFailure, bookingNotify } from "../utils/booking";
+import { bookingContact, bookingFailure, bookingNotify, nothingTyped, visitBackTarget } from "../utils/booking";
 import { mayText } from "../utils/smsConsent";
 import { textingAlert } from "../utils/texting";
 import { addDays, businessToday } from "../utils/time";
@@ -240,6 +240,7 @@ export default function NewVisitPage() {
           errors={errors}
           submitting={submitting}
           submitError={submitError}
+          leaveTo={visitBackTarget({ presetRequest, presetClient, serviceRequest, chosen })}
           onBack={() => {
             setChosen(null);
             setServiceRequest(null);
@@ -418,9 +419,9 @@ function CustomerStep({ businessName, customer, setCustomer, errors, matches, su
       </Card>
       <ErrorMessage error={submitError} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {canSkipVisit ? (
-          <Link to="/quotes/new" className="link text-sm">
-            Skip the visit and write the quote now
+        {canSkipVisit && nothingTyped(customer) ? (
+          <Link to="/quotes/new" className="link tap-target text-sm">
+            No visit needed? Quote a client you already have
           </Link>
         ) : (
           <span />
@@ -433,7 +434,9 @@ function CustomerStep({ businessName, customer, setCustomer, errors, matches, su
   );
 }
 
-function VisitStep({ user, today, who, consentLeftOut, visit, setVisit, notify, setNotify, errors, submitting, submitError, onBack, onBook }) {
+// leaveTo: the request or client page this visit was started from ({ to, label }). Back and
+// Change go there, so the request is not dropped; without it they return to the customer step.
+function VisitStep({ user, today, who, consentLeftOut, visit, setVisit, notify, setNotify, errors, submitting, submitError, leaveTo, onBack, onBook }) {
   const { data, error } = useAsync(api, `/api/schedule/team?start=${visit.date}&end=${visit.date}`);
   const set = (key) => (event) => setVisit((current) => ({ ...current, [key]: event.target.value }));
   const employees = (data?.employees || []).filter((person) => person.is_active);
@@ -465,9 +468,15 @@ function VisitStep({ user, today, who, consentLeftOut, visit, setVisit, notify, 
         title={who.name}
         description={who.existing ? "Existing client" : who.request ? "From a service request" : "New client"}
         actions={
-          <button type="button" className="link text-sm" onClick={onBack}>
-            Change
-          </button>
+          leaveTo ? (
+            <Link to={leaveTo.to} className="link tap-target text-sm">
+              {leaveTo.label}
+            </Link>
+          ) : (
+            <button type="button" className="link tap-target text-sm" onClick={onBack}>
+              Change
+            </button>
+          )
         }
       >
         <div className="space-y-1 text-sm text-muted">
@@ -602,9 +611,16 @@ function VisitStep({ user, today, who, consentLeftOut, visit, setVisit, notify, 
       </Card>
       <ErrorMessage error={submitError} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" onClick={onBack}>
-          Back
-        </Button>
+        {leaveTo ? (
+          // Named for where it goes: it leaves this page, so what was typed for the visit is dropped.
+          <ButtonLink variant="ghost" to={leaveTo.to}>
+            {leaveTo.label}
+          </ButtonLink>
+        ) : (
+          <Button variant="ghost" onClick={onBack}>
+            Back
+          </Button>
+        )}
         <Button size="lg" onClick={onBook} disabled={submitting || !visit.date || !visit.time}>
           {submitting ? "Booking…" : "Book the visit"}
         </Button>

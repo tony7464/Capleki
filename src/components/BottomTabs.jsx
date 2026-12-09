@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useChatUnread } from "../chat/chatStore";
 import { useUnreadRequests } from "../hooks";
@@ -9,9 +9,11 @@ import { activeTab, moreLinksFor, tabsFor } from "../utils/tabs";
 import { CompanyList } from "./CompanySwitcher";
 import { LinkLabel } from "./NavBar";
 import { Avatar } from "./ui/Avatar";
+import { Toast } from "./ui/Feedback";
 import { CalendarIcon, ChatIcon, HomeIcon, LogOutIcon, MoreIcon } from "./ui/Icons";
 import { Modal } from "./ui/Modal";
 import { cx } from "./ui/styles";
+import { useLogout } from "./useLogout";
 
 // The picture for each tab (the "icon" of a tab in utils/tabs.js).
 const ICONS = { today: HomeIcon, schedule: CalendarIcon, chat: ChatIcon, more: MoreIcon };
@@ -47,7 +49,8 @@ function TabFace({ tab, active, dot, count = 0 }) {
 
 // What the More sheet lists: every page that is not a tab, then the account, the companies,
 // and Log out. Drawn inside the sheet; on its own it needs no browser, so tests can draw it.
-export function MoreList({ user, unread, onClose, onLogout }) {
+// loggingOut: the logout is running, so its button waits and says so.
+export function MoreList({ user, unread, onClose, onLogout, loggingOut = false }) {
   const linkClass = ({ isActive }) =>
     cx(
       "block rounded-lg px-3 py-2.5 text-base font-medium",
@@ -81,10 +84,11 @@ export function MoreList({ user, unread, onClose, onLogout }) {
       <button
         type="button"
         onClick={onLogout}
-        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-base font-medium text-fg hover:bg-surface-2"
+        disabled={loggingOut}
+        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-base font-medium text-fg hover:bg-surface-2 disabled:opacity-60"
       >
         <LogOutIcon className="h-5 w-5 text-muted" />
-        Log out
+        {loggingOut ? "Logging out…" : "Log out"}
       </button>
     </nav>
   );
@@ -138,7 +142,6 @@ export function TabBar({ user, pathname, unread = 0, chatUnread = 0, moreOpen = 
 // here, so it is forgotten the moment this person is signed out (see TabsGate). The sheet
 // belongs to the page it was opened on: moving to another page closes it.
 function SignedInTabs({ user, logout }) {
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const [openOn, setOpenOn] = useState(null);
   const moreOpen = openOn === pathname;
@@ -146,10 +149,13 @@ function SignedInTabs({ user, logout }) {
   const unread = useUnreadRequests(canSeeRequests(user), pathname);
   const chatUnread = useChatUnread(pathname);
 
+  const loggingOut = useLogout(logout);
+
+  // The sheet stays open, with the button waiting, until the server has answered. When
+  // it could not be reached, the sheet closes and a message says they are still logged in.
   async function handleLogout() {
-    setMoreOpen(false);
-    await logout();
-    navigate("/login");
+    const done = await loggingOut.run();
+    if (!done) setMoreOpen(false);
   }
 
   return (
@@ -164,9 +170,16 @@ function SignedInTabs({ user, logout }) {
       />
       {moreOpen && (
         <Modal title="More" onClose={() => setMoreOpen(false)}>
-          <MoreList user={user} unread={unread} onClose={() => setMoreOpen(false)} onLogout={handleLogout} />
+          <MoreList
+            user={user}
+            unread={unread}
+            onClose={() => setMoreOpen(false)}
+            onLogout={handleLogout}
+            loggingOut={loggingOut.busy}
+          />
         </Modal>
       )}
+      {loggingOut.problem && <Toast onClose={loggingOut.dismiss}>{loggingOut.problem}</Toast>}
     </>
   );
 }

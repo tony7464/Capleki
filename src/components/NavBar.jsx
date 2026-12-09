@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { CHAT_BUTTON_ID, chatDock, useChatDock, useChatUnread } from "../chat/chatStore";
 import { useUnreadRequests } from "../hooks";
@@ -8,8 +8,10 @@ import { ADMIN_LINK, SETTINGS_LINK, isUnder, linksFor } from "../utils/navLinks"
 import { canSeeRequests, isOwner, isPlatformAdmin } from "../utils/roles";
 import CompanySwitcher from "./CompanySwitcher";
 import ThemeToggle from "./ThemeToggle";
+import { useLogout } from "./useLogout";
 import { Avatar } from "./ui/Avatar";
 import { ButtonLink } from "./ui/Button";
+import { Toast } from "./ui/Feedback";
 import { ChatIcon, ChevronDownIcon, LogOutIcon, SettingsIcon } from "./ui/Icons";
 import { LogoMark, Wordmark } from "./ui/Logo";
 import { cx } from "./ui/styles";
@@ -153,17 +155,13 @@ function Brand({ compact, tight }) {
 // the theme switch; the tab bar at the bottom (BottomTabs.jsx) is the menu there.
 export default function NavBar() {
   const { user, loading, logout } = useAuth();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const unread = useUnreadRequests(!loading && canSeeRequests(user), pathname);
   const chatUnread = useChatUnread(pathname);
   const dock = useChatDock();
   const onChatPage = isUnder(pathname, "/chat");
 
-  async function handleLogout() {
-    await logout();
-    navigate("/login");
-  }
+  const loggingOut = useLogout(logout);
 
   const desktopLink = ({ isActive }) =>
     cx(
@@ -246,12 +244,13 @@ export default function NavBar() {
               </NavLink>
               <button
                 type="button"
-                onClick={handleLogout}
-                title="Log out"
-                className="hidden h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg md:inline-flex"
+                onClick={loggingOut.run}
+                disabled={loggingOut.busy}
+                title={loggingOut.busy ? "Logging out…" : "Log out"}
+                className="hidden h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-60 md:inline-flex"
               >
                 <LogOutIcon />
-                <span className="sr-only whitespace-nowrap xl:not-sr-only">Log out</span>
+                <span className="sr-only whitespace-nowrap xl:not-sr-only">{loggingOut.busy ? "Logging out…" : "Log out"}</span>
               </button>
             </>
           )}
@@ -263,6 +262,8 @@ export default function NavBar() {
           )}
         </div>
       </div>
+      {/* Outside the glass bar, so it is pinned to the screen and not to the bar. */}
+      {loggingOut.problem && <Toast onClose={loggingOut.dismiss}>{loggingOut.problem}</Toast>}
     </header>
   );
 }

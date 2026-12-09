@@ -18,6 +18,69 @@ export const PROVIDER_LABELS = {
   manual: "Recorded by hand",
 };
 
+// The small heading over the total on the client's pay page. A voided invoice asks for
+// nothing, so it never reads "Amount due".
+export function amountHeading(status) {
+  if (status === "paid") return "Paid";
+  if (status === "void") return "Voided";
+  return "Amount due";
+}
+
+// What the owner is told after "Send reminder", from the server's answer and the address it
+// went to. tone "danger": nothing was sent, so they can try again.
+export function reminderResult(result, email) {
+  if (!result) return null;
+  if (result.email === "failed") {
+    return { tone: "danger", text: "The reminder could not be sent. Nothing went to the client. Try again." };
+  }
+  if (result.email_delivery === "log") {
+    return { tone: "muted", text: "Email is not set up yet, so the reminder was only written to the server log." };
+  }
+  return { tone: "muted", text: `Reminder sent to ${email}.` };
+}
+
+// The server sends one reminder a day at most (MIN_GAP in server/reminders.py), counting
+// the automatic ones.
+const REMINDER_GAP_MS = 20 * 60 * 60 * 1000;
+
+// The email button a sent invoice shows. An overdue one gets "Send reminder" only: it and
+// "Email it again" both email the client, and two buttons side by side read as the same thing.
+// Once a reminder went out today the server would refuse another, so the button is
+// "Email it again" until tomorrow: there is always one email button that works.
+export function sentEmailActions(invoice, now = Date.now()) {
+  if (!invoice.customer_email) return [];
+  if (!invoice.overdue) return ["resend"];
+  const last = invoice.last_reminder_at ? new Date(invoice.last_reminder_at).getTime() : NaN;
+  return now - last < REMINDER_GAP_MS ? ["resend"] : ["remind"];
+}
+
+// The second sentence of the overdue alert: what the owner can do about it, matching the
+// button sentEmailActions gives.
+export function overdueAdvice(invoice, now = Date.now()) {
+  const [action] = sentEmailActions(invoice, now);
+  if (action === "remind") return "Send reminder emails them the link again.";
+  if (action === "resend") return "A reminder went out today. Email it again sends them the link once more.";
+  return "Copy the link and send it yourself, or Revise the invoice to add their email.";
+}
+
+// What "Undo payment" asks first. Only for a payment recorded by hand (payment.can_undo).
+export function undoPaymentWords(invoice) {
+  const parts = [`${invoice.label} goes back to sent and unpaid`];
+  if (invoice.job) parts.push("its job is no longer marked paid");
+  const lines = [`${parts.join(", and ")}. The pay link asks for the money again.`];
+  if (invoice.customer_email) lines.push(`${invoice.customer_name} already got a receipt by email. Let them know it was a mistake.`);
+  return lines.join(" ");
+}
+
+// How the QuickBooks card names something it could not copy: the invoice's own number
+// (INV-0012), never a database id. to: where the name links, or null.
+export function quickBooksProblemName(problem) {
+  const to = problem.invoice_id ? `/invoices/${problem.invoice_id}` : null;
+  if (problem.kind === "invoice") return { text: problem.label ? `Invoice ${problem.label}` : "An invoice", to };
+  if (problem.kind === "payment") return { text: problem.label ? `Payment for invoice ${problem.label}` : "A payment", to };
+  return { text: "A customer", to: null };
+}
+
 export function invoicePath(id, action = "") {
   return `/api/invoices/${id}${action}`;
 }

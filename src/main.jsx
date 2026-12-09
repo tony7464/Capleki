@@ -8,6 +8,7 @@ import { ThemeProvider } from "./context/ThemeContext";
 import HostSite from "./site/HostSite";
 import { wasSignedIn } from "./context/signedIn";
 import { reloadForNewVersion } from "./utils/chunkReload";
+import { backGuard } from "./utils/leaveGuard";
 import { registerServiceWorker, updateServiceWorker } from "./utils/serviceWorker";
 import { siteHost } from "./utils/siteHost";
 import "@fontsource-variable/inter";
@@ -22,6 +23,9 @@ window.addEventListener("vite:preloadError", (event) => {
   updateServiceWorker();
   if (reloadForNewVersion()) event.preventDefault();
 });
+
+// Before the router is drawn, so the guard hears of a Back press first (utils/leaveGuard.js).
+backGuard.install(window);
 
 // On a business's own web address this is that business's website and nothing else:
 // no login, no session check, none of the app's pages.

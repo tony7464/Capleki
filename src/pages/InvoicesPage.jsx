@@ -95,7 +95,7 @@ function StatusFilter({ value, onChange }) {
       {FILTERS.map(([status, label]) => (
         <label
           key={status || "all"}
-          className="shrink-0 cursor-pointer rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
+          className="tap-target shrink-0 cursor-pointer rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
         >
           <input
             type="radio"
@@ -194,7 +194,7 @@ export default function InvoicesPage() {
         <EmptyState
           icon={DollarIcon}
           title="No invoices yet"
-          description="Bill finished work: open a job, or an accepted quote, and choose Create invoice. The client gets a link to pay online."
+          description="Bill finished work: open a job, or an accepted quote, and choose Create invoice. The client gets a link to the invoice, and can pay online once Stripe is connected in Settings."
           action={
             <ButtonLink to="/jobs" variant="secondary">
               <BriefcaseIcon />

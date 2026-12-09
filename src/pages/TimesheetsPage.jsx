@@ -43,7 +43,12 @@ export default function TimesheetsPage() {
 
   const query = new URLSearchParams({ start: week.start, end: week.end });
   if (owner && personId) query.set("employee_id", personId);
-  const { data, error } = useAsync(api, `/api/time_entries?${query}`, tick);
+  // Until this week's answer is in, the hook still holds the week before: that is never
+  // shown under these dates. A reload of the same week (after an edit) keeps what shows.
+  const loaded = useAsync(api, `/api/time_entries?${query}`, tick);
+  const error = loaded.error;
+  const retrying = loaded.retrying;
+  const data = loaded.current ? loaded.data : null;
   const employees = useAsync(owner ? api : noEmployees, "/api/employees");
 
   const thisWeek = weekOf(businessToday(user.timezone));
@@ -115,9 +120,14 @@ export default function TimesheetsPage() {
       </div>
 
       {error ? (
-        <ErrorMessage error={error} />
+        <div className="space-y-3">
+          <ErrorMessage error={error} />
+          <Button variant="secondary" disabled={retrying} onClick={() => setTick((value) => value + 1)}>
+            {retrying ? "Trying…" : "Try again"}
+          </Button>
+        </div>
       ) : !data ? (
-        <Loading />
+        <Loading label="Loading hours…" />
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-3">
           <Card title="Totals" className="lg:order-2">

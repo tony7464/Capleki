@@ -40,7 +40,7 @@ export default function ForgotPasswordPage() {
       footer={
         <>
           Remembered it?{" "}
-          <Link to="/login" className="link">
+          <Link to="/login" className="link tap-target">
             Back to log in
           </Link>
         </>

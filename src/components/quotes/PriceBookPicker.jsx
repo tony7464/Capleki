@@ -66,7 +66,7 @@ export default function PriceBookPicker({ onPick, disabled }) {
         </Button>
       </div>
       {kinds.length > 1 && (
-        <div role="group" aria-label="Show" className="mt-2 flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Show" className="mt-2 flex flex-wrap gap-2">
           {[["all", "All", "All"], ...PRICE_BOOK_KINDS.filter(([value]) => kinds.includes(value))].map(([value, , label]) => (
             <button
               key={value}
@@ -74,7 +74,7 @@ export default function PriceBookPicker({ onPick, disabled }) {
               aria-pressed={kind === value}
               onClick={() => setKind(value)}
               className={cx(
-                "rounded-full border px-2.5 py-1 text-xs font-medium",
+                "tap-target rounded-full border px-3 py-1.5 text-sm font-medium",
                 kind === value ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:text-fg",
               )}
             >

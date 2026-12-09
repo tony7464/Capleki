@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { pathAfterLogin } from "../utils/authFlow";
 import { homePath } from "../utils/roles";
 import ErrorMessage from "./ErrorMessage";
 import Loading from "./Loading";
@@ -20,8 +21,22 @@ function waitLabel(seconds) {
 
 // done: shown in place of the form once the page's job is finished (such as "Check your email").
 // allowSignedIn: stay on the page when someone is already logged in (the reset link).
-export default function AuthScreen({ title, subtitle, submitLabel, onSubmit, footer, children, done, allowSignedIn = false }) {
+// signedInTo: where a signed-in person is sent instead of the page they were after or home.
+// note: a short line under the button (what signing up agrees to).
+export default function AuthScreen({
+  title,
+  subtitle,
+  submitLabel,
+  onSubmit,
+  footer,
+  children,
+  done,
+  note,
+  signedInTo,
+  allowSignedIn = false,
+}) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   // After a 429, the form stays locked until the server's Retry-After time passes.
@@ -45,7 +60,11 @@ export default function AuthScreen({ title, subtitle, submitLabel, onSubmit, foo
   const secondsLeft = lockedUntil ? Math.max(1, Math.ceil((lockedUntil - now) / 1000)) : 0;
 
   if (loading) return <Loading />;
-  if (user && !allowSignedIn) return <Navigate to={homePath(user)} replace />;
+  // Once logged in, on to the page they were after (an emailed link, or where their
+  // session ran out), else home.
+  if (user && !allowSignedIn) {
+    return <Navigate to={signedInTo || pathAfterLogin(location.state, homePath(user))} replace />;
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -93,6 +112,7 @@ export default function AuthScreen({ title, subtitle, submitLabel, onSubmit, foo
             <Button type="submit" disabled={submitting || secondsLeft > 0} block size="lg">
               {submitting ? "Please wait…" : secondsLeft ? `Try again in ${waitLabel(secondsLeft)}` : submitLabel}
             </Button>
+            {note && <p className="text-center text-xs text-muted">{note}</p>}
           </form>
         )}
         <p className="mt-6 text-center text-sm text-muted">{footer}</p>

@@ -8,6 +8,7 @@ import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon, XIcon } from "../components/ui/Icons";
 import { useAuth } from "../context/useAuth";
+import { PASSWORD_MISMATCH, passwordsMatch, pendingInviteHelp } from "../utils/authFlow";
 import { formatMoment } from "../utils/quotes";
 import { homePath } from "../utils/roles";
 
@@ -102,11 +103,14 @@ function InviteSummary({ invite }) {
 
 // Why joining was refused. Someone still on a password their employer chose is sent to
 // where they can choose their own, since nothing on this page can fix that.
-export function JoinError({ error }) {
+// An account still waiting for another company's approval cannot log in at all, so it
+// is told what to do instead.
+export function JoinError({ error, business }) {
   if (!error) return null;
   return (
     <Alert tone="danger">
       {error.message}
+      {error.data?.code === "pending_approval" && ` ${pendingInviteHelp(business)}`}
       {error.data?.code === "needs_own_password" && (
         <>
           {" "}
@@ -153,7 +157,7 @@ function JoinExisting({ token, invite }) {
       </p>
       {sameAccount ? (
         <div className="space-y-3">
-          <JoinError error={error} />
+          <JoinError error={error} business={invite.business_name} />
           <Button onClick={() => join()} disabled={submitting}>{joinLabel}</Button>
         </div>
       ) : user ? (
@@ -172,7 +176,12 @@ function JoinExisting({ token, invite }) {
             autoComplete="current-password"
             required
           />
-          <JoinError error={error} />
+          <p className="text-right text-sm">
+            <Link to="/forgot-password" className="link tap-target">
+              Forgot your password?
+            </Link>
+          </p>
+          <JoinError error={error} business={invite.business_name} />
           <FormActions>
             <Button type="submit" disabled={submitting}>{joinLabel}</Button>
           </FormActions>
@@ -191,8 +200,8 @@ function AcceptForm({ token, invite }) {
   async function onSubmit(event) {
     event.preventDefault();
     const form = new FormData(event.target);
-    if (form.get("password") !== form.get("confirm")) {
-      setError({ message: "The passwords do not match." });
+    if (!passwordsMatch(form.get("password"), form.get("confirm"))) {
+      setError({ message: PASSWORD_MISMATCH });
       return;
     }
     setSubmitting(true);

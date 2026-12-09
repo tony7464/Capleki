@@ -9,7 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
 import { ANNUAL_MONTHS_FREE, PLANS, crewLabel, planById } from "../config/plans";
-import { useAsync } from "../hooks";
+import { useAsync, usePageRestored } from "../hooks";
 import {
   INTERVALS,
   RETURN_MESSAGES,
@@ -197,6 +197,8 @@ export default function SettingsBillingCard() {
   const [changed, setChanged] = useState(null);
   const [error, setError] = useState(null);
   const syncedOnLoad = useRef(false);
+  // Back from Stripe with the Back button: the checkout and billing buttons work again.
+  usePageRestored(() => setOpening(false));
 
   // Drop ?billing=… and the session id from the address so a reload does not repeat them.
   useEffect(() => {

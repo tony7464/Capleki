@@ -6,6 +6,8 @@
 // - total = subtotal + tax
 // BigInt keeps the products exact even near the limits.
 
+import { normalizePhone } from "./smsConsent.js";
+
 export const QUOTE_STATUSES = ["draft", "sent", "accepted", "declined"];
 
 // Same limits as the server.
@@ -209,4 +211,54 @@ export async function saveThenSend({ dirty, save, send }) {
     if (!saved) throw error;
     return { saved, sent: null, sendError: error };
   }
+}
+
+// --- Words and rules shared by the owner's quote page and the visit page ----------------
+
+// Asked before a sent quote goes back to draft, on both pages: the customer's link stops
+// working, so it is never one tap.
+export const REVISE_WARNING =
+  "The link stops working until you send the quote again, so the customer cannot accept it while you edit.";
+// Shown once the quote is a draft again.
+export const REVISED_NOTICE = "Moved back to draft. The link works again once you send it.";
+
+// Whether "Send it again" is offered on a sent quote: sending emails the link and also
+// texts it, so an email or a phone number that can get texts is enough. Whether the text
+// really goes (they agreed to texts, the day's limit) is the server's call, and the page
+// says what happened after.
+export function canSendAgain(quote) {
+  if (!quote || quote.closed_reason) return false;
+  return Boolean(quote.customer_email) || normalizePhone(quote.customer_phone) !== null;
+}
+
+// The line under "Send it again": what it really does for this quote. With no email on
+// file nothing is emailed, so it does not say so.
+export function sendAgainHint(quote) {
+  return quote.customer_email
+    ? "Send it again emails the link, and texts it too if they agreed to job texts."
+    : "Send it again texts the link if they agreed to job texts. There is no email on this quote.";
+}
+
+// What a new quote starts with, from the client or request it is made for. The phone
+// number comes along so the link can be texted (the server copies the same fields).
+// A client's number is free text ("call after 5"): one the quote would refuse (the rule
+// of phoneLooksValid in utils/requests.js) is left out, as the server does.
+export function newQuoteStart(kind, source) {
+  const phone = (source.phone || "").trim();
+  const digits = phone.replace(/\D/g, "").length;
+  const usable = phone.length <= 40 && /^\+?[0-9().\-\s]{7,30}$/.test(phone) && digits >= 7 && digits <= 15;
+  return {
+    title: kind === "request" ? source.service_type : "",
+    customer_name: source.name,
+    customer_email: source.email,
+    customer_phone: usable ? phone : "",
+    customer_address: source.address,
+  };
+}
+
+// After "Someone else changed this quote": what the visit page's editor starts again
+// from. The server sends the quote as it is now with the refusal, so nothing is fetched
+// and the next save carries the right version. null when the refusal has no quote.
+export function quoteFromConflict(error) {
+  return error?.status === 409 && error.data?.quote ? error.data.quote : null;
 }

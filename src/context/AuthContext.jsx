@@ -48,6 +48,10 @@ export function AuthProvider({ children }) {
   // login page. checking: a new try is running.
   const [offline, setOffline] = useState(false);
   const [checking, setChecking] = useState(false);
+  // Why nobody is signed in, when this page saw it happen: "ended" (the server ended the
+  // session) or "chose" (they tapped Log out). The login page explains the first one.
+  // Every way of being signed out sets it again, so it is not cleared on signing in.
+  const [signedOut, setSignedOut] = useState(null);
   const { pathname } = useLocation();
 
   // The user as of the last render, for handlers that outlive it.
@@ -74,6 +78,8 @@ export function AuthProvider({ children }) {
       if (sessionRecheckFailure(error) === "keep") return current.current;
       next = null;
     }
+    // The server says the session is over, for someone who was signed in.
+    if (!next && current.current) setSignedOut("ended");
     setUser(next);
     // The server answered: not offline any more.
     setOffline(false);
@@ -136,6 +142,8 @@ export function AuthProvider({ children }) {
       setUser(null);
       // The server answered, so this is not "offline": show the login page, not the offline one.
       setOffline(false);
+      // Only someone who was signed in is told they were logged out.
+      if (current.current) setSignedOut("ended");
     });
     setOnForbidden(async () => {
       const wasLooking = Boolean(current.current?.support_view);
@@ -231,6 +239,7 @@ export function AuthProvider({ children }) {
     setIconCount(0, nav);
     clearNotifications({ nav, wait });
     forgetPushMemory(storage);
+    setSignedOut("chose");
     setUser(null);
     setVerification(null);
   }
@@ -239,6 +248,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
         user,
         loading,
+        signedOut,
         signup,
         login,
         logout,

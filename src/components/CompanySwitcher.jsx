@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { leaveDesk } from "../utils/leaveGuard";
 import { companyRoleName, usableCompanies } from "../utils/roles";
 import { ChevronDownIcon, CheckIcon } from "./ui/Icons";
 import { cx } from "./ui/styles";
@@ -33,6 +34,8 @@ export function CompanyList({ onDone }) {
   const [error, setError] = useState("");
 
   async function pick(company) {
+    // Switching reloads the page: a quote or invoice with unsaved edits asks first.
+    if (!(await leaveDesk.mayLeave())) return;
     setBusy(true);
     setError("");
     try {

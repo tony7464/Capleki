@@ -74,3 +74,24 @@ export function bookingFailure(error) {
   }
   return { step, errors, general };
 }
+
+// A visit started from a request or a client page (/visits/new?request_id= or ?client_id=):
+// where Back on the visit step goes, { to, label }, so the request or client is not dropped
+// and typed again. null when the visit was started with nobody picked, or the person has
+// since chosen someone else: Back then returns to the customer step.
+export function visitBackTarget({ presetRequest, presetClient, serviceRequest, chosen }) {
+  if (presetRequest && serviceRequest && String(serviceRequest.id) === String(presetRequest)) {
+    return { to: `/requests/${serviceRequest.id}`, label: "Back to the request" };
+  }
+  if (presetClient && chosen && String(chosen.id) === String(presetClient)) {
+    return { to: `/clients/${chosen.id}`, label: "Back to the client" };
+  }
+  return null;
+}
+
+// Whether the customer step is still empty. "Quote a client you already have" is only
+// offered then: it goes to a page that searches existing clients, so following it after
+// typing a new customer would throw the typing away.
+export function nothingTyped(customer) {
+  return !Object.values(customer || {}).some((value) => (typeof value === "string" ? value.trim() : value));
+}

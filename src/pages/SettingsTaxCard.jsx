@@ -98,9 +98,9 @@ function ZipRow({ row, aiConfigured, onChanged, onRemoved }) {
         </TaxSuggestion>
       )}
       {aiConfigured && (
-        <button type="button" className="link text-xs" disabled={busy} onClick={lookUp}>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={lookUp}>
           {busy ? "Working…" : suggestion ? `Look up ${row.postal_code} again` : `Look up ${row.postal_code}`}
-        </button>
+        </Button>
       )}
       {error && <p className="text-xs font-medium text-danger">{error}</p>}
     </li>

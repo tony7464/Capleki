@@ -1,3 +1,4 @@
+import { telHref } from "../site/siteUtils";
 import ThemeToggle from "./ThemeToggle";
 import { CheckIcon, InfoIcon } from "./ui/Icons";
 
@@ -35,6 +36,22 @@ export function BusinessHeading({ name, fallback, subtitle }) {
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
     </header>
+  );
+}
+
+// A link to call the business, for lines that say "contact the business" (the pay page, and
+// any other public page). phone: the number the owner set for customers in Settings.
+// Nothing is drawn without one.
+export function CallBusiness({ name, phone, className = "" }) {
+  if (!phone) return null;
+  const href = telHref(phone);
+  // The link dials digits only (telHref); the number shows as typed. With nothing to dial
+  // in what was typed ("ask for Sam"), it is plain words, not a dead link.
+  if (!href) return <span className={`font-medium ${className}`}>Call {name || "the business"}: {phone}</span>;
+  return (
+    <a href={href} className={`tap-target inline-block font-medium underline underline-offset-2 ${className}`}>
+      Call {name || "the business"}: {phone}
+    </a>
   );
 }
 

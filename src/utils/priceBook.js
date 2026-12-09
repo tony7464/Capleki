@@ -72,3 +72,7 @@ export function appendLines(items, lines) {
   const fitting = lines.slice(0, room);
   return { items: fitting.length ? [...kept, ...fitting] : items, added: fitting.length };
 }
+
+// Asked before an item is deleted from the price book (the Delete button in its edit form).
+export const DELETE_ITEM_WARNING =
+  "Quotes and invoices that already use it keep their line. This cannot be undone. To keep it for later, use Hide instead.";

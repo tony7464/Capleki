@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
 import { Input, Select } from "../components/Field";
 import { Badge } from "../components/ui/Badge";
@@ -9,7 +11,7 @@ import { Alert } from "../components/ui/Feedback";
 import { useAuth } from "../context/useAuth";
 import { companyRoleName } from "../utils/roles";
 
-function CompanyItem({ company, onSwitch, onCancel, busy }) {
+export function CompanyItem({ company, onSwitch, onCancel, busy }) {
   return (
     <li className="flex flex-wrap items-center gap-3 py-3">
       <div className="min-w-0 flex-1">
@@ -26,16 +28,27 @@ function CompanyItem({ company, onSwitch, onCancel, busy }) {
         </Button>
       )}
       {company.pending && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onCancel(company)}>
-          Cancel request
-        </Button>
+        // Asks first: taking a request back cannot be undone without the company code.
+        // The margin undoes ConfirmButton's pull to the left, so it lines up with Switch.
+        <div className="ml-3">
+          <ConfirmButton
+            label="Cancel request"
+            confirmLabel="Withdraw request"
+            busyLabel="Withdrawing…"
+            warning={`Withdraw your request to join ${company.business_name}? You can ask again with the company code.`}
+            onConfirm={() => onCancel(company)}
+          />
+        </div>
       )}
     </li>
   );
 }
 
 function JoinForm({ onJoined }) {
-  const [code, setCode] = useState("");
+  // A join link opened by someone who already has an account lands here with the code
+  // in the address (/account?code=ABCD-EFGH#companies).
+  const [params] = useSearchParams();
+  const [code, setCode] = useState(() => params.get("code") || "");
   const [role, setRole] = useState("employee");
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
@@ -154,13 +167,12 @@ export default function CompaniesCard() {
               company={company}
               busy={busy}
               onSwitch={(target) => run(() => switchCompany(target.id))}
-              onCancel={(target) =>
-                run(async () => {
-                  await api(`/api/companies/${target.id}`, { method: "DELETE" });
-                  setNotice("");
-                  await refresh();
-                })
-              }
+              onCancel={async (target) => {
+                // A refusal is shown by the confirm step itself.
+                await api(`/api/companies/${target.id}`, { method: "DELETE" });
+                setNotice("");
+                await refresh();
+              }}
             />
           ))}
         </ul>

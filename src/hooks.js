@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { useAuth } from "./context/useAuth";
 import { isOwner } from "./utils/roles";
+import { ASYNC_EMPTY, asyncEdited, asyncFailed, asyncLoaded, asyncView } from "./utils/asyncState";
 import { PICKER_SIZE, clientSearchPath } from "./utils/clientSearch";
 import { stripeLiveFrom } from "./utils/invoices";
 import { OUTBOX_EMPTY, createOutbox, createOutboxOwner } from "./utils/outbox";
 import { openStore } from "./utils/outboxStore";
 import { RECONNECT_EVERY_MS } from "./utils/online";
+import { onPageRestored } from "./utils/pageRestore";
 import { createPoller } from "./utils/polling";
 import { SAVED_DB, copyFallback, createSavedCopies, savedOwner } from "./utils/savedCopies";
 import { onClockChanged } from "./utils/timeEntries";
@@ -21,25 +23,41 @@ import {
 
 // `load` must be a stable function (api or fetchAll), not an inline arrow.
 // Change reloadKey to fetch the same path again.
+// - data: the last answer. It stays while another path loads, so nothing flashes; a page
+//   that must not show it under the new path (other dates, say) checks current or loading.
+// - current: data is the answer for this path. loading: this path has no answer yet.
+// - error: only a failure of this path, and it goes away when a later load works.
+// See utils/asyncState.js.
 export function useAsync(load, path, reloadKey = 0) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
+  const [state, setState] = useState(ASYNC_EMPTY);
 
   useEffect(() => {
     let cancelled = false;
     load(path)
       .then((value) => {
-        if (!cancelled) setData(value);
+        if (!cancelled) setState(asyncLoaded(path, value));
       })
       .catch((err) => {
-        if (!cancelled) setError(err);
+        if (!cancelled) setState((current) => asyncFailed(current, path, err, reloadKey));
       });
     return () => {
       cancelled = true;
     };
   }, [load, path, reloadKey]);
 
-  return { data, setData, error };
+  const setData = useCallback((update) => setState((current) => asyncEdited(current, path, update)), [path]);
+  const { data, current, error, loading, retrying } = asyncView(state, path, reloadKey);
+  return { data, setData, error, loading, current, retrying };
+}
+
+// Calls fn when the browser brings this page back as it was left (Back from Stripe, say),
+// so a button left on "Opening…" can be made to work again. fn may be an inline function.
+export function usePageRestored(fn) {
+  const latest = useRef(fn);
+  useEffect(() => {
+    latest.current = fn;
+  });
+  useEffect(() => onPageRestored(() => latest.current()), []);
 }
 
 export function usePaged(path, query = "") {

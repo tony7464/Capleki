@@ -86,7 +86,7 @@ function SalesChart({ series }) {
         <div className="min-w-0 flex-1">
           <div
             className="relative flex h-48 items-end border-b border-border"
-            role="img"
+            role="group"
             aria-label="Sales over the period. The numbers are in the table below."
           >
             <span className="pointer-events-none absolute inset-x-0 top-0 border-t border-border/60" aria-hidden="true" />
@@ -192,7 +192,8 @@ const count = (value, one, many) => `${value} ${value === 1 ? one : many}`;
 
 export default function StatsPage() {
   const [days, setDays] = useState(30);
-  const { data, error } = useAsync(api, `/api/stats?days=${days}`);
+  const [again, setAgain] = useState(0);
+  const { data, error, retrying } = useAsync(api, `/api/stats?days=${days}`, again);
   // While another period loads, the last one stays on screen.
   const m = data?.metrics;
   const before = beforeLabel(data?.days ?? days);
@@ -215,7 +216,12 @@ export default function StatsPage() {
       </div>
 
       {error ? (
-        <ErrorMessage error={error} />
+        <div className="space-y-3">
+          <ErrorMessage error={error} />
+          <Button variant="secondary" disabled={retrying} onClick={() => setAgain((count) => count + 1)}>
+            {retrying ? "Trying…" : "Try again"}
+          </Button>
+        </div>
       ) : !data ? (
         <Loading />
       ) : (
@@ -240,7 +246,7 @@ export default function StatsPage() {
             <Stat
               label="Collected"
               value={formatMoney(m.collected_cents.current)}
-              detail="Payments received"
+              detail="Invoice payments received"
               found={trend(m.collected_cents.current, m.collected_cents.previous)}
               days={data.days}
             />
