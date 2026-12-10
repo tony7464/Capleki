@@ -1,6 +1,6 @@
 import { Puck } from "@puckeditor/core";
 import "@puckeditor/core/no-external.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
@@ -14,15 +14,19 @@ import { businessBlocks, pageCovers } from "../site/hours";
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext } from "../site/SiteContext";
 import { ActionsContext } from "../site/editor/actionsContext";
+import { FieldsWithTip } from "../site/editor/BlockTip";
+import { checklistRows, countLabel, findBlock, markShared, narrowEditor, NO_REVIEWS_BLOCK, panelOpener, panelUi, sharedBefore } from "../site/editor/checklistItems";
 import EditorBar from "../site/editor/EditorBar";
 import EditorDialogs from "../site/editor/EditorDialogs";
 import HeaderActions from "../site/editor/HeaderActions";
 import GuidedStart from "../site/editor/GuidedStart";
 import { PHOTOS_FAILED, PHOTOS_PARTLY, READY_NOTICE } from "../site/editor/guidedBuild";
 import StartSite from "../site/editor/StartSite";
+import { tourSeen } from "../site/editor/tour";
 import { useAutosave } from "../site/editor/useAutosave";
 import { usePhotoLibrary } from "../site/editor/usePhotoLibrary";
 import { EDITOR_WORDS, editorUi, rememberViewport, startViewport, VIEWPORTS } from "../site/editor/viewports";
+import Walkthrough from "../site/editor/Walkthrough";
 import { editorLoadFailure, isAppName, upgradePage, withDefaults } from "../site/siteUtils";
 import { watchReturn } from "../utils/online";
 
@@ -33,8 +37,14 @@ const PUBLISHED_NOTICE = "Published. Your site is live. It can take up to a minu
 // For someone who may only look (an admin's support view): the editor shows the pages and changes nothing.
 const LOOK_ONLY = { drag: false, duplicate: false, delete: false, edit: false, insert: false };
 
-// The buttons in the editor's own top bar (HeaderActions.jsx), given as one component that never changes.
-const EDITOR_PARTS = { headerActions: () => <HeaderActions /> };
+// Our parts of the editor, each one component that never changes: the buttons in its own top
+// bar (HeaderActions.jsx), the block list marked for the tour (editor/tour.js), and the side
+// panel with a tip over its fields (BlockTip.jsx).
+const EDITOR_PARTS = {
+  headerActions: () => <HeaderActions />,
+  drawer: ({ children }) => <div data-tour="blocks">{children}</div>,
+  fields: FieldsWithTip,
+};
 
 // fresh: the site was just built by the guided start ({ photosFailed: false, "some" or "all" }).
 // The editor then opens on Phone with a note that nothing is live yet, or that some or all of
@@ -63,6 +73,24 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [notice, setNotice] = useState(fresh && !fresh.photosFailed ? READY_NOTICE : null);
+  // The first-visit tour (Walkthrough.jsx): on until this browser has seen it. Not for
+  // someone who may only look.
+  const [tour, setTour] = useState(() => !lookOnly && !tourSeen());
+  // The editor's own controls (Puck's getPuck), once it is open: for the checklist's buttons.
+  const puckApi = useRef(null);
+  // Search and sharing waiting to open on the page the editor is about to open (checklistAction).
+  const [opener] = useState(panelOpener);
+  const notePuck = useCallback(
+    (getPuck) => {
+      puckApi.current = getPuck;
+      opener.ready(getPuck, narrowEditor());
+    },
+    [opener],
+  );
+  // The "Get your site ready" list from the server ({ items } or { failed: true }), and
+  // whether the site's link was copied in this browser (the one item the server cannot know).
+  const [checklist, setChecklist] = useState(null);
+  const [shared, setShared] = useState(sharedBefore);
   // Kept until the owner opens Photos, where the note sends them.
   const [photoNote, setPhotoNote] = useState(fresh?.photosFailed ? (fresh.photosFailed === "some" ? PHOTOS_PARTLY : PHOTOS_FAILED) : null);
   const openDialog = useCallback((name) => {
@@ -121,7 +149,13 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   const reloadExtras = useCallback(() => {
     api("/api/site/preview")
       .then((data) => {
-        const next = { request_url: data.site.request_url, services: data.site.services, business: data.site.business || null };
+        const next = {
+          request_url: data.site.request_url,
+          services: data.site.services,
+          business: data.site.business || null,
+          // For the search title idea in Page settings (editor/SearchPreview.jsx).
+          trade: data.site.trade || "",
+        };
         setExtras((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next));
       })
       .catch(() => setExtras((current) => (current && !current.failed ? current : { failed: true })));
@@ -131,6 +165,21 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   // Coming back to the editor (say from Business details, opened in another tab by a block's
   // link) loads these again, so hours and towns saved there show without a reload.
   useEffect(() => watchReturn(reloadExtras), [reloadExtras]);
+
+  // The checklist is worked out by the server each time. Asked when the editor opens, when
+  // the list opens or a dialog closes (something may be done now), after a Publish or a
+  // change to the site's settings, and on coming back to the editor (Business details).
+  // A failed ask keeps what was known.
+  const loadChecklist = useCallback(() => {
+    api("/api/site/checklist")
+      .then((data) => setChecklist({ items: data.items }))
+      .catch(() => setChecklist((current) => (current?.items ? current : { failed: true })));
+  }, []);
+  const checkNow = dialog === null || dialog === "checklist";
+  useEffect(() => {
+    if (checkNow) loadChecklist();
+  }, [checkNow, loadChecklist, site.revision, site.published_at, site.published]);
+  useEffect(() => watchReturn(loadChecklist), [loadChecklist]);
 
   // The site's own photos, and the question "which photo?" (see site/editor/usePhotoLibrary.js).
   const photoLibrary = usePhotoLibrary({ open: dialog === "photos", flush });
@@ -200,11 +249,13 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   }
 
   // Another page: only once this one is saved, so nothing typed here is lost on the way.
+  // True once the editor is on its way to that page.
   async function choosePage(id) {
-    if (id === page.id) return;
-    if (!(await flush())) return;
+    if (id === page.id) return false;
+    if (!(await flush())) return false;
     setLoaded(null);
     setPageId(id);
+    return true;
   }
 
   async function publish() {
@@ -225,6 +276,47 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
     } finally {
       setBusy(false);
     }
+  }
+
+  // Open the side panel on Search and sharing (no block picked), where the search words are.
+  function showPageSettings() {
+    puckApi.current?.().dispatch({ type: "setUi", ui: panelUi(null, narrowEditor()) });
+  }
+
+  // A checklist item's button (editor/checklistItems.js ITEMS). May answer with a line to show
+  // under the item when there is nowhere to go.
+  async function checklistAction(action) {
+    if (action === "site" || action === "photos" || action === "domain") {
+      openDialog(action);
+      return null;
+    }
+    if (action === "publish") {
+      setDialog(null);
+      await publish();
+      return null;
+    }
+    if (action === "page") {
+      // The search words that count are the home page's: go there first, and open Search and
+      // sharing once the editor is open on it (a phone hides the side panel as it opens).
+      setDialog(null);
+      const home = site.pages.find((entry) => entry.slug === "");
+      if (home && home.id !== page.id) {
+        opener.wait();
+        // Not moved (this page could not be saved; the problem shows): nothing to open.
+        if (!(await choosePage(home.id))) opener.cancel();
+      } else showPageSettings();
+      return null;
+    }
+    if (action === "reviews") {
+      const puck = puckApi.current?.();
+      const block = findBlock(puck?.appState.data.content, "Reviews");
+      const selector = block && puck.getSelectorForId(block.props.id);
+      if (!selector) return NO_REVIEWS_BLOCK;
+      setDialog(null);
+      puck.dispatch({ type: "setUi", ui: panelUi(selector, narrowEditor()) });
+      return null;
+    }
+    return null;
   }
 
   async function preview() {
@@ -248,12 +340,15 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   const context = useMemo(() => {
     const shown = {
       slug: site.slug,
+      // The site's address, for the search and text previews in Page settings.
+      url: site.url,
       name: site.settings.name || businessName || "",
       settings: { ...withDefaults(site.settings, businessName), ...lookPreview },
       pages: site.pages.map(({ slug, title, in_menu }) => ({ slug, title, in_menu })),
       request_url: extras?.request_url || null,
       services: extras?.services || [],
       business: extras?.business || null,
+      trade: extras?.trade || "",
       images: Object.fromEntries((library?.images || []).map((image) => [image.id, { width: image.width, height: image.height }])),
     };
     return { editing: true, site: shown, covers: pageCovers(JSON.parse(businessKey), shown) };
@@ -262,6 +357,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   const config = useMemo(() => buildConfig({ pages: site.pages, current: page.slug, lookOnly }), [site.pages, page.slug, lookOnly]);
   const ready = loaded?.id === page.id && Boolean(loaded.data) && Boolean(extras && !extras.failed) && libraryReady;
   const pageFailed = loaded?.id === page.id && loaded.failed;
+  const rows = checklist?.items ? checklistRows(checklist.items, shared) : null;
   const loadFailed = pageFailed || extras?.failed || library?.failed;
   const failure = editorLoadFailure(pageFailed ? loaded : null);
 
@@ -282,7 +378,10 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
   return (
     <PhotosContext.Provider value={photos}>
     <div className="flex h-dvh flex-col bg-bg">
-      <EditorBar site={site} page={page} status={status} liveInHeader={ready} libraryReady={libraryReady} onDialog={openDialog} onPage={choosePage} onLeave={leave} />
+      <EditorBar site={site} page={page} status={status} liveInHeader={ready} libraryReady={libraryReady} onDialog={openDialog} onPage={choosePage} onLeave={leave}
+        ready={rows ? countLabel(rows) : ""}
+        onTour={lookOnly ? undefined : () => setTour(true)}
+      />
       <p className="border-b border-border bg-surface-2 px-3 py-2 text-sm text-muted md:hidden">
         Editing works on a phone. A bigger screen is easier for long pages.
       </p>
@@ -303,7 +402,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
       <div className="editor-light min-h-0 flex-1 text-fg">
         {ready ? (
           <SiteContext.Provider value={context}>
-            <ActionsContext.Provider value={{ status, busy, site, lookOnly, preview, publish, onViewport: pickViewport, openLook }}>
+            <ActionsContext.Provider value={{ status, busy, site, lookOnly, preview, publish, onViewport: pickViewport, openLook, onPuck: notePuck }}>
               <Puck
                 key={`${page.id}:${version}`}
                 config={config}
@@ -355,7 +454,24 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
           setLoaded(null);
           setPageId(id);
         }}
+        onSearch={() => {
+          setDialog(null);
+          showPageSettings();
+        }}
+        checklist={{
+          rows,
+          failed: Boolean(checklist?.failed),
+          onRetry: loadChecklist,
+          onAction: checklistAction,
+          onShared: () => {
+            markShared();
+            setShared(true);
+          },
+          canPublish: !busy && !lookOnly && !site.taken_down,
+        }}
       />
+      {/* The tour, once the editor is open, so its bubbles have something to point at. */}
+      {tour && ready && <Walkthrough onDone={() => setTour(false)} />}
     </div>
     </PhotosContext.Provider>
   );

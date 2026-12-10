@@ -162,7 +162,7 @@ test("Site settings no longer has the color, letters and background; it points t
   assert.doesNotMatch(settings, /Your color|label="Lettering"|label="Background"|type="color"/);
   assert.match(settings, /Change colors and letters in Look\./);
   // It does not throw away what was typed there on the way.
-  assert.match(settings, /const openLook = \(\) => \(unsaved \? setLookFirst\(true\) : onLook\(\)\);/);
+  assert.match(settings, /const openLook = \(\) => \(unsaved \? setLeaveFirst\("look"\) : onLook\(\)\);/);
   assert.match(settings, /Save or cancel the changes here first\./);
   assert.match(code("src/site/editor/EditorDialogs.jsx"), /onLook=\{lookOnly \? undefined : \(\) => onDialog\("look"\)\}/);
   // The settings it saves still carry the look as it is: they are saved whole.
@@ -249,7 +249,8 @@ test("keyboard focus starts on the looks, not on Keep my color", async () => {
 test("Site settings: the Look link is gone in the look-only view, and its warning is read out and goes away", () => {
   const settings = code("src/site/editor/SiteSettingsDialog.jsx");
   assert.match(settings, /\{onLook && \(/);
-  assert.match(settings, /<span role="status" className="ml-2 text-warning">\{lookFirst && unsaved \? "Save or cancel the changes here first\." : ""\}<\/span>/);
+  assert.match(settings, /<span role="status" className="ml-2 text-warning">\{leaveFirst === "look" && unsaved \? LEAVE_FIRST : ""\}<\/span>/);
+  assert.match(settings, /const LEAVE_FIRST = "Save or cancel the changes here first\.";/);
   const dialogs = code("src/site/editor/EditorDialogs.jsx");
   assert.match(dialogs, /requestForm=\{requestForm\}/);
 });

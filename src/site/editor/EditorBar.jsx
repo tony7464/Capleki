@@ -1,17 +1,22 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { ChevronLeftIcon, ClockIcon, ExternalIcon, ImageIcon, MoreIcon, PlusIcon, SettingsIcon } from "../../components/ui/Icons";
 import { buttonClass, cx } from "../../components/ui/styles";
 import { closeMenuOutside } from "../../utils/modal";
 import { addressOf } from "./editorBits";
+import { CHECKLIST_BUTTON } from "./checklistItems";
+import { GUIDES_TITLE } from "../guides";
 import LiveState from "./LiveState";
+import { AGAIN } from "./tour";
 
 // The bar over the editor: back to the app, the page picker, the tools, and where the site is.
 // onDialog(name) opens a dialog; onPage(id) asks to open another page; onLeave runs on the way back to the app.
+// ready: "4 of 9" from the checklist, or "" while it is not known. onTour() shows the tour again.
 // status is the save status. liveInHeader: the editor is open, and from 638 px up its own top
 // bar shows whether the site is live (see HeaderActions.jsx).
-export default function EditorBar({ site, page, status, liveInHeader, libraryReady, onDialog, onPage, onLeave }) {
+export default function EditorBar({ site, page, status, liveInHeader, libraryReady, ready, onDialog, onPage, onLeave, onTour }) {
   const moreMenu = useRef(null);
   // The phone's "More" menu closes on a press outside it and on Escape, like other menus.
   useEffect(() => (moreMenu.current ? closeMenuOutside(document, moreMenu.current) : undefined), []);
@@ -32,6 +37,23 @@ export default function EditorBar({ site, page, status, liveInHeader, libraryRea
       <Button variant="ghost" size="sm" onClick={() => onDialog("history")}>
         <ClockIcon className="h-4 w-4" /> History{site.deleted_pages.length ? ` (${site.deleted_pages.length})` : ""}
       </Button>
+      {/* Help: the "Get your site ready" list, the how-to guides, and the tour. */}
+      <Button variant="ghost" size="sm" onClick={() => onDialog("checklist")}>
+        {CHECKLIST_BUTTON}
+        {ready && (
+          <Badge tone="primary">
+            {ready}
+            <span className="sr-only"> done</span>
+          </Badge>
+        )}
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => onDialog("guides")}>{GUIDES_TITLE}</Button>
+      {onTour && (
+        <Button variant="ghost" size="sm" onClick={onTour} title={AGAIN}>
+          <span aria-hidden="true" className="hidden md:inline">?</span>
+          <span className="md:sr-only">{AGAIN}</span>
+        </Button>
+      )}
     </>
   );
 

@@ -3,7 +3,11 @@
   "common": {
     "id": { "kind": "text" }
   },
-  "root": {},
+  "root": {
+    "seo_title": { "kind": "text" },
+    "seo_description": { "kind": "text" },
+    "share_image": { "kind": "image" }
+  },
   "blocks": {
     "Hero": {
       "title": { "kind": "text" },

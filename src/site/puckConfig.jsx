@@ -6,6 +6,8 @@ import { PhotoField, PhotosField } from "./photoFields";
 import { RichInlineMenu, RichMenu } from "./RichMenu";
 import SiteFrame from "./SiteFrame";
 import { SourceField } from "./sourceField";
+import { SeoDescriptionField, SeoTitleField, SharePhotoField } from "./editor/SearchPreview";
+import { SEARCH_PANEL } from "./seo";
 
 // The editor's list of blocks: for each one, the settings an owner can change (fields),
 // what a new one starts with (defaultProps), and the component that draws it. The same
@@ -155,6 +157,21 @@ function withLink(fields, pages) {
   };
 }
 
+// How the editor draws the page's own search settings (editor/SearchPreview.jsx). Made once.
+const drawSeoTitle = (props) => <SeoTitleField {...props} />;
+const drawSeoDescription = (props) => <SeoDescriptionField {...props} />;
+const drawSharePhoto = (props) => <SharePhotoField {...props} />;
+
+// The page's own settings, in the side panel under "Search and sharing" when no block is picked:
+// how it shows in Google and when its link is texted. page: { slug, title, home }.
+function searchFields(page) {
+  return {
+    seo_title: { type: "custom", label: "Title in Google", page, render: drawSeoTitle },
+    seo_description: { type: "custom", label: "Short description", page, render: drawSeoDescription },
+    share_image: { type: "custom", label: "Photo when the link is shared", page, render: drawSharePhoto },
+  };
+}
+
 // A block inside its safety net, so one that cannot be drawn does not take the editor
 // with it. Made once per block, so the editor sees the same component every time.
 const drawn = new Map();
@@ -175,6 +192,8 @@ function draw(Block) {
 // of the page being edited, to mark it in the menu. lookOnly: for someone who may look and
 // change nothing (an admin's support view).
 export function buildConfig({ pages, current, lookOnly = false }) {
+  const shown = pages.find((entry) => entry.slug === current);
+  const page = { slug: current || "", title: shown?.title || "", home: !current };
   const words = rich("Words", !lookOnly);
   const heroFields = {
     title: { type: "text", label: "Headline" },
@@ -203,8 +222,10 @@ export function buildConfig({ pages, current, lookOnly = false }) {
 
   return {
     root: {
-      // A page has no settings of its own in the side panel: its name and address are under Page settings.
-      fields: {},
+      // The side panel's title when no block is picked. The page's name and address are in the
+      // Page settings dialog; its search and sharing words are here.
+      label: SEARCH_PANEL,
+      fields: searchFields(page),
       render: ({ children }) => <SiteFrame current={current}>{children}</SiteFrame>,
     },
     categories: {

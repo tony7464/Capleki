@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiUrl } from "../api";
 import Loading from "../components/Loading";
+import { pageTitle } from "../site/seo";
 import { movedTo } from "../site/siteHistory";
 import SiteView from "../site/SiteView";
 
@@ -49,8 +50,9 @@ export default function PublicSitePage({ preview = false, host = null, missing =
   useEffect(() => {
     if (!data) return undefined;
     const before = document.title;
-    // The same as the server writes: the page's name beside the business's, each only if there is one.
-    document.title = data.page.slug ? [data.page.title, data.site.name].filter(Boolean).join(" · ") : data.site.name || data.page.title;
+    // The same as the server writes: the page's own search title when the owner wrote one,
+    // else the page's name beside the business's, each only if there is one.
+    document.title = pageTitle({ data: data.page.data, name: data.site.name, pageTitle: data.page.title, home: !data.page.slug });
     // The page's own address and words for search engines, in place of the app's. The
     // server writes the same into the page it sends first (routes/site_pages.py); this
     // keeps them right as a visitor goes from page to page.

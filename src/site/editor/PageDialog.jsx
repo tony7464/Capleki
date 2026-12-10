@@ -8,13 +8,18 @@ import { Modal } from "../../components/ui/Modal";
 import AddressInput from "../AddressInput";
 import ConflictNotice from "../ConflictNotice";
 import { ifMatch, isConflict, PAGE_CHANGED } from "../saveConflict";
+import { SEARCH_PANEL } from "../seo";
 import { slugProblem } from "../siteUtils";
 import { addressOf, fieldError } from "./editorBits";
 
 const UNSAVED = "This page has changes that could not be saved. Sort that out first.";
+// The page's search and sharing words are in the editor's side panel (editor/SearchPreview.jsx).
+export const SEARCH_WORDS_HINT = `How this page shows in Google and in texts is set in ${SEARCH_PANEL}.`;
+export const SEARCH_WORDS_BUTTON = `Open ${SEARCH_PANEL}`;
 
 // One page's settings: its name, its address, its place in the menu, and deleting it.
-export default function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, onDelete, onClose }) {
+// onSearch: closes the dialog and opens the side panel on Search and sharing.
+export default function PageDialog({ site, page, saveFirst, revisionOf, onChanged, onReload, onDelete, onSearch, onClose }) {
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
   const slugIssue = slugProblem(slug, slug === page.slug ? undefined : "page");
@@ -74,6 +79,12 @@ export default function PageDialog({ site, page, saveFirst, revisionOf, onChange
           />
         )}
         <Checkbox label="Show this page in the menu" checked={inMenu} onChange={(event) => setInMenu(event.target.checked)} />
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">{SEARCH_WORDS_HINT}</span>
+          {onSearch && (
+            <Button variant="secondary" size="sm" className="max-md:h-11" onClick={onSearch}>{SEARCH_WORDS_BUTTON}</Button>
+          )}
+        </div>
         {!page.is_home && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">Place in the menu</span>

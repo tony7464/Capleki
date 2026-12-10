@@ -2,17 +2,22 @@ import { api } from "../../api";
 import HistoryPanel from "../HistoryPanel";
 import PhotoLibrary from "../PhotoLibrary";
 import AddPageDialog from "./AddPageDialog";
+import DomainWizard from "./DomainWizard";
+import Checklist from "./Checklist";
+import GuidesDrawer from "./GuidesDrawer";
 import LookDialog from "./LookDialog";
 import PageDialog from "./PageDialog";
 import SiteSettingsDialog from "./SiteSettingsDialog";
 
-// The editor's dialogs: the one that is open (dialog: "site", "look", "page", "add", "photos"
-// or "history"), and the photo picker when a block or a setting asks for a photo.
+// The editor's dialogs: the one that is open (dialog: "site", "look", "page", "add", "photos",
+// "history", "checklist", "guides" or "domain"), and the photo picker when a block or a setting asks for a photo.
+// checklist: what the "Get your site ready" panel shows and does (Checklist.jsx props).
 // requestForm: whether the business's request form is on (the editor got its link).
 // onDialog(name) opens another one in its place. onLookPreview(look or null) shows the look
 // being tried in the Look dialog on the page behind it.
 // saver: the save engine (useAutosave). photoLibrary: usePhotoLibrary. The rest are the editor's
-// own steps: take a fresh copy of the site, read it again, start the editor afresh, open a page.
+// own steps: take a fresh copy of the site, read it again, start the editor afresh, open a page,
+// open the side panel on Search and sharing.
 export default function EditorDialogs({
   dialog,
   onClose,
@@ -33,6 +38,8 @@ export default function EditorDialogs({
   onNotice,
   onDeleted,
   openPage,
+  checklist,
+  onSearch,
 }) {
   const { library, ready: libraryReady, picking, changeLibrary, answer } = photoLibrary;
   const flush = saver.flush;
@@ -52,6 +59,22 @@ export default function EditorDialogs({
           onReload={reloadSite}
           onDeleted={onDeleted}
           onLook={lookOnly ? undefined : () => onDialog("look")}
+          onDomain={() => onDialog("domain")}
+          onClose={onClose}
+        />
+      )}
+      {dialog === "domain" && site.domain.available && (
+        <DomainWizard
+          site={site}
+          lookOnly={lookOnly}
+          onSaved={(next) => {
+            onNotice(null);
+            takeSite(next);
+            reloadExtras();
+          }}
+          // Connected since the editor read the site: read it again, for its new web address.
+          onConnected={reloadSite}
+          onReload={reloadSite}
           onClose={onClose}
         />
       )}
@@ -95,6 +118,7 @@ export default function EditorDialogs({
             onClose();
             openPage(next.pages[0].id);
           }}
+          onSearch={onSearch}
           onClose={onClose}
         />
       )}
@@ -133,6 +157,10 @@ export default function EditorDialogs({
           onClose={onClose}
         />
       )}
+      {dialog === "checklist" && (
+        <Checklist {...checklist} siteUrl={site.url} published={site.published && !site.taken_down} takenDown={Boolean(site.taken_down)} onClose={onClose} />
+      )}
+      {dialog === "guides" && <GuidesDrawer domain={site.domain.available} onClose={onClose} />}
       {/* Last, so it opens over a dialog that asked for a photo (the site's settings, for the logo). */}
       {picking && libraryReady && (
         <PhotoLibrary

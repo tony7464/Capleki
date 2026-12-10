@@ -13,19 +13,22 @@ import { ifMatch, isConflict, SETTINGS_CHANGED } from "../saveConflict";
 import { usePhotos } from "../SiteContext";
 import { addressNote, editedAddress, siteAddress, siteBase } from "../siteHistory";
 import { photoPath, slugProblem, withDefaults } from "../siteUtils";
+import { ownAddressLine } from "./domainSteps";
 import { fieldError } from "./editorBits";
-import OwnAddress from "./OwnAddress";
 
 const TAKEN_DOWN_NOTICE = "Your site is down. To put it back up as it was, open Site settings.";
 const BACK_UP_NOTICE = "Your site is back up, as it was before. Changes you made since are still waiting for Publish.";
 const CTA_WORDS = { request: "Request a quote", call: "Call us" };
+const LEAVE_FIRST = "Save or cancel the changes here first.";
 
 // The whole site's settings: its header and footer, its address, and taking it down or deleting it.
 // Its look (colors, letters, shapes) is in the Look dialog: onLook() opens that one in its place.
 // Without onLook (the look-only view support uses) there is no way there from here.
 // requestForm: whether the business's request form is on, so the phone bar can say when it
 // would have nothing to show.
-export default function SiteSettingsDialog({ site, businessName, requestForm = true, onSaved, onNotice, onReload, onDeleted, onLook, onClose }) {
+// onDomain() opens the domain wizard (DomainWizard.jsx) in its place, where the site's own web
+// address is set up.
+export default function SiteSettingsDialog({ site, businessName, requestForm = true, onSaved, onNotice, onReload, onDeleted, onLook, onDomain, onClose }) {
   const start = withDefaults(site.settings, businessName);
   const photos = usePhotos();
   const [values, setValues] = useState(start);
@@ -33,7 +36,6 @@ export default function SiteSettingsDialog({ site, businessName, requestForm = t
   const [slug, setSlug] = useState(editedAddress(site));
   // An address the site already has (or already asked for) is never held against it.
   const slugIssue = slugProblem(slug, slug === site.slug || slug === editedAddress(site) ? undefined : "site");
-  const [domain, setDomain] = useState(site.domain.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (key) => (event) => setValues((current) => ({ ...current, [key]: event.target.value }));
@@ -58,7 +60,6 @@ export default function SiteSettingsDialog({ site, businessName, requestForm = t
       const body = {};
       if (slug !== editedAddress(site)) body.slug = slug;
       if (JSON.stringify(values) !== JSON.stringify(start)) body.settings = values;
-      if (domain.trim() !== site.domain.name) body.domain = domain.trim();
       if (Object.keys(body).length) onSaved((await api("/api/site", { method: "PATCH", body, headers: ifMatch(site.revision) })).site);
       onClose();
     } catch (err) {
@@ -78,12 +79,13 @@ export default function SiteSettingsDialog({ site, businessName, requestForm = t
   const [askDown, setAskDown] = useState(false);
   const [liveDone, setLiveDone] = useState(null);
   // Something typed above that is not saved yet.
-  const unsaved =
-    slug !== editedAddress(site) || JSON.stringify(values) !== JSON.stringify(start) || domain.trim() !== site.domain.name;
+  const unsaved = slug !== editedAddress(site) || JSON.stringify(values) !== JSON.stringify(start);
 
-  // Going to Look closes this dialog, so it waits until what is typed here is saved or let go.
-  const [lookFirst, setLookFirst] = useState(false);
-  const openLook = () => (unsaved ? setLookFirst(true) : onLook());
+  // Going to Look, or to the domain wizard, closes this dialog, so it waits until what is
+  // typed here is saved or let go. leaveFirst: where the owner asked to go ("look" or "domain").
+  const [leaveFirst, setLeaveFirst] = useState(null);
+  const openLook = () => (unsaved ? setLeaveFirst("look") : onLook());
+  const openDomain = () => (unsaved ? setLeaveFirst("domain") : onDomain());
 
   async function liveChange(path, notice) {
     setBusy(true);
@@ -120,7 +122,7 @@ export default function SiteSettingsDialog({ site, businessName, requestForm = t
             </button>
             {/* Always there, so a screen reader reads the message out when it appears. It goes
                 once nothing here is unsaved any more. */}
-            <span role="status" className="ml-2 text-warning">{lookFirst && unsaved ? "Save or cancel the changes here first." : ""}</span>
+            <span role="status" className="ml-2 text-warning">{leaveFirst === "look" && unsaved ? LEAVE_FIRST : ""}</span>
           </p>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -190,11 +192,20 @@ export default function SiteSettingsDialog({ site, businessName, requestForm = t
           hint={[`${siteAddress(siteBase(site, window.location.host), slug)}.`, addressNote(site, slug)].filter(Boolean).join(" ")}
           error={fieldError(error, "slug") || slugIssue || undefined}
         />
-        {site.domain.available && <OwnAddress site={site} domain={domain} onDomain={setDomain} error={fieldError(error, "domain")} />}
+        {site.domain.available && onDomain && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+            <div className="min-w-0 text-sm">
+              <p className="font-medium text-fg">Your own web address (optional)</p>
+              <p className="text-muted [overflow-wrap:anywhere]">{ownAddressLine(site.domain)}</p>
+              <span role="status" className="text-warning">{leaveFirst === "domain" && unsaved ? LEAVE_FIRST : ""}</span>
+            </div>
+            <Button variant="secondary" size="sm" onClick={openDomain}>{site.domain.name ? "Open the steps" : "Set it up"}</Button>
+          </div>
+        )}
         {isConflict(error) ? (
           <ConflictNotice message={SETTINGS_CHANGED} onReload={async () => { await onReload(); onClose(); }} />
         ) : (
-          error && !fieldError(error, "slug") && !fieldError(error, "domain") && <ErrorMessage error={error} />
+          error && !fieldError(error, "slug") && <ErrorMessage error={error} />
         )}
         <FormActions>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
