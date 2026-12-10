@@ -270,20 +270,24 @@ test("R-134: a missing page offers the home page, a failed load offers Try again
 
 // ---- R-128, R-129, R-131, R-132, R-133: the website editor ----
 
-test("R-128: on a phone the editor says it is made for a bigger screen, folds its tools into More, and shows the save state", () => {
+test("R-128: on a phone the editor says editing works there, folds its tools into More, and shows the save state", () => {
   const editor = code("src/pages/WebsitePage.jsx");
-  assert.match(editor, /The website editor is made for a bigger screen\./);
-  assert.match(editor, /<div className="hidden md:contents">\{tools\}<\/div>/);
-  assert.match(editor, /<MoreIcon className="h-4 w-4" \/> More/);
-  assert.match(editor, /<span className="text-xs text-muted" role="status">\{STATUS_TEXT\[status\]\}<\/span>/);
+  const bar = code("src/site/editor/EditorBar.jsx");
+  assert.match(editor, /Editing works on a phone\. A bigger screen is easier for long pages\./);
+  assert.match(bar, /<div className="hidden md:contents">\{tools\}<\/div>/);
+  assert.match(bar, /<MoreIcon className="h-4 w-4" \/> More/);
+  assert.match(code("src/site/editor/HeaderActions.jsx"), /<span className="text-xs text-muted" role="status">\{STATUS_TEXT\[status\]\}<\/span>/);
   assert.match(PANEL_INPUT, /text-base/);
   assert.match(PANEL_INPUT, /md:text-sm/);
 });
 
 test("R-129: a failed load says so with Try again, and never stands in an empty photo list or request form", () => {
   const editor = code("src/pages/WebsitePage.jsx");
-  assert.doesNotMatch(editor, /\{ images: \[\], max: 0, enabled: false \}/);
-  assert.doesNotMatch(editor, /\{ request_url: null, services: \[\] \}/);
+  const photos = code("src/site/editor/usePhotoLibrary.js");
+  for (const source of [editor, photos]) {
+    assert.doesNotMatch(source, /\{ images: \[\], max: 0, enabled: false \}/);
+    assert.doesNotMatch(source, /\{ request_url: null, services: \[\] \}/);
+  }
   assert.match(editor, /This page of the editor could not be loaded\./);
   assert.match(editor, /<Button className="mt-4" onClick=\{retryLoad\}>Try again<\/Button>/);
   assert.match(editor, /setLoaded\(\{ id: page\.id, failed: true, status: error\?\.status, message: error\?\.message \}\)/);
@@ -291,11 +295,12 @@ test("R-129: a failed load says so with Try again, and never stands in an empty 
 
 test("R-131, R-132, R-133: taking the site down asks first, it goes back up as it was, and Publish says how long", () => {
   const editor = code("src/pages/WebsitePage.jsx");
-  assert.match(editor, /Take your site down\?/);
-  assert.match(editor, /liveChange\("\/api\/site\/unpublish", TAKEN_DOWN_NOTICE\)/);
-  assert.match(editor, /liveChange\("\/api\/site\/relaunch", BACK_UP_NOTICE\)/);
-  assert.match(editor, /Put the site back up/);
-  assert.match(editor, /site\.published && !site\.has_changes && status === "saved"/);
+  const settings = code("src/site/editor/SiteSettingsDialog.jsx");
+  assert.match(settings, /Take your site down\?/);
+  assert.match(settings, /liveChange\("\/api\/site\/unpublish", TAKEN_DOWN_NOTICE\)/);
+  assert.match(settings, /liveChange\("\/api\/site\/relaunch", BACK_UP_NOTICE\)/);
+  assert.match(settings, /Put the site back up/);
+  assert.match(code("src/site/editor/HeaderActions.jsx"), /site\.published && !site\.has_changes && status === "saved"/);
   assert.match(editor, /It can take up to a minute for visitors to see the changes\./);
 });
 

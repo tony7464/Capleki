@@ -531,7 +531,8 @@ export function RequestQuote({ title, text, buttonLabel }) {
   return (
     <Section tone="brand" narrow>
       <div className="text-center">
-        <h2 className={cx(HEADING, "text-2xl sm:text-3xl")}>{title}</h2>
+        {/* An emptied headline leaves no empty heading behind (it took no room, so nothing moves). */}
+        {title && <h2 className={cx(HEADING, "text-2xl sm:text-3xl")}>{title}</h2>}
         {text && <p className="mt-3 whitespace-pre-line text-lg opacity-90">{text}</p>}
         <div className="mt-6">
           <SiteButton link={{ action: "request" }} label={buttonLabel} onBrand />

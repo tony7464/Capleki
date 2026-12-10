@@ -1,0 +1,126 @@
+import { api } from "../../api";
+import HistoryPanel from "../HistoryPanel";
+import PhotoLibrary from "../PhotoLibrary";
+import AddPageDialog from "./AddPageDialog";
+import PageDialog from "./PageDialog";
+import SiteSettingsDialog from "./SiteSettingsDialog";
+
+// The editor's dialogs: the one that is open (dialog: "site", "page", "add", "photos" or
+// "history"), and the photo picker when a block or a setting asks for a photo.
+// saver: the save engine (useAutosave). photoLibrary: usePhotoLibrary. The rest are the editor's
+// own steps: take a fresh copy of the site, read it again, start the editor afresh, open a page.
+export default function EditorDialogs({
+  dialog,
+  onClose,
+  site,
+  page,
+  businessName,
+  lookOnly,
+  saver,
+  photoLibrary,
+  takeSite,
+  reloadSite,
+  reloadExtras,
+  reloadLatest,
+  restartEditor,
+  onNotice,
+  onDeleted,
+  openPage,
+}) {
+  const { library, ready: libraryReady, picking, changeLibrary, answer } = photoLibrary;
+  const flush = saver.flush;
+  return (
+    <>
+      {dialog === "site" && (
+        <SiteSettingsDialog
+          site={site}
+          businessName={businessName}
+          onSaved={(next) => {
+            onNotice(null);
+            takeSite(next);
+            reloadExtras();
+          }}
+          onNotice={onNotice}
+          onReload={reloadSite}
+          onDeleted={onDeleted}
+          onClose={onClose}
+        />
+      )}
+      {dialog === "page" && (
+        <PageDialog
+          site={site}
+          page={page}
+          saveFirst={flush}
+          revisionOf={saver.revisions.page}
+          onReload={reloadLatest}
+          onChanged={async () => {
+            onNotice(null);
+            await reloadSite();
+            restartEditor();
+          }}
+          onDelete={async () => {
+            // The page's unsaved edit goes with it. If the delete does not happen, it comes back to be saved.
+            const unsaved = saver.pendingFor(page.id);
+            await saver.discard(page.id);
+            try {
+              await api(`/api/site/pages/${page.id}`, { method: "DELETE" });
+            } catch (error) {
+              saver.restore(page.id, unsaved);
+              throw error;
+            }
+            const next = await reloadSite();
+            onClose();
+            openPage(next.pages[0].id);
+          }}
+          onClose={onClose}
+        />
+      )}
+      {dialog === "add" && (
+        <AddPageDialog
+          site={site}
+          onAdded={async (id) => {
+            await reloadSite();
+            // Go to the new page once this one is saved; otherwise stay, with the problem shown.
+            if (!(await flush())) return;
+            openPage(id);
+          }}
+          onClose={onClose}
+        />
+      )}
+      {dialog === "photos" && libraryReady && (
+        <PhotoLibrary library={library} onLibrary={changeLibrary} lookOnly={lookOnly} onClose={onClose} />
+      )}
+      {dialog === "history" && (
+        <HistoryPanel
+          site={site}
+          lookOnly={lookOnly}
+          saveFirst={flush}
+          onSite={(next) => {
+            onNotice(null);
+            takeSite(next);
+          }}
+          onRestored={(next, number) => {
+            // Every draft was replaced: show the page as it is now, from the server.
+            takeSite(next);
+            restartEditor();
+            reloadExtras();
+            onClose();
+            onNotice(`Version ${number} is back in the editor. Look it over, then press Publish to put it on your live site.`);
+          }}
+          onClose={onClose}
+        />
+      )}
+      {/* Last, so it opens over a dialog that asked for a photo (the site's settings, for the logo). */}
+      {picking && libraryReady && (
+        <PhotoLibrary
+          library={library}
+          onLibrary={changeLibrary}
+          choosing={picking}
+          lookOnly={lookOnly}
+          onChoose={(ids) => answer(ids)}
+          onClose={() => answer(null)}
+        />
+      )}
+    </>
+  );
+}

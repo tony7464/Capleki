@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { addressNote, editedAddress, movedTo, proofLabel, publicationLine, publishedWhen, siteAddress, siteBase, waitingAddress } from "../src/site/siteHistory.js";
 
 const moved = (redirect, status = 301) => ({ status, data: { error: "This website has moved.", redirect } });
@@ -72,8 +72,10 @@ test("the address hint names the host the app is open on, never the old name", (
   assert.equal(siteAddress("capleki.com", "acme"), "capleki.com/site/acme");
   assert.equal(siteAddress("www.capleki.com", ""), "www.capleki.com/site/your-name");
   assert.equal(siteAddress("", "acme"), "capleki.com/site/acme");
-  const page = readFileSync(new URL("../src/pages/WebsitePage.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(page, /crewjobtrack/i);
+  // The editor and its dialogs (moved to site/editor/).
+  for (const file of ["../src/pages/WebsitePage.jsx", ...readdirSync(new URL("../src/site/editor/", import.meta.url)).map((name) => `../src/site/editor/${name}`)]) {
+    assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /crewjobtrack/i, file);
+  }
 });
 
 test("the DNS example uses the label the server's record has", () => {
@@ -91,6 +93,6 @@ test("Site settings shows the same app address as the rest of the editor (site.u
   assert.equal(siteBase({ url: "https://www.acme.com" }, "capleki.com"), "capleki.com");
   assert.equal(siteBase({}, "capleki.com"), "capleki.com");
   assert.equal(siteBase(null, "capleki.com"), "capleki.com");
-  const page = readFileSync(new URL("../src/pages/WebsitePage.jsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/site/editor/SiteSettingsDialog.jsx", import.meta.url), "utf8");
   assert.match(page, /siteAddress\(siteBase\(site, window\.location\.host\), slug\)/);
 });

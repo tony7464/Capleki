@@ -139,7 +139,7 @@ test("a request band whose button words were cleared still shows its headline; o
 // ---- Website editor ----
 
 test("site settings: taking the site down or back up keeps the dialog open when something above is not saved", () => {
-  const page = code("src/pages/WebsitePage.jsx");
+  const page = code("src/site/editor/SiteSettingsDialog.jsx");
   const live = page.slice(page.indexOf("async function liveChange"), page.indexOf("return (", page.indexOf("async function liveChange")));
   assert.match(live, /if \(!unsaved\) return onClose\(\);/);
   assert.match(live, /setLiveDone\(/);
@@ -166,7 +166,7 @@ test("the phone's More menu closes on a press outside it and on Escape", () => {
   undo();
   assert.equal(doc.listeners.pointerdown.length, 0);
   assert.equal(doc.listeners.keydown.length, 0);
-  assert.match(code("src/pages/WebsitePage.jsx"), /closeMenuOutside\(document, moreMenu\.current\)/);
+  assert.match(code("src/site/editor/EditorBar.jsx"), /closeMenuOutside\(document, moreMenu\.current\)/);
 });
 
 test("an editor page that fails to load blames the connection only when no answer came", () => {
