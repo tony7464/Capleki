@@ -47,6 +47,8 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [notice, setNotice] = useState(null);
+  // The look being tried in the Look dialog, shown on the page behind it; null for the site's own.
+  const [lookPreview, setLookPreview] = useState(null);
   // The size the page is shown at (see site/editor/viewports.js). Kept here too, so the
   // editor opens on it again when it starts afresh on another page.
   const [viewport, setViewport] = useState(() => startViewport());
@@ -217,15 +219,16 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       site: {
         slug: site.slug,
         name: site.settings.name || businessName || "",
-        settings: withDefaults(site.settings, businessName),
+        settings: { ...withDefaults(site.settings, businessName), ...lookPreview },
         pages: site.pages.map(({ slug, title, in_menu }) => ({ slug, title, in_menu })),
         request_url: extras?.request_url || null,
         services: extras?.services || [],
         images: Object.fromEntries((library?.images || []).map((image) => [image.id, { width: image.width, height: image.height }])),
       },
     }),
-    [site, extras, businessName, library],
+    [site, extras, businessName, library, lookPreview],
   );
+  const openLook = useCallback(() => setDialog("look"), []);
   const config = useMemo(() => buildConfig({ pages: site.pages, current: page.slug, lookOnly }), [site.pages, page.slug, lookOnly]);
   const ready = loaded?.id === page.id && Boolean(loaded.data) && Boolean(extras && !extras.failed) && libraryReady;
   const pageFailed = loaded?.id === page.id && loaded.failed;
@@ -269,7 +272,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       <div className="editor-light min-h-0 flex-1 text-fg">
         {ready ? (
           <SiteContext.Provider value={context}>
-            <ActionsContext.Provider value={{ status, busy, site, lookOnly, preview, publish, onViewport: pickViewport }}>
+            <ActionsContext.Provider value={{ status, busy, site, lookOnly, preview, publish, onViewport: pickViewport, openLook }}>
               <Puck
                 key={`${page.id}:${version}`}
                 config={config}
@@ -299,10 +302,15 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       <EditorDialogs
         dialog={dialog}
         onClose={() => setDialog(null)}
+        onDialog={setDialog}
+        onLookPreview={setLookPreview}
         site={site}
         page={page}
         businessName={businessName}
         lookOnly={lookOnly}
+        // The request form is on when the editor got its link. Not known yet counts as on,
+        // so the phone bar's note never shows by mistake.
+        requestForm={!extras || Boolean(extras.failed) || Boolean(extras.request_url)}
         saver={saver}
         photoLibrary={photoLibrary}
         takeSite={takeSite}

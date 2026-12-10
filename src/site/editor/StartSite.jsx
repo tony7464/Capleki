@@ -22,7 +22,9 @@ export default function StartSite({ suggested, businessName, onCreated }) {
     setError(null);
     try {
       // Every setting from the start, so saving the settings later without changing any is not a change.
-      const body = { slug, settings: withDefaults({}, (businessName || "").slice(0, 80)), pages: starterPages(businessName) };
+      // A new site starts with the phone bar on; older sites keep it off until their owner turns it on.
+      const settings = withDefaults({ call_bar: true }, (businessName || "").slice(0, 80));
+      const body = { slug, settings, pages: starterPages(businessName) };
       onCreated((await api("/api/site", { method: "POST", body })).site);
     } catch (err) {
       setError(err);

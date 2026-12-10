@@ -151,3 +151,108 @@ test("every block in the schema is drawn on the live site, not skipped", async (
     assert.match(words(html), new RegExp(SHOWS[name].replace(/[.?]/g, "\\$&")), `${name} is drawn by SiteView`);
   }
 });
+
+// Piece 2a: corners, room and heading letters come from the site's CSS variables, each with
+// the first look as its fallback, so a site that never picked them looks as it did.
+test("blocks take their corners, room and heading letters from the site's look", async () => {
+  const card = await draw("Features", FULL.Features, { site: FULL_SITE, editing: false });
+  assert.match(card, /rounded-\[var\(--site-radius,1\.4rem\)\]/);
+  assert.match(card, /py-\[calc\(2\.5rem\*var\(--site-space,1\)\)\] sm:py-\[calc\(3\.5rem\*var\(--site-space,1\)\)\]/);
+  assert.match(card, /<h2 class="[^"]*\[font-weight:var\(--site-heading-weight,700\)\]/);
+  assert.doesNotMatch(card, /rounded-2xl|font-bold/);
+  const button = await draw("Button", { label: "Call us", action: "call" }, { site: FULL_SITE, editing: false });
+  assert.match(button, /<a [^>]*class="[^"]*rounded-\[var\(--site-button-radius,1\.05rem\)\]/);
+  // A hero with a photo has more room than one without, as before.
+  const hero = await draw("Hero", FULL.Hero, { site: FULL_SITE, editing: false });
+  assert.match(hero, /sm:py-\[calc\(8rem\*var\(--site-space,1\)\)\]/);
+  assert.doesNotMatch(hero, /sm:py-\[calc\(6rem/);
+  const plainHero = await draw("Hero", { ...FULL.Hero, image: "" }, { site: FULL_SITE, editing: false });
+  assert.match(plainHero, /sm:py-\[calc\(6rem\*var\(--site-space,1\)\)\]/);
+  const gallery = await draw("Gallery", FULL.Gallery, { site: FULL_SITE, editing: false });
+  assert.match(gallery, /rounded-\[calc\(var\(--site-radius,1\.4rem\)\*0\.75\)\]/);
+});
+
+test("the header has the name on the left unless the site puts it in the middle", async () => {
+  const page = { slug: "", title: "Home", data: { content: [] } };
+  const render = (settings) =>
+    app.render(h(SiteView, { site: { ...FULL_SITE, settings: { ...FULL_SITE.settings, ...settings } }, page }), { path: "/site/ann-co" });
+  const header = (html) => html.match(/<header[\s\S]*<\/header>/)[0];
+  const left = header(await render({}));
+  assert.doesNotMatch(left, /items-center gap-3 text-center/);
+  assert.match(left, /<nav aria-label="Pages" class="[^"]*order-last/);
+  assert.match(left, /ml-auto/);
+  const middle = header(await render({ header: "center" }));
+  assert.match(middle, /flex-col items-center gap-3 text-center/);
+  assert.match(middle, /<nav aria-label="Pages" class="[^"]*justify-center/);
+  assert.doesNotMatch(middle, /ml-auto/);
+  // The site's name is lettered like its headings.
+  assert.match(middle, /<span class="\[font-family:var\(--site-heading-font\)\][^"]*">Ann Co<\/span>/);
+  // The page's outer element carries the new variables, at the first look when none are set.
+  const html = await render({});
+  for (const variable of ["--site-radius:1.4rem", "--site-button-radius:1.05rem", "--site-space:1", "--site-heading-weight:700"]) {
+    assert.ok(html.includes(variable), variable);
+  }
+});
+
+// Piece 2c: the phone bar along the bottom of phones (settings.call_bar).
+test("the phone bar shows Call and Get a quote only where they lead somewhere", async () => {
+  const { default: CallBar } = await app.load("/src/site/CallBar.jsx");
+  const FORM = "https://capleki.com/request/abc123";
+  const bar = (settings, { request_url = FORM, editing = false } = {}) =>
+    app.render(
+      h(SiteContext.Provider, { value: { site: { ...FULL_SITE, request_url, settings: { ...FULL_SITE.settings, call_bar: true, ...settings } }, editing } }, h(CallBar)),
+    );
+  // Off, or left out as on a site made before it existed: nothing at all.
+  assert.equal(await bar({ call_bar: false }), "");
+  assert.equal(await bar({ call_bar: undefined }), "");
+  // No phone and no request link: no bar.
+  assert.equal(await bar({ phone: "" }, { request_url: null }), "");
+  assert.equal(await bar({ show_phone: false }, { request_url: null }), "");
+  assert.equal(await bar({}, { request_url: "javascript:alert(1)" }).then((html) => html.includes("javascript")), false);
+
+  // Both: Call dials the number; the quote button opens the request form with the header button's words.
+  const both = await bar({});
+  assert.match(both, /<a href="tel:5552013344"[^>]*><span class="truncate">Call<\/span><\/a>/);
+  assert.match(both, /<a href="https:\/\/capleki\.com\/request\/abc123" target="_blank" rel="noopener noreferrer"[^>]*><span class="truncate">Get a quote<\/span><\/a>/);
+  // Fixed to the bottom of phones only, above the iPhone's home bar, with room left under the footer.
+  assert.match(both, /data-call-bar="" class="[^"]*sm:hidden fixed inset-x-0 bottom-0/);
+  assert.match(both, /padding-bottom:calc\(0\.75rem \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(both, /<div aria-hidden="true" class="h-\[calc\(4\.5rem\+env\(safe-area-inset-bottom\)\)\] sm:hidden"><\/div>/);
+  // Buttons are big enough for thumbs and follow the site's corners.
+  assert.match(both, /h-12 min-w-0[^"]*rounded-\[var\(--site-button-radius,1\.05rem\)\]/);
+  // Long words on the quote button stay on one line, so the bar never grows past the room left
+  // for it under the footer (the header button's words may be up to 40 letters).
+  const long = await bar({ cta: "request", cta_label: "Request a free estimate for your project" });
+  assert.match(long, /class="inline-flex h-12 min-w-0 flex-1[^"]*"[^>]*><span class="truncate">Request a free estimate for your project<\/span>/);
+  assert.doesNotMatch(long, /min-h-12/);
+
+  // No request link (the request form is off): Call alone.
+  const callOnly = await bar({}, { request_url: null });
+  assert.match(words(callOnly), /^Call$/);
+  assert.doesNotMatch(callOnly, /request/);
+  // No phone, or the phone hidden: the quote button alone.
+  for (const settings of [{ phone: "" }, { show_phone: false }]) {
+    const quoteOnly = await bar(settings);
+    assert.doesNotMatch(quoteOnly, /tel:/);
+    assert.match(words(quoteOnly), /^Get a quote$/);
+  }
+  // The header button's own words only when it also asks for a quote.
+  assert.match(words(await bar({ cta: "request", cta_label: "Free estimate" })), /Free estimate/);
+  assert.match(words(await bar({ cta: "call", cta_label: "Call us" })), /^Call Get a quote$/);
+  assert.match(words(await bar({ cta: "none", cta_label: "" })), /Get a quote/);
+
+  // In the editor it sits at the end of the page, not fixed over the blocks, and leaves no room under it.
+  const editing = await bar({}, { editing: true });
+  assert.doesNotMatch(editing, /fixed|aria-hidden/);
+  assert.match(editing, /data-call-bar="" class="[^"]*sm:hidden"/);
+  assert.match(editing, />Call<\/span><\/a>/);
+});
+
+test("every live page has the phone bar after its footer when the site turns it on", async () => {
+  const page = { slug: "", title: "Home", data: { content: [] } };
+  const render = (settings) =>
+    app.render(h(SiteView, { site: { ...FULL_SITE, request_url: "https://capleki.com/request/abc123", settings: { ...FULL_SITE.settings, ...settings } }, page }), { path: "/site/ann-co" });
+  assert.doesNotMatch(await render({}), /data-call-bar/);
+  const on = await render({ call_bar: true });
+  assert.match(on, /<\/footer><div aria-hidden="true"[^>]*><\/div><div data-call-bar=""/);
+});

@@ -4,7 +4,7 @@ import { apiUrl } from "../api";
 import { cx } from "../components/ui/styles";
 import RichText from "./RichText";
 import { useSite } from "./SiteContext";
-import { linkProblem, mailHref, paragraphs, photoPath, priceText, resolveLink, telHref } from "./siteUtils";
+import { HEADING_CLASS, linkProblem, mailHref, paragraphs, photoPath, priceText, resolveLink, telHref } from "./siteUtils";
 
 // The blocks a business's website is made of. Each one draws plain data (see
 // server/site_content.py): every piece of text is printed as text, and a link is only
@@ -15,18 +15,26 @@ import { linkProblem, mailHref, paragraphs, photoPath, priceText, resolveLink, t
 // Colors and the font come from CSS variables set on the site's outer element
 // (themeVars in siteUtils.js), so the same blocks follow each site's own look.
 // --site-color is a background; where the color is used for words it is --site-accent,
-// which is the same color made readable on the page.
+// which is the same color made readable on the page. Corners (--site-radius,
+// --site-button-radius), the room around bands (--site-space) and the letters of headings
+// (HEADING_CLASS) come from there too. Each has a fallback that is the first look.
 
 // A list setting as a list, whatever the data holds.
 function listOf(items) {
   return Array.isArray(items) ? items : [];
 }
 
-const HEADING = "[font-family:inherit] font-bold tracking-tight";
+const HEADING = HEADING_CLASS;
 // How a link that leaves the site is marked: it opens apart from the site, tells the other
 // site nothing, and is the business's own link, not one the app vouches for.
 const OUTSIDE_LINK = "noopener noreferrer nofollow ugc";
 const ALIGN = { left: "text-left", center: "text-center" };
+// Corners of cards and photos, of gallery tiles (a little less), and of buttons.
+const ROUND = "rounded-[var(--site-radius,1.4rem)]";
+const ROUND_TILE = "rounded-[calc(var(--site-radius,1.4rem)*0.75)]";
+const ROUND_BUTTON = "rounded-[var(--site-button-radius,1.05rem)]";
+// Room above and below a band: the first look's, times --site-space.
+const BAND = "py-[calc(2.5rem*var(--site-space,1))] sm:py-[calc(3.5rem*var(--site-space,1))]";
 
 function Section({ tone = "plain", narrow = false, children }) {
   const style =
@@ -36,7 +44,7 @@ function Section({ tone = "plain", narrow = false, children }) {
         ? { background: "var(--site-alt)" }
         : undefined;
   return (
-    <section className="px-4 py-10 sm:px-6 sm:py-14" style={style}>
+    <section className={cx("px-4 sm:px-6", BAND)} style={style}>
       <div className={cx("mx-auto", narrow ? "max-w-3xl" : "max-w-5xl")}>{children}</div>
     </section>
   );
@@ -49,7 +57,7 @@ function Title({ children, align = "left" }) {
 
 function Card({ children }) {
   return (
-    <div className="rounded-2xl border p-5" style={{ borderColor: "var(--site-border)", background: "var(--site-bg)" }}>
+    <div className={cx(ROUND, "border p-5")} style={{ borderColor: "var(--site-border)", background: "var(--site-bg)" }}>
       {children}
     </div>
   );
@@ -67,7 +75,7 @@ export function SiteButton({ link, label, variant = "solid", onBrand = false }) 
       : onBrand
         ? { background: "var(--site-on-color)", color: "var(--site-color)" }
         : { background: "var(--site-color)", color: "var(--site-on-color)" };
-  const className = "inline-flex min-h-11 items-center justify-center rounded-xl px-6 py-2.5 text-base font-semibold no-underline";
+  const className = cx(ROUND_BUTTON, "inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-base font-semibold no-underline");
   if (!target) {
     return (
       <span className="inline-flex max-w-full flex-col items-center gap-1.5">
@@ -168,7 +176,10 @@ export function Hero({ title, text, buttonLabel, action, href, page, align = "ce
   const photo = useHasPhoto(image);
   return (
     <section
-      className={cx("px-4 py-16 sm:px-6 sm:py-24", photo && "relative isolate overflow-hidden sm:py-32")}
+      className={cx(
+        "px-4 py-[calc(4rem*var(--site-space,1))] sm:px-6",
+        photo ? "relative isolate overflow-hidden sm:py-[calc(8rem*var(--site-space,1))]" : "sm:py-[calc(6rem*var(--site-space,1))]",
+      )}
       style={
         photo
           ? { color: "#ffffff", background: "#0f172a" }
@@ -204,7 +215,7 @@ export function Heading({ text, level = 2, align = "left", main = false }) {
   if (!text && !editing) return null;
   const Tag = main ? "h1" : level === 3 ? "h3" : "h2";
   return (
-    <div className="px-4 pt-10 sm:px-6">
+    <div className="px-4 pt-[calc(2.5rem*var(--site-space,1))] sm:px-6">
       <Tag className={cx(HEADING, "mx-auto max-w-5xl", level === 3 ? "text-xl sm:text-2xl" : "text-3xl sm:text-4xl", ALIGN[align])}>{text}</Tag>
     </div>
   );
@@ -240,7 +251,7 @@ export function Image({ image, alt, caption, size = "wide", shape = "natural", a
       <div className="mx-auto max-w-5xl">
         <figure className={cx(PHOTO_WIDTH[size] || PHOTO_WIDTH.wide, align === "center" && "mx-auto")}>
           {has ? (
-            <Photo id={image} alt={alt} className={cx("w-full rounded-2xl", PHOTO_SHAPE[shape] || PHOTO_SHAPE.natural)} />
+            <Photo id={image} alt={alt} className={cx("w-full", ROUND, PHOTO_SHAPE[shape] || PHOTO_SHAPE.natural)} />
           ) : (
             <EditorHint>Pick a photo in the panel on the right.</EditorHint>
           )}
@@ -317,7 +328,7 @@ export function Gallery({ title, items, columns = 3 }) {
                 type="button"
                 onClick={editing ? undefined : () => setOpen(index)}
                 aria-label={`Open photo ${index + 1}${item.caption ? `: ${item.caption}` : ""}`}
-                className="block aspect-square w-full overflow-hidden rounded-xl"
+                className={cx("block aspect-square w-full overflow-hidden", ROUND_TILE)}
               >
                 <Photo id={item.image} alt={item.caption} small className="h-full w-full object-cover transition-transform duration-200 hover:scale-105" />
               </button>
@@ -342,7 +353,7 @@ export function PhotoText({ image, alt, title, html, side = "left", buttonLabel,
         {(has || editing) && (
           <div className={cx(side === "right" && "md:order-2")}>
             {/* A tall photo is cut to a sensible height, so it does not tower over the words beside it. */}
-            {has ? <Photo id={image} alt={alt} className="h-auto max-h-[34rem] w-full rounded-2xl object-cover" /> : <EditorHint>Pick a photo in the panel on the right.</EditorHint>}
+            {has ? <Photo id={image} alt={alt} className={cx("h-auto max-h-[34rem] w-full object-cover", ROUND)} /> : <EditorHint>Pick a photo in the panel on the right.</EditorHint>}
           </div>
         )}
         <div className="min-w-0">
@@ -463,7 +474,7 @@ export function Faq({ title, items }) {
   return (
     <Section narrow>
       <Title>{title}</Title>
-      <div className="divide-y rounded-2xl border" style={{ borderColor: "var(--site-border)" }}>
+      <div className={cx(ROUND, "divide-y border")} style={{ borderColor: "var(--site-border)" }}>
         {list.map((item, index) => (
           <details key={index} style={{ borderColor: "var(--site-border)" }}>
             {/* The whole row opens it, not only the words. list-item, not flex: that is what

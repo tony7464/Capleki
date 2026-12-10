@@ -6,12 +6,13 @@ import { Checkbox, FormActions, Input, Select, TextArea } from "../../components
 import { Button } from "../../components/ui/Button";
 import { Alert } from "../../components/ui/Feedback";
 import { Modal } from "../../components/ui/Modal";
+import { Switch } from "../../components/ui/Switch";
 import AddressInput from "../AddressInput";
 import ConflictNotice from "../ConflictNotice";
 import { ifMatch, isConflict, SETTINGS_CHANGED } from "../saveConflict";
 import { usePhotos } from "../SiteContext";
 import { addressNote, editedAddress, siteAddress, siteBase } from "../siteHistory";
-import { DEFAULT_COLOR, FONTS, photoPath, slugProblem, withDefaults } from "../siteUtils";
+import { photoPath, slugProblem, withDefaults } from "../siteUtils";
 import { fieldError } from "./editorBits";
 import OwnAddress from "./OwnAddress";
 
@@ -19,8 +20,12 @@ const TAKEN_DOWN_NOTICE = "Your site is down. To put it back up as it was, open 
 const BACK_UP_NOTICE = "Your site is back up, as it was before. Changes you made since are still waiting for Publish.";
 const CTA_WORDS = { request: "Request a quote", call: "Call us" };
 
-// The whole site's settings: its look, its header and footer, its address, and taking it down or deleting it.
-export default function SiteSettingsDialog({ site, businessName, onSaved, onNotice, onReload, onDeleted, onClose }) {
+// The whole site's settings: its header and footer, its address, and taking it down or deleting it.
+// Its look (colors, letters, shapes) is in the Look dialog: onLook() opens that one in its place.
+// Without onLook (the look-only view support uses) there is no way there from here.
+// requestForm: whether the business's request form is on, so the phone bar can say when it
+// would have nothing to show.
+export default function SiteSettingsDialog({ site, businessName, requestForm = true, onSaved, onNotice, onReload, onDeleted, onLook, onClose }) {
   const start = withDefaults(site.settings, businessName);
   const photos = usePhotos();
   const [values, setValues] = useState(start);
@@ -76,6 +81,10 @@ export default function SiteSettingsDialog({ site, businessName, onSaved, onNoti
   const unsaved =
     slug !== editedAddress(site) || JSON.stringify(values) !== JSON.stringify(start) || domain.trim() !== site.domain.name;
 
+  // Going to Look closes this dialog, so it waits until what is typed here is saved or let go.
+  const [lookFirst, setLookFirst] = useState(false);
+  const openLook = () => (unsaved ? setLookFirst(true) : onLook());
+
   async function liveChange(path, notice) {
     setBusy(true);
     setError(null);
@@ -95,7 +104,7 @@ export default function SiteSettingsDialog({ site, businessName, onSaved, onNoti
   }
 
   return (
-    <Modal title="Site settings" description="The look of the whole site, and what is in its header and footer." onClose={onClose} size="lg">
+    <Modal title="Site settings" description="What is in the header and footer of the whole site, and where it lives." onClose={onClose} size="lg">
       <form onSubmit={save} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Business name" value={values.name} onChange={set("name")} maxLength={80} error={[].concat(settingsErrors.name || [])[0]} />
@@ -103,26 +112,17 @@ export default function SiteSettingsDialog({ site, businessName, onSaved, onNoti
           <Input label="Phone" value={values.phone} onChange={set("phone")} maxLength={40} inputMode="tel" error={[].concat(settingsErrors.phone || [])[0]} />
           <Input label="Email" value={values.email} onChange={set("email")} maxLength={254} inputMode="email" error={[].concat(settingsErrors.email || [])[0]} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-fg">Your color</span>
-            <input
-              type="color"
-              value={/^#[0-9a-fA-F]{6}$/.test(values.color) ? values.color : DEFAULT_COLOR}
-              onChange={set("color")}
-              className="h-10 w-full cursor-pointer rounded-lg border border-border-strong bg-surface p-1"
-            />
-          </label>
-          <Select label="Lettering" value={values.font} onChange={set("font")}>
-            {FONTS.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </Select>
-          <Select label="Background" value={values.mode} onChange={set("mode")}>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </Select>
-        </div>
+        {/* Colors, letters, background, corners, space and the header's layout are in Look. */}
+        {onLook && (
+          <p className="text-sm text-muted">
+            <button type="button" onClick={openLook} className="tap-target font-medium text-primary underline underline-offset-2 hover:no-underline">
+              Change colors and letters in Look.
+            </button>
+            {/* Always there, so a screen reader reads the message out when it appears. It goes
+                once nothing here is unsaved any more. */}
+            <span role="status" className="ml-2 text-warning">{lookFirst && unsaved ? "Save or cancel the changes here first." : ""}</span>
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Select label="Button in the header" value={values.cta} onChange={setCta}>
             <option value="request">Request a quote form</option>
@@ -154,6 +154,20 @@ export default function SiteSettingsDialog({ site, businessName, onSaved, onNoti
           />
         )}
         <Checkbox label="Show the phone number in the header" checked={Boolean(values.show_phone)} onChange={toggle("show_phone")} />
+        {/* Off on a site made before it existed; a new site starts with it on. */}
+        <fieldset className="rounded-lg border border-border px-3 pt-1 pb-3">
+          <legend className="px-1 text-sm font-semibold text-fg">Phone bar</legend>
+          <Switch
+            label="Show a Call and Get a quote bar at the bottom of phones"
+            description="It stays on screen while visitors scroll. It shows only on phones."
+            checked={Boolean(values.call_bar)}
+            onChange={(on) => setValues((current) => ({ ...current, call_bar: on }))}
+          />
+          {/* The bar needs a phone the header shows, or the request form, to have a button at all. */}
+          {values.call_bar && !requestForm && !(values.show_phone && String(values.phone || "").trim()) && (
+            <p className="mt-2 text-sm text-warning">Show a phone number in the header or turn on your request form, or the bar has nothing to show.</p>
+          )}
+        </fieldset>
         <Checkbox
           label="Show prices from my price book"
           description="Off: the Services block lists names and descriptions only. On: anyone can see your prices."

@@ -18,7 +18,7 @@ const usePuck = createUsePuck();
 // The buttons in the editor's own top bar. The editor is given one component for them that
 // never changes, so the buttons stay put while what they show (read from ActionsContext) changes.
 export default function HeaderActions() {
-  const { status, busy, site, lookOnly, preview, publish, onViewport } = useContext(ActionsContext);
+  const { status, busy, site, lookOnly, preview, publish, onViewport, openLook } = useContext(ActionsContext);
   // The size the page is shown at (Phone, Tablet or Computer), told to the editor page so it is kept.
   const width = usePuck((state) => state.appState.ui.viewports.current.width);
   useEffect(() => onViewport?.(width), [width, onViewport]);
@@ -29,6 +29,8 @@ export default function HeaderActions() {
     <div className="flex items-center justify-end gap-x-4 gap-y-2 max-lg:flex-wrap">
       <span className="text-xs text-muted" role="status">{STATUS_TEXT[status]}</span>
       <LiveState site={site} status={status} />
+      {/* The whole site's colors, letters and shapes (LookDialog.jsx). */}
+      <Button variant="secondary" size="sm" onClick={openLook} disabled={lookOnly}>Look</Button>
       <Button variant="secondary" size="sm" onClick={preview}>Preview</Button>
       {/* Nothing to publish: everything is saved and already live. */}
       <Button size="sm" onClick={publish} disabled={busy || site.taken_down || lookOnly || (site.published && !site.has_changes && status === "saved")}>

@@ -2,20 +2,27 @@ import { api } from "../../api";
 import HistoryPanel from "../HistoryPanel";
 import PhotoLibrary from "../PhotoLibrary";
 import AddPageDialog from "./AddPageDialog";
+import LookDialog from "./LookDialog";
 import PageDialog from "./PageDialog";
 import SiteSettingsDialog from "./SiteSettingsDialog";
 
-// The editor's dialogs: the one that is open (dialog: "site", "page", "add", "photos" or
-// "history"), and the photo picker when a block or a setting asks for a photo.
+// The editor's dialogs: the one that is open (dialog: "site", "look", "page", "add", "photos"
+// or "history"), and the photo picker when a block or a setting asks for a photo.
+// requestForm: whether the business's request form is on (the editor got its link).
+// onDialog(name) opens another one in its place. onLookPreview(look or null) shows the look
+// being tried in the Look dialog on the page behind it.
 // saver: the save engine (useAutosave). photoLibrary: usePhotoLibrary. The rest are the editor's
 // own steps: take a fresh copy of the site, read it again, start the editor afresh, open a page.
 export default function EditorDialogs({
   dialog,
   onClose,
+  onDialog,
+  onLookPreview,
   site,
   page,
   businessName,
   lookOnly,
+  requestForm,
   saver,
   photoLibrary,
   takeSite,
@@ -35,6 +42,7 @@ export default function EditorDialogs({
         <SiteSettingsDialog
           site={site}
           businessName={businessName}
+          requestForm={requestForm}
           onSaved={(next) => {
             onNotice(null);
             takeSite(next);
@@ -43,6 +51,21 @@ export default function EditorDialogs({
           onNotice={onNotice}
           onReload={reloadSite}
           onDeleted={onDeleted}
+          onLook={lookOnly ? undefined : () => onDialog("look")}
+          onClose={onClose}
+        />
+      )}
+      {/* The look-only view (support) can look but not change the look. */}
+      {dialog === "look" && !lookOnly && (
+        <LookDialog
+          site={site}
+          businessName={businessName}
+          onPreview={onLookPreview}
+          onSaved={(next) => {
+            onNotice(null);
+            takeSite(next);
+          }}
+          onReload={reloadSite}
           onClose={onClose}
         />
       )}

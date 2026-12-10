@@ -10,12 +10,42 @@ export const FONTS = [
   ["modern", "Modern"],
   ["classic", "Classic"],
   ["friendly", "Friendly"],
+  // Named "Strong", not "Bold", so it is not mixed up with the Bold look.
+  ["strong", "Strong"],
+  ["clean", "Clean"],
 ];
 const FONT_STACKS = {
   modern: '"Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   classic: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
   friendly: '"Trebuchet MS", "Avenir Next", "Segoe UI", ui-rounded, system-ui, sans-serif',
+  // The plain letters every computer and phone already has.
+  clean: '"Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif',
 };
+FONT_STACKS.strong = FONT_STACKS.modern;
+// Headings in the same letters as the words, in bold, as sites have always had them.
+// "strong" has its own: the app's Bricolage Grotesque (already loaded by the app, in
+// main.jsx), a little heavier.
+const HEADING_LOOKS = {
+  strong: { font: '"Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif', weight: "800" },
+};
+// Corners of cards and photos, and of buttons. "rounded" is the look every site had first:
+// the app's rounded-2xl and rounded-xl (index.css makes those 1.4rem and 1.05rem).
+const SHAPES = {
+  rounded: { radius: "1.4rem", button: "1.05rem" },
+  soft: { radius: "0.5rem", button: "0.375rem" },
+  // "0px", not "0": blocks.jsx works out the gallery's corners as calc(var(--site-radius) * 0.75),
+  // and a bare 0 there is a number, not a length, so that calc would not be a valid corner.
+  square: { radius: "0px", button: "0px" },
+};
+// How much room bands of the page have above and below, as a share of the room they had
+// first. "roomy" is that first look; "snug" is a quarter less.
+const SPACINGS = { roomy: "1", snug: "0.75" };
+
+// How a heading takes the site's heading letters, weight and capitals (themeVars). Outside
+// a site, where none is set, a heading looks as it always did: bold, in the letters around it.
+export const HEADING_CLASS =
+  "[font-family:var(--site-heading-font)] [font-weight:var(--site-heading-weight,700)] [text-transform:var(--site-heading-case,none)] tracking-tight";
+
 export const DEFAULT_COLOR = "#2563eb";
 
 // Every setting with its starting value, so the pages never meet a missing one.
@@ -37,6 +67,12 @@ export function withDefaults(settings, businessName = "") {
     logo: "",
     logo_only: false,
     description: "",
+    // Missing in a site made before these existed: the look it had then.
+    shape: "rounded",
+    spacing: "roomy",
+    header: "left",
+    // The phone bar: off on a site made before it existed. A new site turns it on (StartSite).
+    call_bar: false,
     ...Object.fromEntries(given),
   };
 }
@@ -88,15 +124,23 @@ export function readableAs(color, text, backgrounds, enough = 4.5) {
   return text;
 }
 
-// The site's colors and font as CSS variables, set on the site's outer element.
+// The site's colors, font and shapes as CSS variables, set on the site's outer element.
 // --site-color is for backgrounds (with --site-on-color for the words on it);
 // --site-accent is the same color made readable as words on the page.
+// --site-radius and --site-button-radius are the corners of cards and photos, and of
+// buttons. --site-space is how much room bands of the page have, as a share of the first
+// look (1). --site-heading-font, -weight and -case are how headings are lettered.
+// Anything missing or unknown gives the look sites had before it could be picked.
 export function themeVars(settings) {
   const color = isHex(settings.color) ? settings.color : DEFAULT_COLOR;
   const dark = settings.mode === "dark";
   const background = dark ? "#0f172a" : "#ffffff";
   const alt = dark ? "#1e293b" : "#f8fafc";
   const text = dark ? "#f1f5f9" : "#0f172a";
+  const font = Object.hasOwn(FONT_STACKS, settings.font) ? settings.font : "modern";
+  const heading = HEADING_LOOKS[font] || {};
+  const shape = (Object.hasOwn(SHAPES, settings.shape) && SHAPES[settings.shape]) || SHAPES.rounded;
+  const space = (Object.hasOwn(SPACINGS, settings.spacing) && SPACINGS[settings.spacing]) || SPACINGS.roomy;
   return {
     "--site-color": color,
     "--site-on-color": readableOn(color),
@@ -106,7 +150,13 @@ export function themeVars(settings) {
     "--site-fg": text,
     "--site-muted": dark ? "#cbd5e1" : "#475569",
     "--site-border": dark ? "#334155" : "#e2e8f0",
-    fontFamily: FONT_STACKS[settings.font] || FONT_STACKS.modern,
+    "--site-radius": shape.radius,
+    "--site-button-radius": shape.button,
+    "--site-space": space,
+    "--site-heading-font": heading.font || FONT_STACKS[font],
+    "--site-heading-weight": heading.weight || "700",
+    "--site-heading-case": "none",
+    fontFamily: FONT_STACKS[font],
   };
 }
 

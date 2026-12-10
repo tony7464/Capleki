@@ -18,7 +18,10 @@ const SIZES = { sm: "sm:max-w-md", md: "sm:max-w-lg", lg: "sm:max-w-2xl" };
 // out, the pop-up counts anything entered into a text box, choice or tick box.
 // focusField: put focus on the first field when it opens. A pop-up that is mostly for
 // looking (a photo, with arrow keys to move between photos) turns it off.
-export function Modal({ title, description, onClose, children, size = "md", dirty, focusField = true }) {
+// seeThrough: a lighter dark area, and from the lg breakpoint up the pop-up is a narrow panel
+// (24rem) at the right, so what is behind it stays in view (the website's Look, which changes
+// the page as you pick). Its content should fit that width from lg up.
+export function Modal({ title, description, onClose, children, size = "md", dirty, seeThrough = false, focusField = true }) {
   const ref = useRef(null);
   const bodyRef = useRef(null);
   const titleId = useId();
@@ -69,9 +72,10 @@ export function Modal({ title, description, onClose, children, size = "md", dirt
       }}
       className={cx(
         "mx-0 mb-0 mt-auto max-h-[92dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-fg shadow-pop",
-        "backdrop:bg-black/55 backdrop:backdrop-blur-[2px]",
+        seeThrough ? "backdrop:bg-black/20" : "backdrop:bg-black/55 backdrop:backdrop-blur-[2px]",
         "sm:m-auto sm:max-h-[calc(100dvh-4rem)] sm:w-[calc(100%-2rem)] sm:rounded-2xl",
         SIZES[size],
+        seeThrough && "lg:mr-4 lg:max-w-sm",
       )}
     >
       <div className="flex max-h-[inherit] flex-col">
