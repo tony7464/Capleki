@@ -5,6 +5,7 @@ import { cx } from "../components/ui/styles";
 import { BUSINESS_DETAILS, hoursShown, mapLink, openState, openWords, townsShown, visitorZone, weekRows, zoneName } from "./hours";
 import RichText from "./RichText";
 import { useSite } from "./SiteContext";
+import { isExampleService } from "./trades";
 import { HEADING_CLASS, linkProblem, mailHref, paragraphs, photoPath, priceText, resolveLink, telHref } from "./siteUtils";
 
 // The blocks a business's website is made of. Each one draws plain data (see
@@ -472,6 +473,14 @@ export function Services({ title, intro, source = "pricebook", items, columns = 
                   </p>
                 )}
                 {priceText(service) && <p className="mt-3 font-semibold" style={{ color: "var(--site-accent)" }}>{priceText(service)}</p>}
+                {/* An example the guided start put in (trades.js): the owner changes or removes it. */}
+                {!fromBook && isExampleService(service) && (
+                  <EditorOnly>
+                    <div className="mt-3">
+                      <EditorHint>Example service. Change or remove it.</EditorHint>
+                    </div>
+                  </EditorOnly>
+                )}
               </Card>
             </li>
           ))}

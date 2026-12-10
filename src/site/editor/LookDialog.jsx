@@ -16,7 +16,7 @@ const LOOK_LABELS = { font: "Letters", mode: "Background", shape: "Corners", spa
 
 // One look as a small sample: the header bar with the name, a heading, and a button, in the
 // look's own colors, letters and corners. Only for seeing: the card around it is the button.
-function Sample({ settings, name, button }) {
+export function LookSample({ settings, name, button }) {
   const centered = settings.header === "center";
   return (
     <span
@@ -68,7 +68,7 @@ export function LookPicker({ look, mine, keepColor, name, button, error, disable
                 picked ? "border-primary bg-surface-2" : "border-transparent",
               )}
             >
-              <Sample settings={applyPreset(look, preset.id, { keepColor, mine })} name={name} button={button} />
+              <LookSample settings={applyPreset(look, preset.id, { keepColor, mine })} name={name} button={button} />
               <span className="mt-1.5 block text-center text-sm font-medium text-fg">{preset.label}</span>
             </button>
           );

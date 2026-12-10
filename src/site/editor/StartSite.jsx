@@ -6,11 +6,13 @@ import { Button } from "../../components/ui/Button";
 import { ChevronLeftIcon } from "../../components/ui/Icons";
 import AddressInput from "../AddressInput";
 import { siteAddress } from "../siteHistory";
-import { slugProblem, starterPages, withDefaults } from "../siteUtils";
+import { slugProblem, withDefaults } from "../siteUtils";
 import { fieldError } from "./editorBits";
 
-// Starting a site: the owner picks its address and gets a ready-made site to change.
-export default function StartSite({ suggested, businessName, onCreated }) {
+// "Start with a blank site": the owner picks its address and gets one empty Home page to
+// build on. New sites otherwise start with the guided start (GuidedStart.jsx); onGuided goes
+// back to it.
+export default function StartSite({ suggested, businessName, onCreated, onGuided }) {
   const [slug, setSlug] = useState(suggested);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -24,7 +26,8 @@ export default function StartSite({ suggested, businessName, onCreated }) {
       // Every setting from the start, so saving the settings later without changing any is not a change.
       // A new site starts with the phone bar on; older sites keep it off until their owner turns it on.
       const settings = withDefaults({ call_bar: true }, (businessName || "").slice(0, 80));
-      const body = { slug, settings, pages: starterPages(businessName) };
+      // No pages sent: the server starts the site with one empty Home page.
+      const body = { slug, settings };
       onCreated((await api("/api/site", { method: "POST", body })).site);
     } catch (err) {
       setError(err);
@@ -37,11 +40,10 @@ export default function StartSite({ suggested, businessName, onCreated }) {
       <Link to="/dashboard" className="mb-6 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-fg">
         <ChevronLeftIcon /> Back to the app
       </Link>
-      <h1 className="text-3xl font-bold tracking-tight text-fg">Build your website</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-fg">Start with a blank site</h1>
       <p className="mt-2 text-sm text-muted">
-        You get a ready-made site with four pages: Home, Services, About, and Contact. Your services come from your price
-        book and the buttons lead to your request form. Then drag blocks around and change the words until it is yours.
-        Nothing is public until you press Publish.
+        You get one empty Home page. Add blocks and pages yourself until it is yours. Nothing is public until you press
+        Publish.
       </p>
       <form onSubmit={start} className="mt-6 space-y-4">
         <AddressInput
@@ -56,6 +58,11 @@ export default function StartSite({ suggested, businessName, onCreated }) {
           {busy ? "Setting it up…" : "Start my website"}
         </Button>
       </form>
+      {onGuided && (
+        <button type="button" onClick={onGuided} className="tap-target mt-10 text-sm font-medium text-muted underline underline-offset-4 hover:text-fg">
+          Answer a few questions instead
+        </button>
+      )}
     </main>
   );
 }

@@ -270,7 +270,12 @@ test("a new site starts with four pages of blocks the site knows", () => {
   // Every block has its own id.
   assert.equal(ids.size, pages.reduce((count, page) => count + page.data.content.length, 0));
   assert.match(pages[0].data.content[0].props.title, /Ann Co/);
-  assert.match(starterPages("").at(0).data.content[0].props.title, /our business/);
+  assert.equal(starterPages("").at(0).data.content[0].props.title, "Welcome");
+  // Nothing made up: no review from a customer who does not exist, no opening hours nobody gave.
+  const blocks = pages.flatMap((page) => page.data.content);
+  assert.equal(blocks.some((block) => block.type === "Reviews"), false);
+  assert.ok(blocks.filter((block) => block.type === "Contact").every((block) => block.props.hours === ""));
+  assert.ok(!JSON.stringify(pages).includes("happy customer"));
 });
 
 test("a site's pages are found wherever the site lives", () => {
@@ -285,8 +290,10 @@ test("a site's pages are found wherever the site lives", () => {
 });
 
 test("a new site's text is formatted text, and its settings have a place for a logo and a description", () => {
-  const text = starterPages("Ann Co").flatMap((page) => page.data.content).filter((block) => block.type === "Text");
-  assert.ok(text.length >= 2);
+  const text = starterPages({ line: "Family run." }, { business: { name: "Ann Co" } })
+    .flatMap((page) => page.data.content)
+    .filter((block) => block.type === "Text");
+  assert.ok(text.length >= 1);
   for (const block of text) {
     assert.match(block.props.html, /^<p>.*<\/p>$/);
     assert.equal("text" in block.props, false);

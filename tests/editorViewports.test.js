@@ -88,7 +88,8 @@ test("the editor page passes the sizes, the opening size and our words to the ed
   assert.match(editor, /viewports=\{VIEWPORTS\}/);
   assert.match(editor, /ui=\{ui\}/);
   assert.match(editor, /dictionary=\{EDITOR_WORDS\}/);
-  assert.match(editor, /useState\(\(\) => startViewport\(\)\)/);
+  // A site the guided start just built opens on Phone; any other on the size picked last.
+  assert.match(editor, /useState\(\(\) => \(fresh \? VIEWPORTS\[0\]\.width : startViewport\(\)\)\)/);
   assert.match(editor, /rememberViewport\(width\)/);
   // The top bar tells the page when the owner picks another size.
   assert.match(code("src/site/editor/HeaderActions.jsx"), /state\.appState\.ui\.viewports\.current\.width/);

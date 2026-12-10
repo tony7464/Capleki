@@ -1,6 +1,7 @@
 import { SCHEMA_VERSION } from "./blockSchema.js";
 import reserved from "./reservedSlugs.json" with { type: "json" };
 import { cleanRich } from "./richParse.js";
+import { tradeCopy, tradeName } from "./trades.js";
 
 // Helpers for business websites: the look of a site, where its links go, and the pages a
 // new site starts with. A site is data (server/site_content.py): these turn that data
@@ -421,75 +422,181 @@ function page(...content) {
   return { schema_version: SCHEMA_VERSION, content, root: { props: {} } };
 }
 
-// The pages a new site starts with, filled in for this business: Home, Services, About, Contact.
-export function starterPages(businessName) {
-  const name = businessName || "our business";
+// The pages a new site starts with: Home, Services, About, Contact.
+// starterPages(answers, start) builds them from the guided start's answers and the business's
+// own details (see starterFromAnswers). starterPages(businessName), the older way, still
+// works: it is the same build with only the name known. (It used to give ready-made pages
+// with a made-up review and opening hours, which a site must never show.)
+export function starterPages(answers, start) {
+  if (answers && typeof answers === "object") return starterFromAnswers(answers, start);
+  return starterFromAnswers({}, { business: { name: typeof answers === "string" ? answers : "" } });
+}
+
+// The towns a site names, as given: trimmed, no blanks, no repeats (in any case).
+function townList(towns) {
+  const seen = new Set();
+  const list = [];
+  for (const town of Array.isArray(towns) ? towns : []) {
+    const name = String(town ?? "").split(/\s+/).filter(Boolean).join(" ");
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      list.push(name);
+    }
+  }
+  return list;
+}
+
+// Where the picked job photos go on the home page. photos: the picked ones, in the order
+// picked, each { id, job_id, kind, image } with image the photo's id in the site's collection
+// once it has been copied there (none before that).
+// - hero: the first after photo
+// - pairs: a before and an after photo of the same job, for a Before and after block
+// - gallery: the rest, for a Gallery block
+// A photo with no image yet still decides which blocks there are; it just is not in them.
+export function photoPlan(photos) {
+  const list = (Array.isArray(photos) ? photos : []).filter((photo) => photo && typeof photo === "object");
+  const hero = list.find((photo) => photo.kind === "after") || null;
+  const pairs = [];
+  const paired = new Set();
+  for (const before of list.filter((photo) => photo.kind === "before")) {
+    const after = list.find((photo) => photo.kind === "after" && photo.job_id === before.job_id && !paired.has(photo));
+    if (!after || before.job_id === undefined || before.job_id === null) continue;
+    paired.add(before).add(after);
+    pairs.push({ before, after });
+  }
+  const gallery = list.filter((photo) => !paired.has(photo) && photo !== hero);
+  return { hero, pairs, gallery };
+}
+
+// "Plumbing in Omaha", or the business's name when there is no trade or no town.
+function heroTitle(trade, towns, name) {
+  if (trade && towns.length) return `${trade} in ${towns[0]}`;
+  return name || trade || "Welcome";
+}
+
+// "Bellevue, Omaha and Papillion"
+export function andList(items) {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
+// What search engines say under the site's name: "Plumbing in Omaha and Bellevue. Call
+// (402) 555-0101 or ask for a quote online." Only what is known is said, and it is kept
+// to the 300 characters a site's description may have.
+export function starterDescription({ trade, towns, phone }) {
+  const where = towns.length ? andList(towns) : "";
+  const parts = [];
+  if (trade && where) parts.push(`${trade} in ${where}.`);
+  else if (trade) parts.push(`${trade}.`);
+  else if (where) parts.push(`Serving ${where}.`);
+  parts.push(phone ? `Call ${phone} or ask for a quote online.` : "Ask for a quote online.");
+  const text = parts.join(" ");
+  if (text.length <= 300) return text;
+  return `${text.slice(0, 299).replace(/\s+\S*$/, "")}…`;
+}
+
+// The guided start's site, from the owner's answers and the business's own details. Nothing
+// is made up: a fact the business has not given (hours, towns, a license) leaves its block
+// out, or empty for the owner to fill in, which the live site does not show.
+// answers: { trade, towns, emergency, line, photos } (photos: see photoPlan).
+// start: what GET /api/site/start-info answered: { business, services, service_types }.
+function starterFromAnswers(answers, start) {
+  const business = start?.business || {};
+  const copy = tradeCopy(answers.trade);
+  const trade = tradeName(answers.trade);
+  const towns = townList(answers.towns);
+  const name = String(business.name || "").trim();
+  const line = String(answers.line || "").split(/\s+/).filter(Boolean).join(" ");
+  const hasHours = Boolean(business.hours && Object.values(business.hours).some((day) => Array.isArray(day) && day.length));
+  const plan = photoPlan(answers.photos);
+  const image = (photo) => (photo && typeof photo.image === "string" ? photo.image : "");
+
+  // Services: the price book's, else the business's service types, else examples for the trade.
+  const priceBook = Array.isArray(start?.services) && start.services.length > 0;
+  const types = (Array.isArray(start?.service_types) ? start.service_types : [])
+    .map((type) => String(type ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 12);
+  const services = (columns, title, intro) =>
+    priceBook
+      ? block("Services", { title, intro, source: "pricebook", items: [], columns })
+      : block("Services", {
+          title,
+          intro,
+          source: "custom",
+          items: types.length ? types.map((type) => ({ name: type, description: "" })) : copy.services.map((item) => ({ ...item })),
+          columns,
+        });
+  // Hours from Business details. Emergency calls show in the same block, even with no hours.
+  const hours = () =>
+    block("Hours", { title: "Opening hours", source: "business", custom: "", show_open_now: "yes", emergency_note: "" });
+  const showHours = hasHours || Boolean(answers.emergency);
+  const area = () => block("ServiceArea", { title: "Towns we serve", intro: "", source: "business", towns: [], maps_link: "no" });
+  const license = String(business.license_text || "").trim();
+  // Its hours and towns lines are left empty: the Opening hours and Towns we serve blocks show
+  // them, from Business details. Phone and email come from the site's settings.
+  const contact = () =>
+    block("Contact", { title: "Get in touch", text: "Call, email, or send a request and we will get back to you.", hours: "", area: "" });
+
+  const photoBlocks = [];
+  if (plan.pairs.length) {
+    const items = plan.pairs
+      .filter(({ before, after }) => image(before) && image(after))
+      .map(({ before, after }) => ({ before: image(before), after: image(after), caption: "" }));
+    photoBlocks.push(block("BeforeAfter", { title: "Before and after", items }));
+  }
+  if (plan.gallery.length) {
+    const items = plan.gallery.filter(image).map((photo) => ({ image: image(photo), caption: "" }));
+    photoBlocks.push(block("Gallery", { title: "Our work", items, columns: 3 }));
+  }
+
+  const home = [
+    block("Hero", {
+      title: heroTitle(trade, towns, name),
+      text: line,
+      buttonLabel: "Get a quote",
+      action: "request",
+      href: "",
+      page: "",
+      align: "center",
+      tone: "brand",
+      image: image(plan.hero),
+    }),
+    services(3, "What we do", copy.hero),
+    block("Features", { title: "Why people choose us", items: copy.reasons.map((item) => ({ ...item })) }),
+    ...photoBlocks,
+    ...(showHours ? [hours()] : []),
+    ...(towns.length ? [area()] : []),
+    ...(license ? [block("Credentials", { title: "License and insurance", items: [{ label: "", text: license }] })] : []),
+    block("Faq", { title: "Common questions", items: copy.faq.map((item) => ({ ...item })) }),
+    contact(),
+    block("RequestQuote", {
+      title: "Ready to get started?",
+      text: "Send us a few details and we will be in touch.",
+      buttonLabel: "Get a quote",
+    }),
+  ];
+
   return [
-    {
-      title: "Home",
-      data: page(
-        block("Hero", {
-          title: `Welcome to ${name}`,
-          text: "Friendly, reliable service you can count on. Tell us what you need and we will get back to you with a quote.",
-          buttonLabel: "Request a quote",
-          action: "request",
-          href: "",
-          page: "",
-          align: "center",
-          tone: "brand",
-        }),
-        block("Features", {
-          title: "Why people choose us",
-          items: [
-            { title: "Local and trusted", text: "We live and work in the community we serve." },
-            { title: "Fair, clear prices", text: "You get a written quote before any work starts." },
-            { title: "On time", text: "We show up when we say we will, and tell you when we are on the way." },
-          ],
-        }),
-        block("Services", { title: "What we do", intro: "", source: "pricebook", items: [], columns: 3 }),
-        block("RequestQuote", {
-          title: "Ready to get started?",
-          text: "Send us a few details and we will be in touch.",
-          buttonLabel: "Request a quote",
-        }),
-      ),
-    },
+    { title: "Home", data: page(...home) },
     {
       title: "Services",
-      data: page(
-        block("Heading", { text: "Our services", level: 2, align: "left" }),
-        block("Text", { html: "<p>Here is what we can do for you. Not sure what you need? Ask us.</p>", align: "left", size: "normal" }),
-        block("Services", { title: "", intro: "", source: "pricebook", items: [], columns: 2 }),
-      ),
+      data: page(block("Heading", { text: "Our services", level: 2, align: "left" }), services(2, "", "")),
     },
     {
       title: "About",
       data: page(
-        block("Heading", { text: `About ${name}`, level: 2, align: "left" }),
-        block("Text", {
-          html: "<p>Tell your story here: who you are, how long you have been doing this work, and what matters to you.</p><p>People hire people they trust. A few honest lines go a long way.</p>",
-          align: "left",
-          size: "normal",
-        }),
-        block("Reviews", {
-          title: "What customers say",
-          items: [{ quote: "Add a kind word from a customer here.", name: "A happy customer", place: "" }],
-        }),
+        block("Heading", { text: name ? `About ${name}` : "About us", level: 2, align: "left" }),
+        // The owner's own words, or nothing: the editor asks for them, the live site shows none.
+        block("Text", { html: line ? textToHtml(line) : "", align: "left", size: "normal" }),
       ),
     },
     {
       title: "Contact",
       data: page(
-        block("Contact", {
-          title: "Get in touch",
-          text: "Call, email, or send a request and we will get back to you.",
-          hours: "Monday to Friday, 8 AM to 5 PM",
-          area: "",
-        }),
-        block("Faq", {
-          title: "Common questions",
-          items: [{ question: "Do you give free quotes?", answer: "Yes. Send a request and we will get back to you." }],
-        }),
+        contact(),
+        ...(showHours ? [hours()] : []),
+        ...(towns.length ? [area()] : []),
       ),
     },
   ];

@@ -17,6 +17,8 @@ import { ActionsContext } from "../site/editor/actionsContext";
 import EditorBar from "../site/editor/EditorBar";
 import EditorDialogs from "../site/editor/EditorDialogs";
 import HeaderActions from "../site/editor/HeaderActions";
+import GuidedStart from "../site/editor/GuidedStart";
+import { PHOTOS_FAILED, PHOTOS_PARTLY, READY_NOTICE } from "../site/editor/guidedBuild";
 import StartSite from "../site/editor/StartSite";
 import { useAutosave } from "../site/editor/useAutosave";
 import { usePhotoLibrary } from "../site/editor/usePhotoLibrary";
@@ -34,7 +36,10 @@ const LOOK_ONLY = { drag: false, duplicate: false, delete: false, edit: false, i
 // The buttons in the editor's own top bar (HeaderActions.jsx), given as one component that never changes.
 const EDITOR_PARTS = { headerActions: () => <HeaderActions /> };
 
-function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
+// fresh: the site was just built by the guided start ({ photosFailed: false, "some" or "all" }).
+// The editor then opens on Phone with a note that nothing is live yet, or that some or all of
+// the photos could not be added.
+function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }) {
   const navigate = useNavigate();
   const [site, setSite] = useState(initial);
   const [pageId, setPageId] = useState(initial.pages[0].id);
@@ -57,12 +62,19 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
-  const [notice, setNotice] = useState(null);
+  const [notice, setNotice] = useState(fresh && !fresh.photosFailed ? READY_NOTICE : null);
+  // Kept until the owner opens Photos, where the note sends them.
+  const [photoNote, setPhotoNote] = useState(fresh?.photosFailed ? (fresh.photosFailed === "some" ? PHOTOS_PARTLY : PHOTOS_FAILED) : null);
+  const openDialog = useCallback((name) => {
+    if (name === "photos") setPhotoNote(null);
+    setDialog(name);
+  }, []);
   // The look being tried in the Look dialog, shown on the page behind it; null for the site's own.
   const [lookPreview, setLookPreview] = useState(null);
   // The size the page is shown at (see site/editor/viewports.js). Kept here too, so the
   // editor opens on it again when it starts afresh on another page.
-  const [viewport, setViewport] = useState(() => startViewport());
+  // A site the guided start just built opens on Phone, where most visitors will see it.
+  const [viewport, setViewport] = useState(() => (fresh ? VIEWPORTS[0].width : startViewport()));
   const ui = useMemo(() => editorUi(viewport), [viewport]);
   const pickViewport = useCallback(
     (width) => {
@@ -270,11 +282,11 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   return (
     <PhotosContext.Provider value={photos}>
     <div className="flex h-dvh flex-col bg-bg">
-      <EditorBar site={site} page={page} status={status} liveInHeader={ready} libraryReady={libraryReady} onDialog={setDialog} onPage={choosePage} onLeave={leave} />
+      <EditorBar site={site} page={page} status={status} liveInHeader={ready} libraryReady={libraryReady} onDialog={openDialog} onPage={choosePage} onLeave={leave} />
       <p className="border-b border-border bg-surface-2 px-3 py-2 text-sm text-muted md:hidden">
         Editing works on a phone. A bigger screen is easier for long pages.
       </p>
-      {(problem || notice || conflict || site.taken_down) && (
+      {(problem || notice || photoNote || conflict || site.taken_down) && (
         <div className="space-y-2 px-3 pt-2">
           {conflict && <ConflictNotice message={PAGE_CHANGED} unsaved onReload={reloadLatest} />}
           {site.taken_down && (
@@ -283,6 +295,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
             </Alert>
           )}
           {problem && <Alert tone="danger">{problem}</Alert>}
+          {photoNote && <Alert tone="warning">{photoNote}</Alert>}
           {notice && !problem && <Alert tone="success">{notice}</Alert>}
         </div>
       )}
@@ -320,7 +333,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       <EditorDialogs
         dialog={dialog}
         onClose={() => setDialog(null)}
-        onDialog={setDialog}
+        onDialog={openDialog}
         onLookPreview={setLookPreview}
         site={site}
         page={page}
@@ -354,6 +367,8 @@ export default function WebsitePage() {
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [round, setRound] = useState(0);
+  // A new site: the guided start, or "Start with a blank site".
+  const [blank, setBlank] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -375,8 +390,25 @@ export default function WebsitePage() {
   if (!state || state.round !== round) return <Loading label="Loading your website…" />;
   // A site with no name of its own goes by the business's, unless that reads as the app's own name.
   const businessName = isAppName(user.business_name) ? "" : user.business_name;
+  // GET /api/site answers site: null (not a 404) when the business has no site yet.
   if (!state.site) {
-    return <StartSite suggested={state.suggested_slug} businessName={businessName} onCreated={(site) => setState({ round, site })} />;
+    if (blank) {
+      return (
+        <StartSite
+          suggested={state.suggested_slug}
+          businessName={businessName}
+          onCreated={(site) => setState({ round, site })}
+          onGuided={() => setBlank(false)}
+        />
+      );
+    }
+    return (
+      <GuidedStart
+        onCreated={(site, { photosFailed }) => setState({ round, site, fresh: { photosFailed } })}
+        onBlank={() => setBlank(true)}
+        onReload={() => setRound((value) => value + 1)}
+      />
+    );
   }
   return (
     <SiteEditor
@@ -385,6 +417,7 @@ export default function WebsitePage() {
       businessName={businessName}
       lookOnly={Boolean(user.support_view)}
       onDeleted={() => setRound((value) => value + 1)}
+      fresh={state.fresh || null}
     />
   );
 }
