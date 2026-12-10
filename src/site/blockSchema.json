@@ -119,7 +119,8 @@
     "RequestQuote": {
       "title": { "kind": "text" },
       "text": { "kind": "text" },
-      "buttonLabel": { "kind": "text" }
+      "buttonLabel": { "kind": "text" },
+      "mode": { "kind": "choice", "values": ["link", "form"] }
     },
     "Contact": {
       "title": { "kind": "text" },

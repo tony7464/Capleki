@@ -199,7 +199,7 @@ test("R-136: empty lists and a request band with nowhere to go are left off the 
   // With a request form, the band is back, with its button.
   const withForm = await drawSite(content, { ...noWay, request_url: "https://capleki.com/request/abc" });
   assert.match(withForm, /Ready to get started\?/);
-  assert.match(withForm, /href="https:\/\/capleki.com\/request\/abc"/);
+  assert.match(withForm, /href="https:\/\/capleki.com\/request\/abc\?from=website"/);
 });
 
 // ---- R-127, R-138, R-141: the landing page on a phone ----

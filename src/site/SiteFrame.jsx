@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Photo, SiteButton } from "./blocks";
 import CallBar from "./CallBar";
+import { onLinkClick } from "./countHit";
 import { useSite } from "./SiteContext";
 import { cx } from "../components/ui/styles";
 import { HEADING_CLASS, mailHref, pagePath, telHref, themeVars } from "./siteUtils";
@@ -12,13 +13,17 @@ import { HEADING_CLASS, mailHref, pagePath, telHref, themeVars } from "./siteUti
 // get a Call and Get a quote bar at the bottom (CallBar.jsx).
 // current: the address of the page being shown ("" is the home page).
 export default function SiteFrame({ current = "", children }) {
-  const { site, editing } = useSite();
+  const context = useSite();
+  const { site, editing } = context;
   const { settings } = site;
   const menu = site.pages.filter((page) => page.in_menu);
   const call = settings.show_phone ? telHref(settings.phone) : null;
   const mail = mailHref(settings.email);
-  // In the editor a link does not leave the page being edited.
+  // In the editor a link does not leave the page being edited. On the live site a tap on the
+  // phone number or the email address is counted (countHit.js).
   const stop = editing ? (event) => event.preventDefault() : undefined;
+  const callTap = onLinkClick(context, "call");
+  const mailTap = onLinkClick(context, "email");
   const cta = settings.cta === "none" ? null : { action: settings.cta === "call" ? "call" : "request" };
   // The logo is one of the site's photos. When it already says the name, the name is not repeated in words.
   const logo = Boolean(settings.logo && site.images && Object.hasOwn(site.images, settings.logo));
@@ -67,7 +72,7 @@ export default function SiteFrame({ current = "", children }) {
           )}
           <div className={cx("flex flex-wrap items-center gap-3", centered ? "justify-center" : "ml-auto")}>
             {call && (
-              <a href={call} onClick={stop} className="inline-flex min-h-11 items-center text-sm font-semibold no-underline" style={{ color: "var(--site-fg)" }}>
+              <a href={call} onClick={callTap} className="inline-flex min-h-11 items-center text-sm font-semibold no-underline" style={{ color: "var(--site-fg)" }}>
                 {settings.phone}
               </a>
             )}
@@ -87,12 +92,12 @@ export default function SiteFrame({ current = "", children }) {
           <div className="sm:text-right">
             {telHref(settings.phone) && (
               <p>
-                <a href={telHref(settings.phone)} onClick={stop} className="inline-flex min-h-11 items-center" style={{ color: "inherit" }}>{settings.phone}</a>
+                <a href={telHref(settings.phone)} onClick={callTap} className="inline-flex min-h-11 items-center" style={{ color: "inherit" }}>{settings.phone}</a>
               </p>
             )}
             {mail && (
               <p>
-                <a href={mail} onClick={stop} className="inline-flex min-h-11 items-center [overflow-wrap:anywhere]" style={{ color: "inherit" }}>{settings.email}</a>
+                <a href={mail} onClick={mailTap} className="inline-flex min-h-11 items-center [overflow-wrap:anywhere]" style={{ color: "inherit" }}>{settings.email}</a>
               </p>
             )}
           </div>

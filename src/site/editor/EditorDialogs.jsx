@@ -6,11 +6,14 @@ import DomainWizard from "./DomainWizard";
 import Checklist from "./Checklist";
 import GuidesDrawer from "./GuidesDrawer";
 import LookDialog from "./LookDialog";
+import { Modal } from "../../components/ui/Modal";
 import PageDialog from "./PageDialog";
+import ResultsCard from "./ResultsCard";
+import { RESULTS_BUTTON } from "./results";
 import SiteSettingsDialog from "./SiteSettingsDialog";
 
 // The editor's dialogs: the one that is open (dialog: "site", "look", "page", "add", "photos",
-// "history", "checklist", "guides" or "domain"), and the photo picker when a block or a setting asks for a photo.
+// "history", "checklist", "guides", "results" or "domain"), and the photo picker when a block or a setting asks for a photo.
 // checklist: what the "Get your site ready" panel shows and does (Checklist.jsx props).
 // requestForm: whether the business's request form is on (the editor got its link).
 // onDialog(name) opens another one in its place. onLookPreview(look or null) shows the look
@@ -161,6 +164,12 @@ export default function EditorDialogs({
         <Checklist {...checklist} siteUrl={site.url} published={site.published && !site.taken_down} takenDown={Boolean(site.taken_down)} onClose={onClose} />
       )}
       {dialog === "guides" && <GuidesDrawer domain={site.domain.available} onClose={onClose} />}
+      {dialog === "results" && (
+        <Modal title={RESULTS_BUTTON} onClose={onClose} size="lg" focusField={false}>
+          {/* The link to copy only works while the site is live. */}
+          <ResultsCard siteUrl={site.published && !site.taken_down ? site.url : null} ownAddress={Boolean(site.domain?.connected)} />
+        </Modal>
+      )}
       {/* Last, so it opens over a dialog that asked for a photo (the site's settings, for the logo). */}
       {picking && libraryReady && (
         <PhotoLibrary

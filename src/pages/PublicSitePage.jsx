@@ -131,7 +131,7 @@ export default function PublicSitePage({ preview = false, host = null, missing =
           </Link>
         </div>
       )}
-      <SiteView site={site} page={data.page} />
+      <SiteView site={site} page={data.page} preview={preview} />
     </>
   );
 }

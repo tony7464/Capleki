@@ -1,5 +1,5 @@
 // The public request form's values, its checks, and what it sends (pages/PublicRequestPage.jsx).
-import { emailLooksValid, phoneLooksValid } from "./requests";
+import { emailLooksValid, fieldErrors, phoneLooksValid } from "./requests";
 
 export const EMPTY_REQUEST = {
   name: "",
@@ -41,9 +41,12 @@ export function validateRequest(values, windows) {
 }
 
 // What the form sends. sms_consent is exactly the box: ticked or not.
-export function requestBody(values, { windows, photos, formToken }) {
+// cameFrom: "website" when the form is on the business's own website (QuoteForm.jsx), or
+// the request page was opened from a button on it (siteUtils.requestHref). Otherwise it is
+// left out, so what the request page sends is as before.
+export function requestBody(values, { windows, photos, formToken, cameFrom }) {
   const trimmed = (value) => value.trim() || null;
-  return {
+  const body = {
     name: values.name.trim(),
     phone: trimmed(values.phone),
     sms_consent: values.sms_consent === true,
@@ -57,6 +60,8 @@ export function requestBody(values, { windows, photos, formToken }) {
     website: values.website,
     form_token: formToken,
   };
+  if (cameFrom) body.came_from = cameFrom;
+  return body;
 }
 
 // What the page says when the form could not load: the server's own words after too many
@@ -64,4 +69,12 @@ export function requestBody(values, { windows, photos, formToken }) {
 export function loadFailedWords(error) {
   if (error?.status === 429 && error.message) return error.message;
   return "Check your connection and try again.";
+}
+
+// Whether the server refused a request for its came_from alone: a server from before
+// came_from (after a rollback) does not know it. The form then sends again without it.
+export function onlyCameFromRefused(err) {
+  if (err?.status !== 400) return false;
+  const fields = Object.keys(fieldErrors(err));
+  return fields.length === 1 && fields[0] === "came_from";
 }

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import ErrorMessage from "../components/ErrorMessage";
 import Loading from "../components/Loading";
 import Pagination from "../components/Pagination";
-import { RequestStatusBadge } from "../components/ui/Badge";
+import { Badge, RequestStatusBadge } from "../components/ui/Badge";
 import { ButtonLink } from "../components/ui/Button";
 import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/Feedback";
@@ -16,7 +16,7 @@ import { useAuth } from "../context/useAuth";
 import { usePaged, useUrlPage } from "../hooks";
 import { statusLabel } from "../utils/format";
 import { LIST_PAGE_SIZE } from "../utils/clients";
-import { REQUEST_STATUSES, formatReceived } from "../utils/requests";
+import { FROM_WEBSITE, REQUEST_STATUSES, formatReceived } from "../utils/requests";
 import { isOwner } from "../utils/roles";
 
 const FILTERS = [["", "All"], ...REQUEST_STATUSES.map((status) => [status, statusLabel(status)])];
@@ -31,9 +31,16 @@ function UnreadDot({ request }) {
   );
 }
 
+// A small tag on a request sent from the form on the business's own website
+// (came_from "website"). Requests from the request form page have none.
+export function FromWebsite({ request }) {
+  if (request.came_from !== "website") return null;
+  return <Badge tone="primary">{FROM_WEBSITE}</Badge>;
+}
+
 function RequestName({ request }) {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-2">
       <UnreadDot request={request} />
       <Link
         to={`/requests/${request.id}`}
@@ -41,6 +48,7 @@ function RequestName({ request }) {
       >
         {request.name}
       </Link>
+      <FromWebsite request={request} />
     </span>
   );
 }
@@ -96,6 +104,9 @@ function MobileCard({ request, timeZone }) {
       </div>
       <p className="mt-1 pl-4 text-sm text-fg">
         {request.service_type}
+        {request.came_from === "website" && (
+          <Badge tone="primary" className="ml-2 align-middle">{FROM_WEBSITE}</Badge>
+        )}
         {request.photo_count > 0 && (
           <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs text-muted">
             <CameraIcon className="h-3.5 w-3.5" />

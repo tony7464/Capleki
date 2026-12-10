@@ -3,7 +3,9 @@ import { BUSINESS_DETAILS } from "./hours";
 import { PANEL_NOTE } from "./panelStyles";
 
 // A block's choice between "My business details" and "Type them here", with a few lines
-// of help under it and a link to Business details. field: { label, options, notes }.
+// of help under it and a link to Business details. field: { label, options, notes, link }.
+// link: false leaves the link out, for a choice with help that is not about Business
+// details (how a request band asks: a link or the form on the page).
 // A block saved before it had this setting reads from the business, the first option.
 // The choices and the link are 44px tall on a phone, for a finger.
 export function SourceField({ field, name, id, value, onChange, readOnly }) {
@@ -31,9 +33,11 @@ export function SourceField({ field, name, id, value, onChange, readOnly }) {
         {field.notes.map((note) => (
           <p key={note} className={PANEL_NOTE}>{note}</p>
         ))}
-        <a href={BUSINESS_DETAILS} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-xs font-medium text-blue-700 underline max-md:min-h-11">
-          Open Business details
-        </a>
+        {field.link !== false && (
+          <a href={BUSINESS_DETAILS} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-xs font-medium text-blue-700 underline max-md:min-h-11">
+            Open Business details
+          </a>
+        )}
       </div>
     </FieldLabel>
   );

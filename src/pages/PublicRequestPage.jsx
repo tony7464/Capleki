@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { sentence } from "../utils/format";
 import { Input, Select, TextArea } from "../components/Field";
@@ -9,7 +9,7 @@ import RequestContactFields from "../components/RequestContactFields";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { CheckIcon, PlusIcon, XIcon } from "../components/ui/Icons";
-import { EMPTY_REQUEST, TRAP_FIELD, fieldValue, loadFailedWords, requestBody, validateRequest } from "../utils/requestForm";
+import { EMPTY_REQUEST, TRAP_FIELD, fieldValue, loadFailedWords, onlyCameFromRefused, requestBody, validateRequest } from "../utils/requestForm";
 import { MAX_NOTES, MAX_PREFERRED_WINDOWS, TIME_WINDOWS, fieldErrors, localToday } from "../utils/requests";
 
 const FALLBACK_TITLE = "Request a service";
@@ -143,28 +143,25 @@ function PreferredWindows({ rows, onChange, error, disabled }) {
 
 export default function PublicRequestPage() {
   const { token } = useParams();
-  return <PublicRequest key={token} token={token} />;
+  // Opened from a button on the business's website (siteUtils.requestHref adds "from=website"):
+  // the request is sent with came_from "website", so it counts in the owner's website Results.
+  const [params] = useSearchParams();
+  const cameFrom = params.get("from") === "website" ? "website" : undefined;
+  return <PublicRequest key={token} token={token} cameFrom={cameFrom} />;
 }
 
-function PublicRequest({ token }) {
+function PublicRequest({ token, cameFrom }) {
   // status: loading | missing | closed | open | sent | failed
   const [status, setStatus] = useState("loading");
   const [form, setForm] = useState(null);
-  const [values, setValues] = useState(EMPTY_REQUEST);
-  const [windows, setWindows] = useState([]);
-  const [photos, setPhotos] = useState([]);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [blockedUntil, setBlockedUntil] = useState(0);
+  // What was sent, for the thanks ("by phone or email").
+  const [sent, setSent] = useState(EMPTY_REQUEST);
+  // Bumped by "Send another request", so the form starts empty again.
+  const [round, setRound] = useState(0);
   // Why the form could not load, when the server said (a wait after too many tries).
   const [loadError, setLoadError] = useState(null);
-  const loadedAt = useRef(0);
-  const formRef = useRef(null);
 
   const applyForm = useCallback((data) => {
-    loadedAt.current = Date.now();
     setForm(data);
     setStatus(data.accepting ? "open" : "closed");
   }, []);
@@ -207,115 +204,9 @@ function PublicRequest({ token }) {
     };
   }, [form?.business_name]);
 
-  // After a 429, keep Send off until the wait is over.
-  useEffect(() => {
-    if (!blockedUntil) return undefined;
-    const id = setTimeout(() => setBlockedUntil(0), Math.max(0, blockedUntil - Date.now()));
-    return () => clearTimeout(id);
-  }, [blockedUntil]);
-
-  function setValue(name) {
-    return (event) => {
-      const value = fieldValue(event);
-      setValues((current) => ({ ...current, [name]: value }));
-      setErrors((current) => {
-        if (!current[name] && !(current.contact && (name === "phone" || name === "email"))) return current;
-        const next = { ...current, [name]: undefined };
-        if (name === "phone" || name === "email") next.contact = undefined;
-        return next;
-      });
-    };
-  }
-
-  // Check one field when the person leaves it, so mistakes show before Send.
-  function checkField(name) {
-    return () => {
-      // Empty fields are only flagged on Send, so tabbing past one is not an error.
-      if (!values[name].trim()) return;
-      const found = validateRequest(values, windows);
-      setErrors((current) => ({ ...current, [name]: found[name] }));
-    };
-  }
-
-  function focusFirstError(found) {
-    const first = FIELD_ORDER.find((key) => found[key]);
-    if (!first) return;
-    const name = first === "contact" ? "phone" : first;
-    const element = formRef.current?.querySelector(`[name="${name}"]`);
-    element?.focus();
-  }
-
-  async function submit(event) {
-    event.preventDefault();
-    setFormError(null);
-    setNotice(null);
-    const found = validateRequest(values, windows);
-    if (Object.values(found).some(Boolean)) {
-      setErrors(found);
-      focusFirstError(found);
-      return;
-    }
-    setErrors({});
-    setSubmitting(true);
-    try {
-      await waitForMinimumTime(loadedAt.current);
-      await api(`/api/public/requests/${encodeURIComponent(token)}`, {
-        method: "POST",
-        skipAuth: true,
-        body: requestBody(values, { windows, photos, formToken: form.form_token }),
-      });
-      // 201 (saved) and 202 both mean "sent" here.
-      photos.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
-      setStatus("sent");
-      window.scrollTo({ top: 0 });
-    } catch (err) {
-      handleError(err);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleError(err) {
-    const found = fieldErrors(err);
-    if (err.status === 429) {
-      setBlockedUntil(Date.now() + (err.retryAfter || 60) * 1000);
-      setFormError(err.message);
-      return;
-    }
-    if (err.status === 404) {
-      // The form was turned off or its link replaced while this page was open.
-      await load();
-      return;
-    }
-    if (err.status === 413) {
-      setErrors({ photos: found.body || "The photos are too large. Remove one or two and try again." });
-      return;
-    }
-    if (found.form_token) {
-      // An old form: get a fresh one, keep everything typed, and ask to send again.
-      const fresh = await load();
-      if (fresh?.accepting) setNotice("This form had been open a long time, so it was refreshed. Press Send request again.");
-      return;
-    }
-    if (err.status === 400 && Object.keys(found).length) {
-      const known = Object.fromEntries(FIELD_ORDER.filter((key) => found[key]).map((key) => [key, found[key]]));
-      setErrors(known);
-      const other = Object.entries(found).filter(([key]) => !FIELD_ORDER.includes(key));
-      if (other.length) setFormError(other.map(([, message]) => message).join(" "));
-      else setFormError("Please fix the highlighted fields.");
-      focusFirstError(known);
-      return;
-    }
-    setFormError(err.status ? err.message : "Could not send. Check your connection and try again.");
-  }
-
   async function sendAnother() {
-    setValues(EMPTY_REQUEST);
-    setWindows([]);
-    setPhotos([]);
-    setErrors({});
-    setFormError(null);
-    setNotice(null);
+    setSent(EMPTY_REQUEST);
+    setRound((value) => value + 1);
     setStatus("loading");
     await load();
   }
@@ -367,7 +258,7 @@ function PublicRequest({ token }) {
         <StatusCard icon={CheckIcon} tone="success" title="Thanks, your request was sent">
           <p>
             {form?.business_name || "The business"} will get back to you
-            {values.email.trim() && values.phone.trim() ? " by phone or email" : values.email.trim() ? " by email" : " by phone"}{" "}
+            {sent.email.trim() && sent.phone.trim() ? " by phone or email" : sent.email.trim() ? " by email" : " by phone"}{" "}
             soon.
           </p>
           <Button className="mt-5" variant="secondary" onClick={sendAnother}>
@@ -378,16 +269,173 @@ function PublicRequest({ token }) {
     );
   }
 
-  const sendDisabled = submitting || blockedUntil > 0;
-
   return (
     <Shell title={<BusinessHeading name={form.business_name} subtitle="Tell us about the job and we will get back to you." />}>
-      <form
-        ref={formRef}
-        onSubmit={submit}
-        noValidate
-        className="space-y-5 rounded-2xl border border-border bg-surface p-4 shadow-card sm:p-6"
-      >
+      <RequestForm
+        key={round}
+        token={token}
+        form={form}
+        cameFrom={cameFrom}
+        onReload={load}
+        onSent={(values) => {
+          setSent(values);
+          setStatus("sent");
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    </Shell>
+  );
+}
+
+// The request form itself: on the request page above, and on a business's own website
+// (site/QuoteForm.jsx), so both ask for the same things in the same words, with the same
+// box for consent to texts.
+// token: the form's link token. form: what GET /api/public/requests/<token> gave
+// ({ business_name, service_types, form_token }); its time is when the form loaded, for the
+// server's too-fast check. onReload() loads the form again and answers its new data (or null)
+// after the server says it changed. onSent(values) is told what was sent.
+// cameFrom: "website" from the business's website. demo: drawn to look at only (the website
+// editor and the owner's preview): nothing can be typed or sent.
+// className: the form's box. sendStyle: the Send button's colors and corners (a website's own).
+export function RequestForm({ token, form, onReload, onSent, cameFrom, demo = false, className, sendStyle }) {
+  const [values, setValues] = useState(EMPTY_REQUEST);
+  const [windows, setWindows] = useState([]);
+  const [photos, setPhotos] = useState([]);
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [blockedUntil, setBlockedUntil] = useState(0);
+  const loadedAt = useRef(0);
+  const formRef = useRef(null);
+
+  // A newly loaded form starts the too-fast clock again.
+  useEffect(() => {
+    loadedAt.current = Date.now();
+  }, [form]);
+
+  // After a 429, keep Send off until the wait is over.
+  useEffect(() => {
+    if (!blockedUntil) return undefined;
+    const id = setTimeout(() => setBlockedUntil(0), Math.max(0, blockedUntil - Date.now()));
+    return () => clearTimeout(id);
+  }, [blockedUntil]);
+
+  function setValue(name) {
+    return (event) => {
+      const value = fieldValue(event);
+      setValues((current) => ({ ...current, [name]: value }));
+      setErrors((current) => {
+        if (!current[name] && !(current.contact && (name === "phone" || name === "email"))) return current;
+        const next = { ...current, [name]: undefined };
+        if (name === "phone" || name === "email") next.contact = undefined;
+        return next;
+      });
+    };
+  }
+
+  // Check one field when the person leaves it, so mistakes show before Send.
+  function checkField(name) {
+    return () => {
+      // Empty fields are only flagged on Send, so tabbing past one is not an error.
+      if (!values[name].trim()) return;
+      const found = validateRequest(values, windows);
+      setErrors((current) => ({ ...current, [name]: found[name] }));
+    };
+  }
+
+  function focusFirstError(found) {
+    const first = FIELD_ORDER.find((key) => found[key]);
+    if (!first) return;
+    const name = first === "contact" ? "phone" : first;
+    const element = formRef.current?.querySelector(`[name="${name}"]`);
+    element?.focus();
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (demo) return;
+    setFormError(null);
+    setNotice(null);
+    const found = validateRequest(values, windows);
+    if (Object.values(found).some(Boolean)) {
+      setErrors(found);
+      focusFirstError(found);
+      return;
+    }
+    setErrors({});
+    setSubmitting(true);
+    const send = (from) =>
+      api(`/api/public/requests/${encodeURIComponent(token)}`, {
+        method: "POST",
+        skipAuth: true,
+        body: requestBody(values, { windows, photos, formToken: form.form_token, cameFrom: from }),
+      });
+    try {
+      await waitForMinimumTime(loadedAt.current);
+      try {
+        await send(cameFrom);
+      } catch (err) {
+        // A server from before came_from refuses it as unknown. Send again without it, so the
+        // request still lands (it is then not marked as from the website).
+        if (!cameFrom || !onlyCameFromRefused(err)) throw err;
+        await send(undefined);
+      }
+      // 201 (saved) and 202 both mean "sent" here.
+      photos.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+      onSent(values);
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleError(err) {
+    const found = fieldErrors(err);
+    if (err.status === 429) {
+      setBlockedUntil(Date.now() + (err.retryAfter || 60) * 1000);
+      setFormError(err.message);
+      return;
+    }
+    if (err.status === 404) {
+      // The form was turned off or its link replaced while this page was open.
+      await onReload();
+      return;
+    }
+    if (err.status === 413) {
+      setErrors({ photos: found.body || "The photos are too large. Remove one or two and try again." });
+      return;
+    }
+    if (found.form_token) {
+      // An old form: get a fresh one, keep everything typed, and ask to send again.
+      const fresh = await onReload();
+      if (fresh?.accepting) setNotice("This form had been open a long time, so it was refreshed. Press Send request again.");
+      return;
+    }
+    if (err.status === 400 && Object.keys(found).length) {
+      const known = Object.fromEntries(FIELD_ORDER.filter((key) => found[key]).map((key) => [key, found[key]]));
+      setErrors(known);
+      const other = Object.entries(found).filter(([key]) => !FIELD_ORDER.includes(key));
+      if (other.length) setFormError(other.map(([, message]) => message).join(" "));
+      else setFormError("Please fix the highlighted fields.");
+      focusFirstError(known);
+      return;
+    }
+    setFormError(err.status ? err.message : "Could not send. Check your connection and try again.");
+  }
+
+  const sendDisabled = demo || submitting || blockedUntil > 0;
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={submit}
+      noValidate
+      className={className || "space-y-5 rounded-2xl border border-border bg-surface p-4 shadow-card sm:p-6"}
+    >
+      {/* demo: every box is there to see, and none can be used. */}
+      <fieldset disabled={demo} className="min-w-0 space-y-5">
         <Section title="Your details">
           <Input
             label="Name"
@@ -432,7 +480,7 @@ function PublicRequest({ token }) {
             <option value="" disabled>
               Pick a service
             </option>
-            {form.service_types.map((service) => (
+            {(form.service_types || []).map((service) => (
               <option key={service} value={service}>{service}</option>
             ))}
           </Select>
@@ -446,7 +494,7 @@ function PublicRequest({ token }) {
               setErrors((current) => ({ ...current, preferred_windows: undefined }));
             }}
             error={errors.preferred_windows}
-            disabled={submitting}
+            disabled={submitting || demo}
           />
           <Input
             label={<Optional label="Other timing" />}
@@ -476,43 +524,42 @@ function PublicRequest({ token }) {
               setErrors((current) => ({ ...current, photos: undefined }));
             }}
             error={errors.photos}
-            disabled={submitting}
+            disabled={submitting || demo}
           />
         </Section>
+      </fieldset>
 
-        {/* A trap for bots: hidden from people and screen readers, never focused. Its name and
-            label are made up, so autofill and password managers leave it alone (TRAP_FIELD). */}
-        <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
-          <label>
-            {TRAP_FIELD.label}
-            <input
-              type="text"
-              name={TRAP_FIELD.name}
-              id={TRAP_FIELD.name}
-              tabIndex={-1}
-              autoComplete="off"
-              value={values.website}
-              onChange={setValue("website")}
-            />
-          </label>
-        </div>
+      {/* A trap for bots: hidden from people and screen readers, never focused. Its name and
+          label are made up, so autofill and password managers leave it alone (TRAP_FIELD). */}
+      <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
+        <label>
+          {TRAP_FIELD.label}
+          <input
+            type="text"
+            name={TRAP_FIELD.name}
+            tabIndex={-1}
+            autoComplete="off"
+            value={values.website}
+            onChange={setValue("website")}
+          />
+        </label>
+      </div>
 
-        {notice && <Alert tone="info">{notice}</Alert>}
-        {formError && <Alert tone="danger">{formError}</Alert>}
-        <Button type="submit" size="lg" block disabled={sendDisabled}>
-          {submitting ? (
-            <>
-              <Spinner className="h-4 w-4 text-current" />
-              Sending…
-            </>
-          ) : (
-            "Send request"
-          )}
-        </Button>
-        <p className="text-center text-xs text-muted">
-          {sentence(`Your details go only to ${form.business_name || "this business"}`)}
-        </p>
-      </form>
-    </Shell>
+      {notice && <Alert tone="info">{notice}</Alert>}
+      {formError && <Alert tone="danger">{formError}</Alert>}
+      <Button type="submit" size="lg" block disabled={sendDisabled} style={sendStyle}>
+        {submitting ? (
+          <>
+            <Spinner className="h-4 w-4 text-current" />
+            Sending…
+          </>
+        ) : (
+          "Send request"
+        )}
+      </Button>
+      <p className="text-center text-xs text-muted">
+        {sentence(`Your details go only to ${form.business_name || "this business"}`)}
+      </p>
+    </form>
   );
 }

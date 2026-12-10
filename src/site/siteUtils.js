@@ -300,9 +300,37 @@ export function resolveLink(link, site) {
   const call = telHref(site.settings.phone);
   if (action === "call") return call ? { href: call, internal: false } : null;
   // "request": the business's request form, or a call when it has no form.
-  const form = safeHref(site.request_url);
+  const form = requestHref(site);
   if (form) return { href: form, internal: false };
   return call ? { href: call, internal: false } : null;
+}
+
+// The marker on links from a website to its request form page. The page sends it on as
+// came_from "website", so a request made that way counts as one from the site in the owner's
+// Results, the same as one sent with the form drawn on the site. It says only where the
+// visitor came from, nothing about who they are.
+export const WEBSITE_MARK = "from=website";
+
+// The link from a website to its business's request form page (request_url, marked as coming
+// from the site), or null when the business has no request form.
+export function requestHref(site) {
+  const form = safeHref(site?.request_url);
+  if (!form) return null;
+  return `${form}${form.includes("?") ? "&" : "?"}${WEBSITE_MARK}`;
+}
+
+// The token of the business's request form, from its link (request_url, ".../request/<token>"),
+// for the form drawn on the site itself (QuoteForm.jsx). null when there is no form.
+export function requestToken(requestUrl) {
+  const href = safeHref(requestUrl);
+  const found = href && /\/request\/([A-Za-z0-9_-]+)\/?$/.exec(href);
+  return found ? found[1] : null;
+}
+
+// What the form on the site says once a request is sent. name: the business's name.
+export function quoteThanks(name) {
+  const who = typeof name === "string" && name.trim() ? name.trim() : "We";
+  return `Thanks. ${who} got your request and will be in touch.`;
 }
 
 // For the editor: why a button has nowhere to go, in words the owner can act on.

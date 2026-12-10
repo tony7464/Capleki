@@ -9,6 +9,7 @@ import { addressOf } from "./editorBits";
 import { CHECKLIST_BUTTON } from "./checklistItems";
 import { GUIDES_TITLE } from "../guides";
 import LiveState from "./LiveState";
+import { RESULTS_BUTTON } from "./results";
 import { AGAIN } from "./tour";
 
 // The bar over the editor: back to the app, the page picker, the tools, and where the site is.
@@ -47,6 +48,8 @@ export default function EditorBar({ site, page, status, liveInHeader, libraryRea
           </Badge>
         )}
       </Button>
+      {/* What the site did: visits, calls tapped, requests and jobs won (ResultsCard.jsx). */}
+      <Button variant="ghost" size="sm" onClick={() => onDialog("results")}>{RESULTS_BUTTON}</Button>
       <Button variant="ghost" size="sm" onClick={() => onDialog("guides")}>{GUIDES_TITLE}</Button>
       {onTour && (
         <Button variant="ghost" size="sm" onClick={onTour} title={AGAIN}>

@@ -239,7 +239,7 @@ test("the phone bar shows Call and Get a quote only where they lead somewhere", 
   // Both: Call dials the number; the quote button opens the request form with the header button's words.
   const both = await bar({});
   assert.match(both, /<a href="tel:5552013344"[^>]*><span class="truncate">Call<\/span><\/a>/);
-  assert.match(both, /<a href="https:\/\/capleki\.com\/request\/abc123" target="_blank" rel="noopener noreferrer"[^>]*><span class="truncate">Get a quote<\/span><\/a>/);
+  assert.match(both, /<a href="https:\/\/capleki\.com\/request\/abc123\?from=website" target="_blank" rel="noopener noreferrer"[^>]*><span class="truncate">Get a quote<\/span><\/a>/);
   // Fixed to the bottom of phones only, above the iPhone's home bar, with room left under the footer.
   assert.match(both, /data-call-bar="" class="[^"]*sm:hidden fixed inset-x-0 bottom-0/);
   assert.match(both, /padding-bottom:calc\(0\.75rem \+ env\(safe-area-inset-bottom\)\)/);

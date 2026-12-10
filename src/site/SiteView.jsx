@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import BlockBoundary from "./BlockBoundary";
 import * as blocks from "./blocks";
+import { countHit } from "./countHit";
 import { businessBlocks, pageCovers } from "./hours";
 import { SiteContext } from "./SiteContext";
 import SiteFrame from "./SiteFrame";
@@ -53,16 +54,28 @@ function Blocks({ list, main }) {
 
 // One page of a business's website as visitors see it, drawn from the data the API gives
 // (GET /api/public/sites/<slug>). It does not load the editor.
-export default function SiteView({ site, page }) {
+// preview: the owner's preview of their drafts (PublicSitePage), which is never counted.
+export default function SiteView({ site, page, preview = false }) {
   // covers: what the page's Hours and ServiceArea blocks show, so the Contact block does not show it again.
+  // pageId: the page's id, for its visit and tap counts (countHit.js).
   const value = useMemo(
     () => ({
       site: { ...site, settings: withDefaults(site.settings, site.name) },
       editing: false,
+      preview: Boolean(preview),
+      pageId: page.id,
       covers: pageCovers(businessBlocks(page.data?.content), site),
     }),
-    [site, page],
+    [site, page, preview],
   );
+  // One visit each time a page is shown. The same page drawn again (with fresh data, or by
+  // React's own second run in development) is not counted twice in a row.
+  const counted = useRef(null);
+  useEffect(() => {
+    const key = `${value.site.slug}/${value.pageId}`;
+    if (counted.current === key) return;
+    if (countHit(value, "view")) counted.current = key;
+  }, [value]);
   return (
     <SiteContext.Provider value={value}>
       <SiteFrame current={page.slug}>

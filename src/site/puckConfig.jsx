@@ -8,6 +8,7 @@ import SiteFrame from "./SiteFrame";
 import { SourceField } from "./sourceField";
 import { SeoDescriptionField, SeoTitleField, SharePhotoField } from "./editor/SearchPreview";
 import { SEARCH_PANEL } from "./seo";
+import { MAX_PHOTOS } from "../utils/requests";
 
 // The editor's list of blocks: for each one, the settings an owner can change (fields),
 // what a new one starts with (defaultProps), and the component that draws it. The same
@@ -58,6 +59,15 @@ const CREDENTIAL_LABELS = ["License", "Insured", "Bonded", "Warranty"];
 const drawSource = (props) => <SourceField {...props} />;
 // Said under both "where this comes from" choices.
 const LIVE_NOTE = "Changes in Business details show on your live site right away.";
+
+// How a request band asks for a request: a button to the request form page (every band
+// saved before this choice), or the form itself on the page (site/QuoteForm.jsx).
+const ASK_LABEL = "How visitors ask";
+// "Button words" of a band set to show the form: the button is shown only when the form is not.
+const FORM_BUTTON_LABEL = "Button words, when the form cannot show";
+const ASK_CHOICES = { link: "Open the request form page", form: "Show the form on this page" };
+// The photo limit is the request form's own (MAX_PHOTOS), so the help never says another number.
+const ASK_NOTE = `The form takes name, phone, address, what they need and up to ${MAX_PHOTOS} photos. It lands in your Requests.`;
 
 // A block's choice between reading Settings, Business details and typing it in the block.
 // A custom field (for the help and the link under it) with the format's own options.
@@ -433,11 +443,27 @@ export function buildConfig({ pages, current, lookOnly = false }) {
         fields: {
           title: { type: "text", label: "Headline" },
           text: { type: "textarea", label: "Words under it" },
+          mode: {
+            type: "custom",
+            label: ASK_LABEL,
+            options: choices("RequestQuote", "mode", ASK_CHOICES),
+            notes: [ASK_NOTE],
+            link: false,
+            render: drawSource,
+          },
           buttonLabel: { type: "text", label: "Button words" },
+        },
+        // The form has its own Send button. The band's button still shows while the form
+        // loads, when it cannot load, and when the request form is turned off, so its words
+        // stay here, named for when they are used.
+        resolveFields: (data, { fields }) => {
+          if (data.props?.mode !== "form") return fields;
+          return { ...fields, buttonLabel: { ...fields.buttonLabel, label: FORM_BUTTON_LABEL } };
         },
         defaultProps: {
           title: "Ready to get started?",
           text: "Send us a few details and we will be in touch.",
+          mode: "link",
           buttonLabel: "Request a quote",
         },
         render: draw(blocks.RequestQuote),

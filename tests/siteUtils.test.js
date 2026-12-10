@@ -56,8 +56,8 @@ test("a button goes where its action says, or nowhere", () => {
     request_url: "https://crewjobtrack.com/request/abc",
     settings: { phone: "(402) 555-0101", email: "ann@example.com" },
   };
-  assert.deepEqual(resolveLink({ action: "request" }, site), { href: "https://crewjobtrack.com/request/abc", internal: false });
-  assert.deepEqual(resolveLink({}, site), { href: "https://crewjobtrack.com/request/abc", internal: false });
+  assert.deepEqual(resolveLink({ action: "request" }, site), { href: "https://crewjobtrack.com/request/abc?from=website", internal: false });
+  assert.deepEqual(resolveLink({}, site), { href: "https://crewjobtrack.com/request/abc?from=website", internal: false });
   assert.deepEqual(resolveLink({ action: "call" }, site), { href: "tel:4025550101", internal: false });
   assert.deepEqual(resolveLink({ action: "email" }, site), { href: "mailto:ann@example.com", internal: false });
   assert.deepEqual(resolveLink({ action: "page", page: "about" }, site), { href: "/site/ann-co/about", internal: true });

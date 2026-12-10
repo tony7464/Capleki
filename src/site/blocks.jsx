@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../api";
 import { cx } from "../components/ui/styles";
+import { onLinkClick, tapKind } from "./countHit";
 import { BUSINESS_DETAILS, hoursShown, mapLink, openState, openWords, townsShown, visitorZone, weekRows, zoneName } from "./hours";
 import RichText from "./RichText";
 import { useSite } from "./SiteContext";
 import { isExampleService } from "./trades";
-import { HEADING_CLASS, linkProblem, mailHref, paragraphs, photoPath, priceText, resolveLink, telHref } from "./siteUtils";
+import { HEADING_CLASS, linkProblem, mailHref, paragraphs, photoPath, priceText, requestToken, resolveLink, telHref } from "./siteUtils";
+
+// The request form drawn on the page (RequestQuote with mode "form"). Loaded only by a page
+// that has one, so other pages stay as light as before.
+const QuoteForm = lazy(() => import("./QuoteForm"));
 
 // The blocks a business's website is made of. Each one draws plain data (see
 // server/site_content.py): every piece of text is printed as text, and a link is only
@@ -67,8 +72,10 @@ function Card({ children }) {
 
 // A button that goes where its action says. In the editor it goes nowhere; on the live
 // site a button with nowhere to go is left out, and the editor says so beside it.
+// A tap on a phone number, an email address or the request form is counted (countHit.js).
 export function SiteButton({ link, label, variant = "solid", onBrand = false }) {
-  const { site, editing } = useSite();
+  const context = useSite();
+  const { site, editing } = context;
   const target = resolveLink(link, site);
   if (!label || (!target && !editing)) return null;
   const style =
@@ -106,7 +113,13 @@ export function SiteButton({ link, label, variant = "solid", onBrand = false }) 
   }
   const web = /^https?:/i.test(target.href);
   return (
-    <a href={target.href} className={className} style={style} {...(web ? { target: "_blank", rel: OUTSIDE_LINK } : {})}>
+    <a
+      href={target.href}
+      onClick={onLinkClick(context, tapKind(target.href, site))}
+      className={className}
+      style={style}
+      {...(web ? { target: "_blank", rel: OUTSIDE_LINK } : {})}
+    >
       {label}
     </a>
   );
@@ -579,13 +592,13 @@ function ContactLine({ label, children }) {
 // covers (SiteContext): which of these lines an Hours or ServiceArea block on the same page
 // already shows. Those lines are hidden, so nothing shows twice. The editor says why.
 export function Contact({ title, text, hours, area }) {
-  const { site, editing, covers } = useSite();
+  const context = useSite();
+  const { site, editing, covers } = context;
   const hoursElsewhere = Boolean(hours && covers?.hours);
   const areaElsewhere = Boolean(area && covers?.area);
   const { phone, email } = site.settings;
   const call = telHref(phone);
   const mail = mailHref(email);
-  const stop = editing ? (event) => event.preventDefault() : undefined;
   return (
     <Section narrow>
       <Title>{title}</Title>
@@ -594,12 +607,12 @@ export function Contact({ title, text, hours, area }) {
         <dl className="grid gap-5 sm:grid-cols-2">
           {call && (
             <ContactLine label="Phone">
-              <a href={call} onClick={stop} className="font-semibold" style={{ color: "var(--site-accent)" }}>{phone}</a>
+              <a href={call} onClick={onLinkClick(context, "call")} className="font-semibold" style={{ color: "var(--site-accent)" }}>{phone}</a>
             </ContactLine>
           )}
           {mail && (
             <ContactLine label="Email">
-              <a href={mail} onClick={stop} className="font-semibold [overflow-wrap:anywhere]" style={{ color: "var(--site-accent)" }}>{email}</a>
+              <a href={mail} onClick={onLinkClick(context, "email")} className="font-semibold [overflow-wrap:anywhere]" style={{ color: "var(--site-accent)" }}>{email}</a>
             </ContactLine>
           )}
           {hours && !hoursElsewhere && <ContactLine label="Hours">{hours}</ContactLine>}
@@ -655,7 +668,8 @@ function OpenNow({ week, timeZone }) {
 // Opening hours: from Settings, Business details (read live, like the price book's
 // services, so a change there shows without Publish), or typed in the block.
 export function Hours({ title, source = "business", custom, show_open_now = "yes", emergency_note }) {
-  const { site, editing } = useSite();
+  const context = useSite();
+  const { site, editing } = context;
   const fromBusiness = source !== "custom";
   const shown = hoursShown({ source, custom }, site);
   const business = fromBusiness ? site.business : null;
@@ -704,7 +718,7 @@ export function Hours({ title, source = "business", custom, show_open_now = "yes
       {emergency && (
         <p className="mt-4 text-base font-semibold">
           Emergency calls:{" "}
-          <a href={call} onClick={editing ? (event) => event.preventDefault() : undefined} style={{ color: "var(--site-accent)" }}>
+          <a href={call} onClick={onLinkClick(context, "call")} style={{ color: "var(--site-accent)" }}>
             {phone}
           </a>
         </p>
@@ -850,14 +864,54 @@ function EditorOnly({ children }) {
   return editing ? children : null;
 }
 
-export function RequestQuote({ title, text, buttonLabel }) {
-  const { site, editing } = useSite();
+// The heading of a request band that shows the form, when its own was left empty: a form
+// always has a heading, so visitors and screen readers know what it is for.
+const FORM_TITLE = "Ask for a quote";
+// Said in the editor over a band set to show the form while the business's request form is
+// turned off: the band shows its button instead, so the owner knows why.
+export const FORM_OFF_NOTE = "Your request form is turned off, so this shows a button. Turn it on under Settings to show the form here.";
+
+// mode: "link" (a button to the request form page, as every band had before) or "form" (the
+// form itself on the page). A band saved before it had the choice is a link.
+export function RequestQuote({ title, text, buttonLabel, mode = "link" }) {
+  const { site, editing, preview } = useSite();
+  // The form needs the business's request form; without it the band is a link, as before.
+  const token = mode === "form" ? requestToken(site.request_url) : null;
+  if (token) {
+    // The band's own button stands in while the form loads, or when it cannot be used.
+    const fallback = <SiteButton link={{ action: "request" }} label={buttonLabel || "Request a quote"} onBrand />;
+    return (
+      <Section tone="brand" narrow>
+        <div className="text-center">
+          <h2 className={cx(HEADING, "text-2xl sm:text-3xl")}>{title || FORM_TITLE}</h2>
+          {text && <p className="mt-3 whitespace-pre-line text-lg opacity-90">{text}</p>}
+        </div>
+        <div className="mt-6 text-left">
+          <Suspense
+            fallback={
+              <div className="text-center">
+                <p className="text-base opacity-90">Loading the form…</p>
+                <div className="mt-4">{fallback}</div>
+              </div>
+            }
+          >
+            <QuoteForm token={token} site={site} demo={Boolean(editing || preview)} fallback={fallback} />
+          </Suspense>
+        </div>
+      </Section>
+    );
+  }
   // A band asking for a request, with nowhere for its button to go (no request form and no
   // phone): left out of the live site. The editor still shows it, with its button marked.
   // A band whose button words were cleared on purpose still shows, as a headline and text.
   if (!editing && buttonLabel && !resolveLink({ action: "request" }, site)) return null;
   return (
     <Section tone="brand" narrow>
+      {mode === "form" && (
+        <EditorOnly>
+          <p className="mb-4 rounded-md bg-black/70 px-3 py-2 text-center text-sm font-medium text-white">{FORM_OFF_NOTE}</p>
+        </EditorOnly>
+      )}
       <div className="text-center">
         {/* An emptied headline leaves no empty heading behind (it took no room, so nothing moves). */}
         {title && <h2 className={cx(HEADING, "text-2xl sm:text-3xl")}>{title}</h2>}

@@ -11,7 +11,10 @@
    hi-vis lime accent for the moments that should pop. */
 /* .editor-light: the website editor (Puck) is drawn in light colours only, so in the dark
    theme its area keeps the light values here; otherwise its text inherits the dark theme's
-   pale text on Puck's white panels and can hardly be read. */
+   pale text on Puck's white panels and can hardly be read.
+   .site-light: the same for the request form on a light business website (site/QuoteForm.jsx),
+   which follows the website's own light or dark look, not the app's theme. */
+.dark .site-light,
 .dark .editor-light,
 :root {
   color-scheme: light;

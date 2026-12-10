@@ -12,6 +12,8 @@ const WINDOW_LABELS = Object.fromEntries(TIME_WINDOWS);
 // Same limits as the server.
 export const MAX_PREFERRED_WINDOWS = 3;
 export const MAX_PHOTOS = 5;
+// The tag on a request sent from the form on the business's own website (came_from "website").
+export const FROM_WEBSITE = "From your website";
 export const MAX_NOTES = 2000;
 
 // "Thu, Nov 5 · Morning".

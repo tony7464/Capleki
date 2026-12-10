@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import BusinessHealthCard from "../components/BusinessHealthCard";
@@ -8,6 +8,7 @@ import Loading from "../components/Loading";
 import TryAgain from "../components/TryAgain";
 import TextingAlert from "../components/TextingAlert";
 import TeamSchedule from "../components/calendar/TeamSchedule";
+import ResultsCard from "../site/editor/ResultsCard";
 import { ButtonLink } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { CountUp, TiltCard } from "../components/ui/Motion";
@@ -203,6 +204,7 @@ export default function DashboardPage() {
         />
       </Card>
       {data.visits_to_price?.length > 0 && <VisitsToPrice visits={data.visits_to_price} />}
+      <WebsiteResults />
       <BusinessHealthCard />
       <section>
         <SectionHeader
@@ -276,4 +278,21 @@ function VisitsToPrice({ visits }) {
       </ul>
     </section>
   );
+}
+
+// What the business's website did (ResultsCard), only while it is live. A business with no
+// website, or one that is not live, sees nothing here.
+export function WebsiteResults({ load = api }) {
+  const [site, setSite] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    load("/api/site")
+      .then((answer) => !cancelled && setSite(answer?.site || null))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [load]);
+  if (!site?.published || site.taken_down) return null;
+  return <ResultsCard siteUrl={site.url} ownAddress={Boolean(site.domain?.connected)} load={load} />;
 }
