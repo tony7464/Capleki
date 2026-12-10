@@ -56,6 +56,18 @@
       },
       "columns": { "kind": "choice", "values": [2, 3, 4] }
     },
+    "BeforeAfter": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "max": 6,
+        "item": {
+          "before": { "kind": "image" },
+          "after": { "kind": "image" },
+          "caption": { "kind": "text" }
+        }
+      }
+    },
     "Services": {
       "title": { "kind": "text" },
       "intro": { "kind": "text" },
@@ -110,6 +122,49 @@
       "text": { "kind": "text" },
       "hours": { "kind": "text" },
       "area": { "kind": "text" }
+    },
+    "Hours": {
+      "title": { "kind": "text" },
+      "source": { "kind": "choice", "values": ["business", "custom"] },
+      "custom": { "kind": "text" },
+      "show_open_now": { "kind": "choice", "values": ["yes", "no"] },
+      "emergency_note": { "kind": "text" }
+    },
+    "ServiceArea": {
+      "title": { "kind": "text" },
+      "intro": { "kind": "text" },
+      "source": { "kind": "choice", "values": ["business", "custom"] },
+      "towns": {
+        "kind": "list",
+        "item": {
+          "name": { "kind": "text" }
+        }
+      },
+      "maps_link": { "kind": "choice", "values": ["yes", "no"] }
+    },
+    "Team": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "max": 12,
+        "item": {
+          "name": { "kind": "text" },
+          "role": { "kind": "text" },
+          "photo": { "kind": "image" },
+          "text": { "kind": "text" }
+        }
+      }
+    },
+    "Credentials": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "max": 8,
+        "item": {
+          "label": { "kind": "text" },
+          "text": { "kind": "text" }
+        }
+      }
     },
     "Button": {
       "label": { "kind": "text" },

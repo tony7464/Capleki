@@ -15,8 +15,11 @@ function Thumb({ id, known, small = false }) {
   return <img src={apiUrl(photoPath(id, "thumb"))} alt="" className={`${size} shrink-0 rounded-lg object-cover`} />;
 }
 
-// A block's setting that holds one photo of the site's: shows it, and opens the site's photos to pick another.
-export function PhotoField({ field, value, onChange, readOnly }) {
+// One photo of the site's: shows it, and opens the site's photos to pick another. With no
+// label of its own: PhotoField puts one around it, and a list item (listField.jsx) its own.
+// what: added to the buttons' screen-reader names, such as "Pick a photo: before, pair 1".
+// tall: buttons 44px tall on a phone, for a finger.
+export function PhotoPick({ value, onChange, readOnly, what = "", tall = false }) {
   const photos = usePhotos();
   const known = typeof value === "string" && photos.images.some((image) => image.id === value);
 
@@ -25,21 +28,30 @@ export function PhotoField({ field, value, onChange, readOnly }) {
     if (picked?.length) onChange(picked[0]);
   }
 
+  const button = tall ? `${PANEL_BUTTON} max-md:h-11` : PANEL_BUTTON;
+  const quiet = tall ? `${PANEL_QUIET} max-md:h-11` : PANEL_QUIET;
+  return (
+    <div className="flex items-center gap-3">
+      <Thumb id={value} known={known} />
+      <div className="flex flex-col items-start gap-1.5">
+        <button type="button" className={button} onClick={pick} disabled={readOnly} aria-label={what ? `${known ? "Change photo" : "Pick a photo"}: ${what}` : undefined}>
+          {known ? "Change photo" : "Pick a photo"}
+        </button>
+        {value && (
+          <button type="button" className={quiet} onClick={() => onChange("")} disabled={readOnly} aria-label={what ? `Remove: ${what}` : undefined}>
+            Remove
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// A block's setting that holds one photo of the site's.
+export function PhotoField({ field, value, onChange, readOnly }) {
   return (
     <FieldLabel label={field.label || "Photo"} el="div" readOnly={readOnly}>
-      <div className="flex items-center gap-3">
-        <Thumb id={value} known={known} />
-        <div className="flex flex-col items-start gap-1.5">
-          <button type="button" className={PANEL_BUTTON} onClick={pick} disabled={readOnly}>
-            {known ? "Change photo" : "Pick a photo"}
-          </button>
-          {value && (
-            <button type="button" className={PANEL_QUIET} onClick={() => onChange("")} disabled={readOnly}>
-              Remove
-            </button>
-          )}
-        </div>
-      </div>
+      <PhotoPick value={value} onChange={onChange} readOnly={readOnly} />
     </FieldLabel>
   );
 }

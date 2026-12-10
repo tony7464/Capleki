@@ -141,7 +141,7 @@ test("the editor has a Look button, the page behind the dialog shows the look be
   assert.match(actions, /<Button variant="secondary" size="sm" onClick=\{openLook\} disabled=\{lookOnly\}>Look<\/Button>/);
   const editor = code("src/pages/WebsitePage.jsx");
   assert.match(editor, /settings: \{ \.\.\.withDefaults\(site\.settings, businessName\), \.\.\.lookPreview \}/);
-  assert.match(editor, /\[site, extras, businessName, library, lookPreview\]/);
+  assert.match(editor, /\[site, extras, businessName, library, lookPreview, businessKey\]/);
   assert.match(editor, /onLookPreview=\{setLookPreview\}/);
   const dialog = code("src/site/editor/LookDialog.jsx");
   assert.match(dialog, /onPreview\(changed \? look : null\);/);

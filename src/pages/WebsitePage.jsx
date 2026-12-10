@@ -10,6 +10,7 @@ import { Alert } from "../components/ui/Feedback";
 import { useAuth } from "../context/useAuth";
 import ConflictNotice from "../site/ConflictNotice";
 import { ifMatch, PAGE_CHANGED } from "../site/saveConflict";
+import { businessBlocks, pageCovers } from "../site/hours";
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext } from "../site/SiteContext";
 import { ActionsContext } from "../site/editor/actionsContext";
@@ -21,6 +22,7 @@ import { useAutosave } from "../site/editor/useAutosave";
 import { usePhotoLibrary } from "../site/editor/usePhotoLibrary";
 import { EDITOR_WORDS, editorUi, rememberViewport, startViewport, VIEWPORTS } from "../site/editor/viewports";
 import { editorLoadFailure, isAppName, upgradePage, withDefaults } from "../site/siteUtils";
+import { watchReturn } from "../utils/online";
 
 // The website editor's page: loading the site, starting one, and the drag-and-drop editor
 // itself. Its dialogs and bars are in site/editor/.
@@ -38,9 +40,18 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   const [pageId, setPageId] = useState(initial.pages[0].id);
   // The page's contents, kept with the page they belong to.
   const [loaded, setLoaded] = useState(null);
-  // What the live site would have beside the pages: the request form link and the services.
+  // What the live site would have beside the pages: the request form link, the services,
+  // and the business details (hours and towns).
   // null until they are known, so a button is not called "nowhere to go" while they load.
   const [extras, setExtras] = useState(null);
+  // The page's Hours and ServiceArea blocks as text (hours.js businessBlocks), kept only
+  // when they change, so typing elsewhere does not redraw every block. The Contact block
+  // reads from it which of its lines they already show.
+  const [businessKey, setBusinessKey] = useState("[]");
+  const noteBusinessBlocks = useCallback((data) => {
+    const key = JSON.stringify(businessBlocks(data?.content));
+    setBusinessKey((current) => (current === key ? current : key));
+  }, []);
   // Counts up to load the page again and start the editor afresh on it.
   const [version, setVersion] = useState(0);
   const [dialog, setDialog] = useState(null);
@@ -94,13 +105,20 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   // A load that failed is { failed: true }, never an empty stand-in: an empty one would have
   // the editor say the request form is off or the photos are gone, when neither is true.
   // Once something has loaded, a failed reload keeps it.
+  // The same answer as before keeps the same object, so nothing is drawn again for it.
   const reloadExtras = useCallback(() => {
     api("/api/site/preview")
-      .then((data) => setExtras({ request_url: data.site.request_url, services: data.site.services }))
+      .then((data) => {
+        const next = { request_url: data.site.request_url, services: data.site.services, business: data.site.business || null };
+        setExtras((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      })
       .catch(() => setExtras((current) => (current && !current.failed ? current : { failed: true })));
   }, []);
 
   useEffect(reloadExtras, [reloadExtras]);
+  // Coming back to the editor (say from Business details, opened in another tab by a block's
+  // link) loads these again, so hours and towns saved there show without a reload.
+  useEffect(() => watchReturn(reloadExtras), [reloadExtras]);
 
   // The site's own photos, and the question "which photo?" (see site/editor/usePhotoLibrary.js).
   const photoLibrary = usePhotoLibrary({ open: dialog === "photos", flush });
@@ -116,6 +134,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
         const data = upgradePage(got.data);
         revisions.learnPage(got);
         saver.load(page.id, data);
+        noteBusinessBlocks(data);
         setLoaded({ id: page.id, data });
       })
       // Kept with why: a missing page is not the connection's fault (see editorLoadFailure).
@@ -123,7 +142,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
     return () => {
       cancelled = true;
     };
-  }, [page.id, version, revisions, saver]);
+  }, [page.id, version, revisions, saver, noteBusinessBlocks]);
 
   // Load the page again and start the editor afresh on it, after something outside the
   // editor changed what it shows (the page's name or address, the menu).
@@ -142,10 +161,11 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
 
   const handleChange = useCallback(
     (data) => {
+      noteBusinessBlocks(data);
       // "Published" was true of what came before this change.
       if (saver.change(page.id, data)) setNotice(null);
     },
-    [page.id, saver],
+    [page.id, saver, noteBusinessBlocks],
   );
 
   // While a dialog is open, undo and redo belong to its text boxes. The editor listens for
@@ -213,21 +233,19 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
     }
   }
 
-  const context = useMemo(
-    () => ({
-      editing: true,
-      site: {
-        slug: site.slug,
-        name: site.settings.name || businessName || "",
-        settings: { ...withDefaults(site.settings, businessName), ...lookPreview },
-        pages: site.pages.map(({ slug, title, in_menu }) => ({ slug, title, in_menu })),
-        request_url: extras?.request_url || null,
-        services: extras?.services || [],
-        images: Object.fromEntries((library?.images || []).map((image) => [image.id, { width: image.width, height: image.height }])),
-      },
-    }),
-    [site, extras, businessName, library, lookPreview],
-  );
+  const context = useMemo(() => {
+    const shown = {
+      slug: site.slug,
+      name: site.settings.name || businessName || "",
+      settings: { ...withDefaults(site.settings, businessName), ...lookPreview },
+      pages: site.pages.map(({ slug, title, in_menu }) => ({ slug, title, in_menu })),
+      request_url: extras?.request_url || null,
+      services: extras?.services || [],
+      business: extras?.business || null,
+      images: Object.fromEntries((library?.images || []).map((image) => [image.id, { width: image.width, height: image.height }])),
+    };
+    return { editing: true, site: shown, covers: pageCovers(JSON.parse(businessKey), shown) };
+  }, [site, extras, businessName, library, lookPreview, businessKey]);
   const openLook = useCallback(() => setDialog("look"), []);
   const config = useMemo(() => buildConfig({ pages: site.pages, current: page.slug, lookOnly }), [site.pages, page.slug, lookOnly]);
   const ready = loaded?.id === page.id && Boolean(loaded.data) && Boolean(extras && !extras.failed) && libraryReady;

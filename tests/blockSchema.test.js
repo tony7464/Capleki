@@ -34,8 +34,10 @@ const FIELDS = {
   images: ["custom"],
   number: ["number"],
   boolean: ["radio", "select"],
-  choice: ["radio", "select"],
-  list: ["array"],
+  // custom: a choice drawn with help under it (sourceField.jsx). It still lists the format's options.
+  choice: ["radio", "select", "custom"],
+  // custom: a list drawn with its own boxes (listField.jsx), like a team's people.
+  list: ["array", "custom"],
   slot: ["slot"],
 };
 const IN_AN_ITEM = ["text", "richtext", "link", "image", "number", "choice", "boolean"];
@@ -43,7 +45,7 @@ const IN_AN_ITEM = ["text", "richtext", "link", "image", "number", "choice", "bo
 test("the page format is well formed", () => {
   assert.equal(schema.version, SCHEMA_VERSION);
   assert.ok(Number.isInteger(SCHEMA_VERSION) && SCHEMA_VERSION >= 1);
-  assert.equal(BLOCK_TYPES.length, 16);
+  assert.equal(BLOCK_TYPES.length, 21);
   const check = (where, setting, kinds) => {
     assert.ok(kinds.includes(setting.kind), `${where}: ${setting.kind}`);
     if (setting.kind === "choice") {
@@ -53,6 +55,10 @@ test("the page format is well formed", () => {
     }
     if (setting.kind === "list" || setting.kind === "images") {
       for (const [name, inner] of Object.entries(setting.item)) check(`${where}.${name}`, inner, IN_AN_ITEM);
+      // A list's own limit, when it has one, is below every list's (MAX_LIST on the server).
+      if (Object.hasOwn(setting, "max")) assert.ok(Number.isInteger(setting.max) && setting.max >= 1 && setting.max <= 40, where);
+    } else {
+      assert.ok(!Object.hasOwn(setting, "max"), `${where}: only a list has a max`);
     }
     if (setting.kind === "images") assert.ok(Object.values(setting.item).some((inner) => inner.kind === "image"), where);
     if (setting.kind === "slot") for (const type of setting.disallow || []) assert.ok(BLOCK_TYPES.includes(type), where);
@@ -86,7 +92,14 @@ test("every setting in the editor is in the page format, and every one in the fo
         assert.deepEqual(field.options.map((option) => option.value), setting.values, where);
         for (const option of field.options) assert.ok(option.label, where);
       }
-      if (setting.kind === "list") {
+      if (setting.kind === "list" && field.type === "custom") {
+        // Drawn by ListField: a box for each of the item's settings, a photo box for a photo.
+        assert.deepEqual(field.itemFields.map((inner) => inner.name).sort(), Object.keys(setting.item).sort(), where);
+        for (const inner of field.itemFields) assert.equal(inner.kind === "photo", setting.item[inner.name].kind === "image", `${where}.${inner.name}`);
+        assert.equal(field.max, setting.max ?? 40, where);
+        assert.ok(Object.keys(field.newItem).every((key) => Object.hasOwn(setting.item, key)), where);
+      } else if (setting.kind === "list") {
+        assert.ok(!setting.max || field.max === setting.max, `${where}: the editor stops at the format's max`);
         assert.deepEqual(Object.keys(field.arrayFields).sort(), Object.keys(setting.item).sort(), where);
         assert.ok(Object.keys(field.defaultItemProps).every((key) => Object.hasOwn(setting.item, key)), where);
         for (const [inner, innerField] of Object.entries(field.arrayFields)) {

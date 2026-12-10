@@ -22,6 +22,7 @@ import SettingsPaymentsCard from "./SettingsPaymentsCard";
 import SettingsQuickBooksCard from "./SettingsQuickBooksCard";
 import SettingsSupportCard from "./SettingsSupportCard";
 import SettingsTaxCard from "./SettingsTaxCard";
+import SettingsWebsiteDetailsCard from "./SettingsWebsiteDetailsCard";
 import SettingsChecklistsCard from "./SettingsChecklistsCard";
 import SettingsMessagesCard from "./SettingsMessagesCard";
 import SettingsRemindersCard from "./SettingsRemindersCard";
@@ -276,11 +277,12 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader
         title="Settings"
-        description="Your business name and time zone, request form, job checklists, client messages, team chat, reminders, sales tax, your plan, payments, your data, and support access."
+        description="Your business name and time zone, business details for your website, request form, job checklists, client messages, team chat, reminders, sales tax, your plan, payments, your data, and support access."
       />
       <div className="space-y-6">
         <BusinessNameCard form={form} onSave={patchForm} />
         <TimeZoneCard business={business} />
+        <SettingsWebsiteDetailsCard business={business} />
         <RequestFormCard form={form} patch={patchForm} />
         <SettingsChecklistsCard offered={form.data?.offered_service_types} />
         <SettingsMessagesCard business={business} />

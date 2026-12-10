@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import BlockBoundary from "./BlockBoundary";
 import * as blocks from "./blocks";
+import { businessBlocks, pageCovers } from "./hours";
 import { SiteContext } from "./SiteContext";
 import SiteFrame from "./SiteFrame";
 import { mainHeading, withDefaults } from "./siteUtils";
@@ -18,12 +19,17 @@ const BLOCKS = {
   Reviews: blocks.Reviews,
   Faq: blocks.Faq,
   Contact: blocks.Contact,
+  Hours: blocks.Hours,
+  ServiceArea: blocks.ServiceArea,
+  Team: blocks.Team,
+  Credentials: blocks.Credentials,
   RequestQuote: blocks.RequestQuote,
   Columns: blocks.Columns,
   Spacer: blocks.Spacer,
   Divider: blocks.Divider,
   Image: blocks.Image,
   Gallery: blocks.Gallery,
+  BeforeAfter: blocks.BeforeAfter,
   PhotoText: blocks.PhotoText,
 };
 
@@ -48,9 +54,14 @@ function Blocks({ list, main }) {
 // One page of a business's website as visitors see it, drawn from the data the API gives
 // (GET /api/public/sites/<slug>). It does not load the editor.
 export default function SiteView({ site, page }) {
+  // covers: what the page's Hours and ServiceArea blocks show, so the Contact block does not show it again.
   const value = useMemo(
-    () => ({ site: { ...site, settings: withDefaults(site.settings, site.name) }, editing: false }),
-    [site],
+    () => ({
+      site: { ...site, settings: withDefaults(site.settings, site.name) },
+      editing: false,
+      covers: pageCovers(businessBlocks(page.data?.content), site),
+    }),
+    [site, page],
   );
   return (
     <SiteContext.Provider value={value}>

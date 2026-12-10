@@ -1,9 +1,11 @@
 import BlockBoundary from "./BlockBoundary";
 import { choices, settingOf } from "./blockSchema.js";
 import * as blocks from "./blocks";
+import { ListField } from "./listField";
 import { PhotoField, PhotosField } from "./photoFields";
 import { RichInlineMenu, RichMenu } from "./RichMenu";
 import SiteFrame from "./SiteFrame";
+import { SourceField } from "./sourceField";
 
 // The editor's list of blocks: for each one, the settings an owner can change (fields),
 // what a new one starts with (defaultProps), and the component that draws it. The same
@@ -35,6 +37,46 @@ const drawPhotos = (props) => <PhotosField {...props} />;
 // A setting that holds one of the site's photos, picked from the site's own collection.
 function photo(label) {
   return { type: "custom", label, render: drawPhoto };
+}
+
+// How the editor draws a list with its own boxes (listField.jsx). Made once.
+const drawList = (props) => <ListField {...props} />;
+
+// A list setting drawn by ListField: the boxes of each item, help above it, and the most
+// it may hold, which is the format's own "max" for it. more: { itemFields, itemWord,
+// addLabel, newItem, notes, team }.
+function list(type, name, label, more) {
+  return { type: "custom", label, max: settingOf(type, name).max, render: drawList, ...more };
+}
+
+// What a "License and insurance" item is often called. Offered, never filled in.
+const CREDENTIAL_LABELS = ["License", "Insured", "Bonded", "Warranty"];
+
+// How the editor draws a "where this comes from" choice (sourceField.jsx). Made once.
+const drawSource = (props) => <SourceField {...props} />;
+// Said under both "where this comes from" choices.
+const LIVE_NOTE = "Changes in Business details show on your live site right away.";
+
+// A block's choice between reading Settings, Business details and typing it in the block.
+// A custom field (for the help and the link under it) with the format's own options.
+function source(type, label, notes) {
+  return {
+    type: "custom",
+    label,
+    options: choices(type, "source", { business: "My business details", custom: "Type them here" }),
+    notes,
+    render: drawSource,
+  };
+}
+
+// Only the settings for where the block reads from: hidden is { business: [...], custom: [...] },
+// the settings that make no sense for each.
+function bySource(hidden) {
+  return (data, { fields }) => {
+    const shown = { ...fields };
+    for (const name of hidden[data.props?.source === "custom" ? "custom" : "business"]) delete shown[name];
+    return shown;
+  };
 }
 
 // Two facts about where the cursor is, for the Link tool: whether it is on a link, and
@@ -168,8 +210,9 @@ export function buildConfig({ pages, current, lookOnly = false }) {
     categories: {
       top: { title: "Start of a page", components: ["Hero", "Heading"] },
       content: { title: "Words and lists", components: ["Text", "Services", "Features", "Reviews", "Faq"] },
-      photos: { title: "Photos", components: ["Image", "PhotoText", "Gallery"] },
+      photos: { title: "Photos", components: ["Image", "PhotoText", "Gallery", "BeforeAfter"] },
       action: { title: "Getting in touch", components: ["RequestQuote", "Contact", "Button"] },
+      business: { title: "Your business", components: ["Hours", "ServiceArea", "Team", "Credentials"] },
       layout: { title: "Layout", components: ["Columns", "Spacer", "Divider"] },
     },
     components: {
@@ -249,6 +292,25 @@ export function buildConfig({ pages, current, lookOnly = false }) {
         },
         defaultProps: { title: "Our work", items: [], columns: 3 },
         render: draw(blocks.Gallery),
+      },
+      BeforeAfter: {
+        label: "Before and after",
+        fields: {
+          title: { type: "text", label: "Heading" },
+          items: list("BeforeAfter", "items", "Before and after photos", {
+            notes: ["Pick a before photo and an after photo from the same job. Ask your customer before you post photos of their home."],
+            itemFields: [
+              { name: "before", label: "Before photo", kind: "photo" },
+              { name: "after", label: "After photo", kind: "photo" },
+              { name: "caption", label: "A few words about the job (optional)", kind: "text", maxLength: 200 },
+            ],
+            itemWord: "pair",
+            addLabel: "Add a pair",
+            newItem: { before: "", after: "", caption: "" },
+          }),
+        },
+        defaultProps: { title: "Before and after", items: [] },
+        render: draw(blocks.BeforeAfter),
       },
       Services: {
         label: "Services",
@@ -374,6 +436,77 @@ export function buildConfig({ pages, current, lookOnly = false }) {
           area: "",
         },
         render: draw(blocks.Contact),
+      },
+      Hours: {
+        label: "Opening hours",
+        fields: {
+          title: { type: "text", label: "Heading" },
+          source: source("Hours", "Where hours come from", [LIVE_NOTE]),
+          custom: { type: "textarea", label: "Your hours" },
+          show_open_now: radio("Hours", "show_open_now", "Show if you are open now", [["yes", "Yes"], ["no", "No"]]),
+          emergency_note: { type: "textarea", label: "A note under your hours (optional)" },
+        },
+        resolveFields: bySource({ business: ["custom"], custom: ["show_open_now"] }),
+        defaultProps: { title: "Opening hours", source: "business", custom: "", show_open_now: "yes", emergency_note: "" },
+        render: draw(blocks.Hours),
+      },
+      ServiceArea: {
+        label: "Towns you serve",
+        fields: {
+          title: { type: "text", label: "Heading" },
+          intro: { type: "textarea", label: "Words under the heading" },
+          source: source("ServiceArea", "Where towns come from", ["Only town names show. Never a customer's address.", LIVE_NOTE]),
+          towns: {
+            type: "array",
+            label: "Towns typed here",
+            arrayFields: { name: { type: "text", label: "Town" } },
+            defaultItemProps: { name: "" },
+            getItemSummary: (item) => item.name || "A town",
+          },
+          maps_link: radio("ServiceArea", "maps_link", "Link each town to a map", [["yes", "Yes"], ["no", "No"]]),
+        },
+        resolveFields: bySource({ business: ["towns"], custom: [] }),
+        defaultProps: { title: "Towns we serve", intro: "", source: "business", towns: [], maps_link: "no" },
+        render: draw(blocks.ServiceArea),
+      },
+      Team: {
+        label: "Your team",
+        fields: {
+          title: { type: "text", label: "Heading" },
+          items: list("Team", "items", "People", {
+            notes: ["Only people you add here show. You choose what each one says."],
+            itemFields: [
+              { name: "name", label: "Name", kind: "text", maxLength: 80 },
+              { name: "role", label: "What they do (optional)", kind: "text", maxLength: 80 },
+              { name: "photo", label: "Photo (optional)", kind: "photo" },
+              { name: "text", label: "A line or two about them (optional)", kind: "textarea", maxLength: 500 },
+            ],
+            itemWord: "person",
+            addLabel: "Add a person",
+            newItem: { name: "", role: "", photo: "", text: "" },
+            team: true,
+          }),
+        },
+        defaultProps: { title: "Meet the team", items: [] },
+        render: draw(blocks.Team),
+      },
+      Credentials: {
+        label: "License and insurance",
+        fields: {
+          title: { type: "text", label: "Heading" },
+          items: list("Credentials", "items", "What you hold", {
+            notes: ["Only add what is true. You may be asked to show proof."],
+            itemFields: [
+              { name: "label", label: "What it is, like License or Insured", kind: "text", maxLength: 80, suggestions: CREDENTIAL_LABELS },
+              { name: "text", label: "The details, like your license number", kind: "text", maxLength: 200 },
+            ],
+            itemWord: "line",
+            addLabel: "Add a line",
+            newItem: { label: "", text: "" },
+          }),
+        },
+        defaultProps: { title: "License and insurance", items: [] },
+        render: draw(blocks.Credentials),
       },
       Button: {
         label: "Button",

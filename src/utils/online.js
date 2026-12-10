@@ -72,6 +72,26 @@ export function watchReconnect(retry, { win = window, doc = document, every = RE
   };
 }
 
+// Call fn when the person comes back to this page: its tab is shown again, or its window
+// gets focus again. Both often happen together, so a second call within a moment is
+// skipped. Returns a function that stops it.
+export function watchReturn(fn, { win = window, doc = document, gap = 2000, now = () => Date.now() } = {}) {
+  let last = -Infinity;
+  const back = () => {
+    if (doc.visibilityState === "hidden") return;
+    const at = now();
+    if (at - last < gap) return;
+    last = at;
+    fn();
+  };
+  doc.addEventListener("visibilitychange", back);
+  win.addEventListener("focus", back);
+  return () => {
+    doc.removeEventListener("visibilitychange", back);
+    win.removeEventListener("focus", back);
+  };
+}
+
 function subscribe(onChange) {
   return watchOnline(onChange);
 }

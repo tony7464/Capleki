@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiUrl } from "../api";
 import { cx } from "../components/ui/styles";
+import { BUSINESS_DETAILS, hoursShown, mapLink, openState, openWords, townsShown, visitorZone, weekRows, zoneName } from "./hours";
 import RichText from "./RichText";
 import { useSite } from "./SiteContext";
 import { HEADING_CLASS, linkProblem, mailHref, paragraphs, photoPath, priceText, resolveLink, telHref } from "./siteUtils";
@@ -343,6 +344,74 @@ export function Gallery({ title, items, columns = 3 }) {
   );
 }
 
+// One before and after pair: the after photo, with the before photo over it cut off at the
+// handle. The handle is a range input laid over the photos, so it works with a finger, a
+// mouse, the arrow keys and a screen reader alike. Both photos fill the same box.
+// small: the smaller copies, when pairs share the width.
+// The input itself is clear, so when it has keyboard focus the whole box gets an outline in
+// the site's color: someone moving by keys can see where they are.
+const COMPARE_FOCUS = "has-[input:focus-visible]:outline-4 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-(--site-color)";
+
+function Compare({ before, after, caption, small }) {
+  const [at, setAt] = useState(50);
+  const name = caption ? `: ${caption}` : "";
+  return (
+    <figure>
+      <div className={cx("relative aspect-[4/3] overflow-hidden", ROUND, COMPARE_FOCUS)} style={{ background: "var(--site-alt)" }}>
+        <Photo id={after} alt={`After${name}`} small={small} className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}>
+          <Photo id={before} alt={`Before${name}`} small={small} className="absolute inset-0 h-full w-full object-cover" />
+        </div>
+        <span aria-hidden="true" className="absolute left-2 top-2 rounded-md bg-black/65 px-2 py-1 text-xs font-semibold text-white">Before</span>
+        <span aria-hidden="true" className="absolute right-2 top-2 rounded-md bg-black/65 px-2 py-1 text-xs font-semibold text-white">After</span>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow" style={{ left: `${at}%` }}>
+          <svg viewBox="0 0 44 44" className="absolute left-1/2 top-1/2 h-11 w-11 -translate-x-1/2 -translate-y-1/2 drop-shadow">
+            <circle cx="22" cy="22" r="20" fill="#ffffff" />
+            <path d="M18 15l-7 7 7 7M26 15l7 7-7 7" fill="none" stroke="#0f172a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value={at}
+          onChange={(event) => setAt(Number(event.target.value))}
+          aria-label="Drag to compare before and after"
+          aria-valuetext={`${at}% before`}
+          title="Drag to compare before and after"
+          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+        />
+      </div>
+      {caption && <figcaption className="mt-2 whitespace-pre-line text-sm" style={{ color: "var(--site-muted)" }}>{caption}</figcaption>}
+    </figure>
+  );
+}
+
+// Before and after photos of a job, each pair with a handle to slide between them. Only
+// pairs with both photos still in the site's collection are shown.
+export function BeforeAfter({ title, items }) {
+  const { site, editing } = useSite();
+  const has = (id) => Boolean(id && site.images && Object.hasOwn(site.images, id));
+  const list = listOf(items).filter((item) => item && has(item.before) && has(item.after));
+  if (!list.length && !editing) return null;
+  return (
+    <Section>
+      <Title align="center">{title}</Title>
+      {list.length ? (
+        <ul className={cx("grid gap-6", list.length > 1 && "md:grid-cols-2")}>
+          {list.map((item, index) => (
+            <li key={`${item.before}-${item.after}-${index}`}>
+              <Compare before={item.before} after={item.after} caption={typeof item.caption === "string" ? item.caption.trim() : ""} small={list.length > 1} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EditorHint>Pick a before photo and an after photo in the panel on the right.</EditorHint>
+      )}
+    </Section>
+  );
+}
+
 // A photo with words beside it. On a phone the photo comes first.
 export function PhotoText({ image, alt, title, html, side = "left", buttonLabel, action, href, page }) {
   const { editing } = useSite();
@@ -498,8 +567,12 @@ function ContactLine({ label, children }) {
   );
 }
 
+// covers (SiteContext): which of these lines an Hours or ServiceArea block on the same page
+// already shows. Those lines are hidden, so nothing shows twice. The editor says why.
 export function Contact({ title, text, hours, area }) {
-  const { site, editing } = useSite();
+  const { site, editing, covers } = useSite();
+  const hoursElsewhere = Boolean(hours && covers?.hours);
+  const areaElsewhere = Boolean(area && covers?.area);
   const { phone, email } = site.settings;
   const call = telHref(phone);
   const mail = mailHref(email);
@@ -520,10 +593,16 @@ export function Contact({ title, text, hours, area }) {
               <a href={mail} onClick={stop} className="font-semibold [overflow-wrap:anywhere]" style={{ color: "var(--site-accent)" }}>{email}</a>
             </ContactLine>
           )}
-          {hours && <ContactLine label="Hours">{hours}</ContactLine>}
-          {area && <ContactLine label="Where we work">{area}</ContactLine>}
+          {hours && !hoursElsewhere && <ContactLine label="Hours">{hours}</ContactLine>}
+          {area && !areaElsewhere && <ContactLine label="Where we work">{area}</ContactLine>}
         </dl>
         {!call && !mail && <EditorHint>Add your phone and email under Site settings, and they will show here.</EditorHint>}
+        {editing && (hoursElsewhere || areaElsewhere) && (
+          <div className="mt-4 space-y-2">
+            {hoursElsewhere && <EditorHint>Hours show in your Opening hours block.</EditorHint>}
+            {areaElsewhere && <EditorHint>Towns show in your Towns you serve block.</EditorHint>}
+          </div>
+        )}
         <div className="mt-6">
           {/* The header button's words, but only when that button is the request button too. */}
           <SiteButton link={{ action: "request" }} label={(site.settings.cta === "request" && site.settings.cta_label) || "Request a quote"} />
@@ -531,6 +610,235 @@ export function Contact({ title, text, hours, area }) {
       </Card>
     </Section>
   );
+}
+
+function SettingsLink() {
+  return (
+    <>
+      {" "}
+      <a href={BUSINESS_DETAILS} target="_blank" rel="noopener noreferrer" className="font-semibold underline" style={{ color: "var(--site-accent)" }}>
+        Open Business details
+      </a>
+    </>
+  );
+}
+
+// Whether the business is open now, worked out in the visitor's browser on the business's
+// clock, and again each minute while the page is open.
+function OpenNow({ week, timeZone }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const state = openState(week, timeZone, now);
+  if (!state) return null;
+  return (
+    <p className="mb-4 inline-flex items-center gap-2 text-base font-semibold">
+      <svg aria-hidden="true" viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0">
+        <circle cx="5" cy="5" r="5" style={{ fill: state.open ? "#16a34a" : "var(--site-muted)" }} />
+      </svg>
+      {openWords(state)}
+    </p>
+  );
+}
+
+// Opening hours: from Settings, Business details (read live, like the price book's
+// services, so a change there shows without Publish), or typed in the block.
+export function Hours({ title, source = "business", custom, show_open_now = "yes", emergency_note }) {
+  const { site, editing } = useSite();
+  const fromBusiness = source !== "custom";
+  const shown = hoursShown({ source, custom }, site);
+  const business = fromBusiness ? site.business : null;
+  const timeZone = typeof business?.timezone === "string" ? business.timezone : "";
+  const { phone } = site.settings;
+  const call = telHref(phone);
+  const emergency = Boolean(business?.emergency_calls && call);
+  const note = typeof emergency_note === "string" && emergency_note.trim() ? emergency_note : "";
+  if (!shown && !emergency && !note && !editing) return null;
+  // Said only to a visitor on another clock, who would otherwise read the times as their own.
+  const zone = shown?.week && timeZone && visitorZone() !== timeZone ? zoneName(timeZone) : "";
+  return (
+    <Section narrow>
+      <Title>{title}</Title>
+      {shown ? (
+        <Card>
+          {shown.week ? (
+            <>
+              {show_open_now !== "no" && timeZone && <OpenNow week={shown.week} timeZone={timeZone} />}
+              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-base">
+                {weekRows(shown.week).map((row) => (
+                  <div key={row.days} className="contents">
+                    <dt className="font-semibold">{row.days}</dt>
+                    <dd style={{ color: "var(--site-muted)" }}>{row.times}</dd>
+                  </div>
+                ))}
+              </dl>
+              {zone && <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>Times are {zone}.</p>}
+            </>
+          ) : (
+            <p className="whitespace-pre-line text-base">{shown.text}</p>
+          )}
+        </Card>
+      ) : (
+        <EditorHint>
+          {fromBusiness ? (
+            <>
+              Add your hours in Settings, Business details.
+              <SettingsLink />
+            </>
+          ) : (
+            "Type your hours in the panel on the right."
+          )}
+        </EditorHint>
+      )}
+      {emergency && (
+        <p className="mt-4 text-base font-semibold">
+          Emergency calls:{" "}
+          <a href={call} onClick={editing ? (event) => event.preventDefault() : undefined} style={{ color: "var(--site-accent)" }}>
+            {phone}
+          </a>
+        </p>
+      )}
+      {note && <p className="mt-2 whitespace-pre-line text-sm" style={{ color: "var(--site-muted)" }}>{note}</p>}
+    </Section>
+  );
+}
+
+// The towns the business works in: from Settings, Business details (read live), or typed
+// in the block. Town names only, never an address. With maps_link, each town is a plain
+// link to a web map's search for it: no map is put on the page, so no map code loads. The
+// links are underlined, since a phone shows no hover text to say they are links.
+export function ServiceArea({ title, intro, source = "business", towns, maps_link = "no" }) {
+  const { site, editing } = useSite();
+  const fromBusiness = source !== "custom";
+  const list = townsShown({ source, towns }, site);
+  if (!list.length && !editing) return null;
+  // The business's state goes with each town, typed ones too, so a map finds the right one.
+  const region = typeof site.business?.region === "string" ? site.business.region : "";
+  const chip = cx("inline-flex min-h-11 items-center border px-4 py-2 text-base", ROUND_BUTTON);
+  return (
+    <Section>
+      <Title>{title}</Title>
+      {intro && <p className="-mt-3 mb-6 whitespace-pre-line" style={{ color: "var(--site-muted)" }}>{intro}</p>}
+      {list.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {list.map((name, index) => (
+            <li key={`${name}-${index}`}>
+              {maps_link === "yes" && !editing ? (
+                <a
+                  href={mapLink(name, region)}
+                  target="_blank"
+                  rel={OUTSIDE_LINK}
+                  title="See on a map"
+                  aria-label={`${name}: see on a map`}
+                  className={cx(chip, "font-semibold underline underline-offset-4")}
+                  style={{ borderColor: "var(--site-border)", color: "var(--site-accent)" }}
+                >
+                  {name}
+                </a>
+              ) : (
+                <span className={chip} style={{ borderColor: "var(--site-border)" }}>{name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EditorHint>
+          {fromBusiness ? (
+            <>
+              Add the towns you work in under Settings, Business details.
+              <SettingsLink />
+            </>
+          ) : (
+            "Add the towns you work in, in the panel on the right."
+          )}
+        </EditorHint>
+      )}
+    </Section>
+  );
+}
+
+// A setting of a list item as text: words, or "" for anything else.
+function said(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// The people on the team, as the owner typed them. Nothing is read from the crew list:
+// only the people added here show, with only what the owner wrote for each.
+export function Team({ title, items }) {
+  const { editing } = useSite();
+  const list = listOf(items).filter((item) => item && said(item.name));
+  if (!list.length && !editing) return null;
+  return (
+    <Section>
+      <Title align="center">{title}</Title>
+      {list.length ? (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {list.map((item, index) => (
+            <li key={index}>
+              <Card>
+                <TeamPhoto id={item.photo} name={said(item.name)} />
+                <p className="text-lg font-semibold">{said(item.name)}</p>
+                {said(item.role) && <p className="text-sm font-semibold" style={{ color: "var(--site-accent)" }}>{said(item.role)}</p>}
+                {said(item.text) && <p className="mt-2 whitespace-pre-line text-sm" style={{ color: "var(--site-muted)" }}>{said(item.text)}</p>}
+              </Card>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EditorHint>Add the people on your team in the panel on the right.</EditorHint>
+      )}
+    </Section>
+  );
+}
+
+function TeamPhoto({ id, name }) {
+  const has = useHasPhoto(id);
+  if (!has) return null;
+  return <Photo id={id} alt={name} small className="mb-4 aspect-square w-24 rounded-full object-cover" />;
+}
+
+// License, insurance and the like, each as the owner typed it. Never filled in for them:
+// with nothing typed, the live site leaves the block out.
+export function Credentials({ title, items }) {
+  const list = listOf(items).filter((item) => item && (said(item.label) || said(item.text)));
+  if (!list.length) {
+    return (
+      <EditorOnly>
+        <Section narrow>
+          <Title>{title}</Title>
+          <EditorHint>Add your license number in the panel on the right. Only add what is true.</EditorHint>
+        </Section>
+      </EditorOnly>
+    );
+  }
+  return (
+    <Section narrow>
+      <Title>{title}</Title>
+      <Card>
+        <ul className="grid gap-5 sm:grid-cols-2">
+          {list.map((item, index) => (
+            <li key={index} className="flex gap-3">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--site-accent)" }}>
+                <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <div className="min-w-0">
+                {said(item.label) && <p className="font-semibold">{said(item.label)}</p>}
+                {said(item.text) && <p className="whitespace-pre-line text-sm [overflow-wrap:anywhere]" style={{ color: "var(--site-muted)" }}>{said(item.text)}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </Section>
+  );
+}
+
+// What only the editor shows. Nothing at all on the live site.
+function EditorOnly({ children }) {
+  const { editing } = useSite();
+  return editing ? children : null;
 }
 
 export function RequestQuote({ title, text, buttonLabel }) {
