@@ -1,26 +1,36 @@
 import { useId, useState } from "react";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
 import { FormActions, Input, TextArea } from "../components/Field";
-import Loading from "../components/Loading";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { Alert } from "../components/ui/Feedback";
 import { PlusIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
-import { useAsync } from "../hooks";
-
-const MAX_ITEMS = 40;
+import { useRetryAsync } from "../hooks";
+import {
+  ESTIMATE_VISIT,
+  MAX_CHECKLIST_STEPS,
+  MAX_STEP_LENGTH,
+  checklistClash,
+  checklistLines,
+  checklistServiceOptions,
+  checklistStepProblem,
+} from "../utils/settings";
 
 // Checklists per service type. Each job of that type gets a copy to tick off.
-export default function SettingsChecklistsCard() {
-  const { data, setData, error } = useAsync(api, "/api/checklists");
-  const form = useAsync(api, "/api/business/request_form");
+// offered: the services the business offers (the request form's list, or the defaults).
+export default function SettingsChecklistsCard({ offered }) {
+  const load = useRetryAsync(api, "/api/checklists");
+  const { data, setData } = load;
   const [editing, setEditing] = useState(null);
-  const services = form.data?.service_types || [];
+  const services = checklistServiceOptions(offered);
 
   function saved(template, previous) {
     setData((current) => {
+      // The edited checklist, and one it replaced, both make way for what the server sent back.
       const others = current.filter((item) => item.id !== previous?.id && item.id !== template?.id);
       return template ? [...others, template].sort((a, b) => a.service_type.localeCompare(b.service_type)) : others;
     });
@@ -37,10 +47,8 @@ export default function SettingsChecklistsCard() {
         </Button>
       }
     >
-      {error ? (
-        <ErrorMessage error={error} />
-      ) : !data ? (
-        <Loading />
+      {!data ? (
+        <CardLoad load={load} />
       ) : data.length === 0 ? (
         <p className="rounded-lg bg-surface-2 px-3 py-4 text-center text-sm text-muted">No checklists yet.</p>
       ) : (
@@ -65,6 +73,7 @@ export default function SettingsChecklistsCard() {
       {editing && (
         <TemplateEditor
           template={editing === "new" ? null : editing}
+          templates={data || []}
           services={services}
           onClose={() => setEditing(null)}
           onSaved={saved}
@@ -74,34 +83,42 @@ export default function SettingsChecklistsCard() {
   );
 }
 
-function TemplateEditor({ template, services, onClose, onSaved }) {
+function TemplateEditor({ template, templates, services, onClose, onSaved }) {
   const listId = useId();
   const [service, setService] = useState(template?.service_type || "");
   const [steps, setSteps] = useState((template?.items || []).join("\n"));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const lines = steps.split("\n").map((line) => line.trim()).filter(Boolean);
+  const lines = checklistLines(steps);
+  const stepProblem = checklistStepProblem(lines);
+  // Another checklist already has this service: saving replaces its steps, so it asks first.
+  const clash = checklistClash(templates, service, template?.id ?? null);
+  // The server found one this page did not know about (added on another device): ask too.
+  const [serverClash, setServerClash] = useState(false);
 
-  async function submit(event) {
-    event.preventDefault();
+  async function save(replace) {
     setSaving(true);
     setError(null);
     try {
-      const result = await api("/api/checklists", {
-        method: "POST",
-        body: { service_type: service.trim(), items: lines },
-      });
-      // Renaming a service moves its checklist: remove the old one.
-      if (template && template.service_type.trim().toLowerCase() !== service.trim().toLowerCase()) {
-        await api(`/api/checklists/${template.id}`, { method: "DELETE" });
-      }
+      // The server moves an edited checklist to a new service in one step, and refuses to
+      // replace another one unless asked (replace: true).
+      const body = { service_type: service.trim(), items: lines, replace };
+      if (template) body.id = template.id;
+      const result = await api("/api/checklists", { method: "POST", body });
       onSaved(result, template);
       onClose();
     } catch (err) {
       setError(err);
+      setServerClash(err.data?.code === "checklist_exists");
     } finally {
       setSaving(false);
     }
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (stepProblem || clash || serverClash) return;
+    save(false);
   }
 
   return (
@@ -110,9 +127,12 @@ function TemplateEditor({ template, services, onClose, onSaved }) {
         <Input
           label="Service"
           value={service}
-          onChange={(event) => setService(event.target.value)}
+          onChange={(event) => {
+            setService(event.target.value);
+            setServerClash(false);
+          }}
           list={listId}
-          hint="Jobs with this service get the checklist. Capital letters do not matter."
+          hint={`Jobs with this service get the checklist. Capital letters do not matter. For estimate visits, use the service "${ESTIMATE_VISIT}" and list what to look at and photograph.`}
           required
           maxLength={120}
         />
@@ -123,21 +143,34 @@ function TemplateEditor({ template, services, onClose, onSaved }) {
         </datalist>
         <TextArea
           label="Steps"
-          hint={`One step per line, up to ${MAX_ITEMS}. ${lines.length} so far.`}
+          hint={`One step per line, up to ${MAX_CHECKLIST_STEPS}, each up to ${MAX_STEP_LENGTH} characters. ${lines.length} so far.`}
+          error={stepProblem || undefined}
           rows="8"
           value={steps}
           onChange={(event) => setSteps(event.target.value)}
           required
         />
         <p className="text-xs text-muted">Jobs that already have their checklist keep it. Changes apply to jobs that open theirs from now on.</p>
+        {clash && (
+          <Alert tone="warning" title={`${clash.service_type} already has a checklist`}>
+            Saving replaces its {clash.items.length} {clash.items.length === 1 ? "step" : "steps"} with these
+            {template ? `, and the ${template.service_type} checklist goes` : ""}.
+          </Alert>
+        )}
         <ErrorMessage error={error} />
         <FormActions>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={saving || !lines.length || lines.length > MAX_ITEMS}>
-            {saving ? "Saving…" : "Save checklist"}
-          </Button>
+          {clash || serverClash ? (
+            <Button variant="danger" disabled={saving || !lines.length || Boolean(stepProblem)} onClick={() => save(true)}>
+              {saving ? "Saving…" : `Replace the ${(clash?.service_type || service).trim()} checklist`}
+            </Button>
+          ) : (
+            <Button type="submit" disabled={saving || !lines.length || Boolean(stepProblem)}>
+              {saving ? "Saving…" : "Save checklist"}
+            </Button>
+          )}
         </FormActions>
       </form>
       {template && (

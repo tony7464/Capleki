@@ -327,10 +327,33 @@ export function slugProblem(value, kind) {
   return null;
 }
 
-// "$8.50 per window", "$150.00", or "" when the site does not show prices.
+// "$8.50 per window", "$1,250.00", or "" when the site does not show prices. A price of 0
+// is left out too: "$0.00" reads as free (the server already leaves it out).
 export function priceText(service) {
-  if (!service.price) return "";
-  return `$${service.price}${service.unit ? ` per ${service.unit}` : ""}`;
+  const amount = Number(service.price);
+  if (!service.price || !Number.isFinite(amount) || amount === 0) return "";
+  const shown = amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `$${shown}${service.unit ? ` per ${service.unit}` : ""}`;
+}
+
+// Blocks that hold other blocks, and the settings they hold them in (as SiteView draws them).
+const BLOCK_SLOTS = { Columns: ["first", "second", "third"] };
+
+function* everyBlock(list) {
+  for (const block of Array.isArray(list) ? list : []) {
+    if (!block || typeof block !== "object") continue;
+    yield block;
+    for (const slot of BLOCK_SLOTS[block.type] || []) yield* everyBlock(block.props?.[slot]);
+  }
+}
+
+// The block to draw as the page's one main heading (h1): none when a Hero with a title
+// draws it, else the first Heading with words, wherever it is on the page. content: the
+// page's blocks.
+export function mainHeading(content) {
+  const blocks = [...everyBlock(content)];
+  if (blocks.some((block) => block.type === "Hero" && String(block.props?.title || "").trim())) return null;
+  return blocks.find((block) => block.type === "Heading" && String(block.props?.text || "").trim()) || null;
 }
 
 let counter = 0;
@@ -420,4 +443,16 @@ export function starterPages(businessName) {
       ),
     },
   ];
+}
+
+// Why a page of the website editor did not load, and what Try again should do.
+// failure: { status, message } from the failed request; status is missing when no answer
+// came. Only no answer or a fault on the server is worth the same request again. Anything
+// else (the page was deleted in another tab, say) needs the site read again, which also
+// moves the editor to a page that is still there.
+export const EDITOR_NO_ANSWER = "Check your connection, then try again. Nothing you built is lost.";
+export function editorLoadFailure(failure) {
+  const status = failure?.status;
+  if (!status || status >= 500) return { hint: EDITOR_NO_ANSWER, reloadSite: false };
+  return { hint: failure.message || "This page is not there any more.", reloadSite: true };
 }

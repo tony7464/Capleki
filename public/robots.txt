@@ -18,3 +18,5 @@ Allow: /api/public/site-images/
 Disallow: /
 
 Sitemap: https://capleki.com/sitemap.xml
+# The published websites at /site/..., made by the API from the sites that are live now.
+Sitemap: https://api.capleki.com/api/public/site-sitemap.xml

@@ -87,7 +87,7 @@ function SalesChart({ series }) {
           <div
             className="relative flex h-48 items-end border-b border-border"
             role="group"
-            aria-label="Sales over the period. The numbers are in the table below."
+            aria-label="Completed work over the period. The numbers are in the table below."
           >
             <span className="pointer-events-none absolute inset-x-0 top-0 border-t border-border/60" aria-hidden="true" />
             <span className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-border/60" aria-hidden="true" />
@@ -139,12 +139,14 @@ function SalesTable({ series, weekly }) {
   return (
     <details className="mt-4 text-sm">
       <summary className="cursor-pointer text-muted">Show as a table</summary>
-      <table className="mt-2 w-full text-left tabular-nums">
+      {/* Five columns do not fit a phone: the table scrolls sideways inside its card. */}
+      <div className="mt-2 overflow-x-auto">
+      <table className="w-full whitespace-nowrap text-left tabular-nums [&_td+td]:pl-4 [&_th+th]:pl-4">
         <thead className="text-xs text-muted">
           <tr>
             <th className="py-1 font-medium">{weekly ? "Week" : "Day"}</th>
             <th className="py-1 text-right font-medium">Jobs</th>
-            <th className="py-1 text-right font-medium">Sales</th>
+            <th className="py-1 text-right font-medium">Completed</th>
             <th className="py-1 text-right font-medium">Collected</th>
             <th className="py-1 text-right font-medium">New customers</th>
           </tr>
@@ -161,6 +163,7 @@ function SalesTable({ series, weekly }) {
           ))}
         </tbody>
       </table>
+      </div>
     </details>
   );
 }
@@ -204,7 +207,7 @@ export default function StatsPage() {
     <div className="space-y-6 sm:space-y-8">
       <PageHeader
         title="Statistics"
-        description="How sales, customers, and new work are trending, next to the same stretch of time before."
+        description="How completed work, customers, and new work are trending, next to the same stretch of time before."
       />
 
       <div role="group" aria-label="Period" className="flex flex-wrap gap-2">
@@ -235,11 +238,10 @@ export default function StatsPage() {
             </p>
           )}
 
-          <section aria-label="Sales" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <section aria-label="Completed work" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat
-              label="Sales"
+              label="Completed work"
               value={formatMoney(m.sales_cents.current)}
-              detail="Completed work"
               found={trend(m.sales_cents.current, m.sales_cents.previous)}
               days={data.days}
             />
@@ -269,7 +271,7 @@ export default function StatsPage() {
             />
           </section>
 
-          <Card title={weekly ? "Sales by week" : "Sales by day"} description="Completed work, by the day of the job.">
+          <Card title={weekly ? "Completed work by week" : "Completed work by day"} description="By the day of the job.">
             <SalesChart series={data.series} />
             <SalesTable series={data.series} weekly={weekly} />
           </Card>

@@ -62,7 +62,7 @@ function NameCard() {
   return (
     <Card
       title="Your name"
-      description="Your team sees it on jobs and notes, and customers see your first name in visit texts."
+      description="Your team sees it on jobs and notes, and clients see your first name in visit texts."
     >
       <NameForm
         key={`${user.first_name}-${user.last_name}`}

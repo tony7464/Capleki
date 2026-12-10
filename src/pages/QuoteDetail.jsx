@@ -106,7 +106,7 @@ function snapshot(values, items) {
 function validate(values, items, { sending }) {
   const errors = {};
   if (!values.title.trim()) errors.title = "Give the quote a title.";
-  if (!values.customer_name.trim()) errors.customer_name = "Enter the customer's name.";
+  if (!values.customer_name.trim()) errors.customer_name = "Enter the client's name.";
   const email = values.customer_email.trim();
   if (email && !emailLooksValid(email)) errors.customer_email = "Enter an email address like name@example.com.";
   const phone = values.customer_phone.trim();
@@ -241,7 +241,7 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = 
             />
           </div>
         </Card>
-        <Card title="Customer" description="Shown on the quote and used for the email.">
+        <Card title="Client" description="Shown on the quote and used for the email.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Name"
@@ -339,7 +339,7 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = 
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted">
-            Sending makes the quote's link work and emails it to the customer. It is texted too if they agreed to job
+            Sending makes the quote's link work and emails it to the client. It is texted too if they agreed to job
             texts. Sent quotes cannot be edited; revise one to change it.
           </p>
         </Card>
@@ -697,7 +697,7 @@ function QuoteSummary({ quote, sendResult, onResend, onRevise }) {
               </div>
             )}
           </Card>
-          <Card title="Customer">
+          <Card title="Client">
             <CustomerDetails quote={quote} />
           </Card>
           <Card title="Linked">

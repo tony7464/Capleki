@@ -19,6 +19,8 @@ export default function PublicSitePage({ preview = false, host = null, missing =
     : `/api/public/sites/${encodeURIComponent(slug)}${page ? `?page=${encodeURIComponent(page)}` : ""}`;
   // What was loaded, kept with the address it is for, so one page never shows under another's address.
   const [loaded, setLoaded] = useState(null);
+  // Counts up to ask again after a load that failed (Try again).
+  const [tries, setTries] = useState(0);
   const navigate = useNavigate();
   // This page's own path in the app, to tell a move from an answer that leads back here.
   const here = `/site/${slug}${page ? `/${page}` : ""}`;
@@ -39,7 +41,7 @@ export default function PublicSitePage({ preview = false, host = null, missing =
     return () => {
       cancelled = true;
     };
-  }, [path, preview, host, missing, here, navigate]);
+  }, [path, preview, host, missing, here, navigate, tries]);
 
   const current = missing ? { path, error: { status: 404 } } : loaded?.path === path ? loaded : null;
   const data = current?.data;
@@ -73,17 +75,43 @@ export default function PublicSitePage({ preview = false, host = null, missing =
 
   if (!current) return <Loading label="Loading…" />;
   if (current.error) {
+    const gone = current.error.status === 404;
+    // The site's home page: / on its own address, else /site/<site>. None when that is this very page.
+    const home = host ? "/" : `/site/${slug}`;
+    const showHome = gone && !preview && (page || missing);
+    // Plain colors: this page stands in for a business's website, not the app.
     return (
-      <main className="mx-auto max-w-md px-4 py-24 text-center">
-        <h1 className="text-2xl font-bold text-fg">This page is not here</h1>
-        <p className="mt-2 text-sm text-muted">
-          {current.error.status === 404 ? "The website may have been taken down, or the address may be mistyped." : current.error.message}
-        </p>
-        {preview && (
-          <Link to="/website" className="link mt-4 inline-block text-sm">
-            Back to the editor
-          </Link>
-        )}
+      <main className="min-h-dvh bg-white px-4 py-24 text-center text-slate-900">
+        <div className="mx-auto max-w-md">
+          <h1 className="text-2xl font-bold">{gone ? "This page is not here" : "This page could not be loaded"}</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            {gone ? "The website may have been taken down, or the address may be mistyped." : "Check your connection, then try again."}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {!gone && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoaded(null);
+                  setTries((value) => value + 1);
+                }}
+                className="inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white"
+              >
+                Try again
+              </button>
+            )}
+            {showHome && (
+              <Link to={home} className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-900">
+                Go to the home page
+              </Link>
+            )}
+            {preview && (
+              <Link to="/website" className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-900 underline">
+                Back to the editor
+              </Link>
+            )}
+          </div>
+        </div>
       </main>
     );
   }

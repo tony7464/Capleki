@@ -15,7 +15,7 @@ import { CalendarIcon, DollarIcon, MailIcon, MapPinIcon, PhoneIcon, PlusIcon } f
 import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
 import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
-import { formatMoney } from "../utils/format";
+import { formatDate, formatMoney } from "../utils/format";
 import { backState } from "../utils/jobs";
 import { formatReceived } from "../utils/requests";
 import { isOwner } from "../utils/roles";
@@ -189,7 +189,7 @@ function ClientDetailView({ id }) {
   }
   if (error) return <ErrorMessage error={error} />;
   if (!client) return <Loading />;
-  const archivedOn = client.archived_at ? new Date(client.archived_at).toLocaleDateString() : null;
+  const archivedOn = client.archived_at ? formatDate(client.archived_at) : null;
 
   return (
     <div className="space-y-6 sm:space-y-8">

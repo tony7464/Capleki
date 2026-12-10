@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ErrorMessage from "../components/ErrorMessage";
-import Loading from "../components/Loading";
 import { Card } from "../components/ui/Card";
 import { Switch } from "../components/ui/Switch";
 import { QuietHoursForm } from "../chat/QuietHoursForm";
 import { useAuth } from "../context/useAuth";
-import { useAsync } from "../hooks";
 import { prettyTimeZone } from "../utils/format";
 
 // Team chat for the whole company: the owner's switch for direct messages, and what it
 // does and does not let the owner see; and the business's quiet hours, when nobody on the
 // team gets a notification.
-export default function SettingsChatCard() {
+// business: /api/business, loaded once by the Settings page (useRetryAsync).
+export default function SettingsChatCard({ business }) {
   const { user } = useAuth();
-  const { data, setData, error } = useAsync(api, "/api/business");
+  const { data, setData } = business;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
@@ -40,11 +40,9 @@ export default function SettingsChatCard() {
   }
 
   return (
-    <Card title="Team chat" description="Your team talks in Everyone, in groups, and in direct messages. Customers are never in chat.">
-      {error ? (
-        <ErrorMessage error={error} />
-      ) : !data ? (
-        <Loading />
+    <Card title="Team chat" description="Your team talks in Everyone, in groups, and in direct messages. Clients are never in chat.">
+      {!data ? (
+        <CardLoad load={business} />
       ) : (
         <div className="space-y-3">
           <Switch
@@ -71,12 +69,15 @@ export default function SettingsChatCard() {
           <div id="quiet-hours" ref={quiet} className="scroll-mt-24 border-t border-border pt-4">
             <QuietHoursForm
               saved={data.quiet_hours}
-              timezone={prettyTimeZone(user?.timezone)}
+              timezone={prettyTimeZone(data.timezone || user?.timezone)}
               onSave={async (body) => setData(await api("/api/business", { method: "PATCH", body: { quiet_hours: body } }))}
             >
               <p className="text-sm text-muted">
                 This is for everyone on your team, in every conversation. Whoever runs a group can add more quiet hours for
                 that group. Anyone can mute a conversation for themselves.
+              </p>
+              <p className="text-sm text-muted">
+                Quiet hours follow your business time zone. <a href="#time-zone" className="tap-target link">Change the time zone</a>.
               </p>
             </QuietHoursForm>
           </div>

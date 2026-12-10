@@ -122,22 +122,30 @@ export default function LunchForm({ lunch, initial, today, onSaved, onClose }) {
               Delete
             </Button>
           )}
-          {editing && confirmDelete && (
-            <Button
-              variant="danger"
-              onClick={() => run(() => api(`/api/me/lunches/${lunch.id}`, { method: "DELETE" }))}
-              disabled={busy}
-              className="sm:mr-auto"
-            >
-              Confirm delete
-            </Button>
+          {/* Asking: Cancel (keep the lunch), then the solid red button, like every delete. */}
+          {editing && confirmDelete ? (
+            <>
+              <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={busy}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => run(() => api(`/api/me/lunches/${lunch.id}`, { method: "DELETE" }))}
+                disabled={busy}
+              >
+                {busy ? "Deleting…" : "Delete lunch"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={onClose} disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : editing ? "Save" : "Add lunch"}
+              </Button>
+            </>
           )}
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : editing ? "Save" : "Add lunch"}
-          </Button>
         </FormActions>
       </form>
     </Modal>

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { api } from "../api";
-import ErrorMessage from "../components/ErrorMessage";
+import CardLoad from "../components/CardLoad";
 import TaxSuggestion from "../components/tax/TaxSuggestion";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
-import { useAsync } from "../hooks";
+import { Alert } from "../components/ui/Feedback";
+import { useRetryAsync } from "../hooks";
 import { formatWhen } from "../utils/admin";
 import { formatPercent } from "../utils/quotes";
 import { rateForInput, sameRate, typedRate } from "../utils/tax";
@@ -20,6 +21,8 @@ function ZipRow({ row, aiConfigured, onChanged, onRemoved }) {
   const [rate, setRate] = useState(rateForInput(row.rate));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Remove asks first: it sits next to Save, and new quotes for the ZIP code then start with no tax.
+  const [asking, setAsking] = useState(false);
   const typed = typedRate(rate);
   const suggestion = row.suggestion;
   const differs = suggestion?.found && suggestion.rate_bp !== row.rate_bp;
@@ -83,11 +86,40 @@ function ZipRow({ row, aiConfigured, onChanged, onRemoved }) {
           <Button variant="secondary" size="sm" disabled={busy || typed === null || sameRate(typed, row.rate)} onClick={() => save(typed)}>
             Save
           </Button>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={remove} aria-label={`Remove ${row.postal_code}`}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:ml-2"
+            // Not held back while asking: a disabled button drops keyboard focus to the page.
+            disabled={busy}
+            onClick={() => setAsking(true)}
+            aria-label={`Remove ${row.postal_code}`}
+          >
             Remove
           </Button>
         </div>
       </div>
+      {asking && (
+        <Alert tone="warning" title={`Remove ${row.postal_code}?`}>
+          <p>New quotes and invoices for this ZIP code will start with no tax until you add it again.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking(false)}>
+              Keep it
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setAsking(false);
+                remove();
+              }}
+            >
+              Remove {row.postal_code}
+            </Button>
+          </div>
+        </Alert>
+      )}
       {suggestion && (differs || row.rate === null) && (
         <TaxSuggestion suggestion={suggestion} place={row.place}>
           {suggestion.found && (
@@ -109,7 +141,8 @@ function ZipRow({ row, aiConfigured, onChanged, onRemoved }) {
 
 // Settings: the sales tax rate the business uses in each ZIP code.
 export default function SettingsTaxCard() {
-  const { data, setData, error: loadError } = useAsync(api, "/api/tax/rates");
+  const load = useRetryAsync(api, "/api/tax/rates");
+  const { data, setData } = load;
   const [zip, setZip] = useState("");
   const [rate, setRate] = useState("");
   const [busy, setBusy] = useState(null);
@@ -146,9 +179,9 @@ export default function SettingsTaxCard() {
   return (
     <Card
       title="Sales tax by ZIP code"
-      description="The rate new quotes and invoices start with for a customer in each ZIP code. You can still change the rate on any quote or invoice. One rate applies to the whole quote or invoice."
+      description="The rate new quotes and invoices start with for a client in each ZIP code. You can still change the rate on any quote or invoice. One rate applies to the whole quote or invoice."
     >
-      {loadError && <ErrorMessage error={loadError} />}
+      {!data && <CardLoad load={load} />}
       {data && (
         <div className="space-y-4">
           {data.items.length === 0 ? (
@@ -192,7 +225,7 @@ export default function SettingsTaxCard() {
             <p className="mt-2 text-xs text-muted">
               {data.ai_configured
                 ? "Look it up has AI search official tax sites for the rate. It can take up to a minute, and nothing is used until you accept it."
-                : "Type the rate from your state's tax site. Automatic lookup is not set up on this server."}
+                : "Type the rate from your state's tax site. Automatic lookup is not available yet."}
             </p>
             {error && <p className="mt-2 text-xs font-medium text-danger">{error}</p>}
           </div>

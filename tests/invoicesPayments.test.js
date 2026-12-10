@@ -225,8 +225,9 @@ test("R-083: Reports says its money is counted by invoice, and what the Dashboar
 // --- R-086, R-087, R-089, R-077 -----------------------------------------------------------
 
 test("R-086: invoice filter chips, tax links and Void are easy to hit on a phone", () => {
-  const list = code("src/pages/InvoicesPage.jsx");
-  assert.match(list, /className="tap-target shrink-0 cursor-pointer rounded-full/);
+  // The chips are the shared StatusFilter now (R-153): 44px tall on touch screens.
+  assert.match(code("src/pages/InvoicesPage.jsx"), /<StatusFilter name="invoice-status"/);
+  assert.match(code("src/components/ui/StatusFilter.jsx"), /pointer-coarse:min-h-11/);
   // The tax links are real buttons now (the shared Button carries the 44px tap area).
   for (const path of ["src/components/tax/TaxRateHelper.jsx", "src/pages/SettingsTaxCard.jsx"]) {
     assert.doesNotMatch(code(path), /<button type="button" className="link text-xs"/, path);
@@ -249,7 +250,7 @@ test("R-087: QuickBooks problems are named by invoice number, with a link", () =
   });
   // Deleted since, or a customer: still no database id in front of the owner.
   assert.deepEqual(quickBooksProblemName({ kind: "invoice", id: 5, label: null, invoice_id: null }), { text: "An invoice", to: null });
-  assert.deepEqual(quickBooksProblemName({ kind: "customer", id: 9, label: null, invoice_id: null }), { text: "A customer", to: null });
+  assert.deepEqual(quickBooksProblemName({ kind: "customer", id: 9, label: null, invoice_id: null }), { text: "A client", to: null });
   assert.doesNotMatch(code("src/pages/SettingsQuickBooksCard.jsx"), /#\{problem\.id\}/);
 });
 
@@ -259,7 +260,7 @@ test("R-089: chart bars sit in a group, and the Reports range buttons say which 
   assert.doesNotMatch(reports, /role="img"/);
   assert.doesNotMatch(stats, /role="img"/);
   assert.match(reports, /role="group" aria-label="Completed work by month\. The numbers are in the table below\."/);
-  assert.match(stats, /role="group"\s+aria-label="Sales over the period\. The numbers are in the table below\."/);
+  assert.match(stats, /role="group"\s+aria-label="Completed work over the period\. The numbers are in the table below\."/);
   assert.match(reports, /aria-pressed=\{range === key\}/);
   assert.match(reports, /aria-pressed=\{range === "custom"\}/);
 });

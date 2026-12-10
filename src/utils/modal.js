@@ -55,3 +55,54 @@ export function holdOpen(dialog) {
     dialog.close();
   };
 }
+
+const FIELDS = "input, select, textarea";
+const SKIP_TYPES = ["hidden", "file", "button", "submit", "reset"];
+
+// The first box in a pop-up's body that a person would type or pick in: not disabled,
+// not read-only, not a hidden or file input, not taken out of the tab order, and drawn.
+export function firstField(body) {
+  if (!body?.querySelectorAll) return null;
+  for (const field of body.querySelectorAll(FIELDS)) {
+    if (field.disabled || field.readOnly) continue;
+    if (SKIP_TYPES.includes(String(field.type || "").toLowerCase())) continue;
+    if (field.tabIndex < 0 || field.getAttribute?.("aria-hidden") === "true") continue;
+    if (field.getClientRects && field.getClientRects().length === 0) continue;
+    return field;
+  }
+  return null;
+}
+
+// When a pop-up opens, the browser puts focus on the first thing it can, the Close button,
+// so pressing Enter right away closes it. Move focus to the first field instead. Not on a
+// touch screen, where focusing a box pops up the keyboard over the form. Focus already
+// inside the body (a field that asked for it) is left where it is.
+// Returns the field focused, or null.
+export function focusFirstField(body, { coarse = false, active = null } = {}) {
+  if (coarse || !body) return null;
+  if (active && active !== body && body.contains?.(active)) return null;
+  const field = firstField(body);
+  if (!field) return null;
+  field.focus();
+  return field;
+}
+
+// A <details> used as a drop-down menu (the website editor's "More" on phones) closes like
+// other menus: on a press anywhere outside it, and on Escape, which puts focus back on its
+// summary. doc: the page's document. Returns the undo, for when the menu goes away.
+export function closeMenuOutside(doc, menu) {
+  const onPointer = (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.removeAttribute("open");
+  };
+  const onKey = (event) => {
+    if (event.key !== "Escape" || !menu.open) return;
+    menu.removeAttribute("open");
+    menu.querySelector("summary")?.focus();
+  };
+  doc.addEventListener("pointerdown", onPointer);
+  doc.addEventListener("keydown", onKey);
+  return () => {
+    doc.removeEventListener("pointerdown", onPointer);
+    doc.removeEventListener("keydown", onKey);
+  };
+}

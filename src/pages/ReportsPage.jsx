@@ -11,7 +11,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
-import { formatMoney } from "../utils/format";
+import { dayCount, formatMoney } from "../utils/format";
 import { businessToday } from "../utils/time";
 import { moneyNote } from "../utils/reports";
 import { formatHours } from "../utils/timeEntries";
@@ -171,7 +171,8 @@ export default function ReportsPage() {
             <MonthChart months={data.months} />
             <details className="mt-4 text-sm">
               <summary className="cursor-pointer text-muted">Show as a table</summary>
-              <table className="mt-2 w-full text-left tabular-nums">
+              <div className="mt-2 overflow-x-auto">
+              <table className="w-full whitespace-nowrap text-left tabular-nums [&_td+td]:pl-4 [&_th+th]:pl-4">
                 <thead className="text-xs text-muted">
                   <tr>
                     <th className="py-1 font-medium">Month</th>
@@ -191,6 +192,7 @@ export default function ReportsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </details>
           </Card>
 
@@ -249,12 +251,12 @@ export default function ReportsPage() {
             </Card>
             <Card title="Getting paid">
               <p className="text-3xl font-semibold tabular-nums">
-                {data.days_to_pay.average === null ? "—" : `${data.days_to_pay.average} days`}
+                {data.days_to_pay.average === null ? "—" : dayCount(data.days_to_pay.average)}
               </p>
               <p className="text-sm text-muted">on average from sending an invoice to payment</p>
               {data.days_to_pay.invoices > 0 && (
                 <p className="mt-3 text-sm">
-                  Median {data.days_to_pay.median} days, over {data.days_to_pay.invoices} paid{" "}
+                  Median {dayCount(data.days_to_pay.median)}, over {data.days_to_pay.invoices} paid{" "}
                   {data.days_to_pay.invoices === 1 ? "invoice" : "invoices"}
                 </p>
               )}

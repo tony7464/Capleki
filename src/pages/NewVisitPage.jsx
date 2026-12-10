@@ -279,7 +279,7 @@ function Steps({ current }) {
               aria-current={active ? "step" : undefined}
               className={cx(
                 "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
-                done ? "bg-success text-white" : active ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted",
+                done ? "bg-success text-success-fg" : active ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted",
               )}
             >
               {done ? <CheckIcon className="h-3.5 w-3.5" /> : position + 1}
@@ -702,7 +702,7 @@ function DoneStep({ user, result, phone, email, onAnother }) {
     <div className="space-y-5">
       <Card>
         <div className="flex flex-col items-center py-4 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success text-white">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success text-success-fg">
             <CheckIcon className="h-6 w-6" />
           </span>
           <p className="mt-4 text-sm font-medium uppercase tracking-wide text-muted">Visit booked</p>

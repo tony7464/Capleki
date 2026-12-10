@@ -85,7 +85,7 @@ export function JobQuickView({ job, showMoney, openTo, openState, onClose, onDel
               Cancel
             </Button>
             <Button variant="danger" onClick={confirmDelete} disabled={deleting}>
-              {deleting ? "Deleting…" : "Confirm delete"}
+              {deleting ? "Deleting…" : copy.label}
             </Button>
           </div>
         </div>

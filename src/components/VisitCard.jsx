@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAsync } from "../hooks";
-import { DURATION_PRESETS, formatDuration, inputTime } from "../utils/format";
+import { DURATION_PRESETS, formatDateTime, formatDuration, inputTime } from "../utils/format";
 import { fieldErrors } from "../utils/requests";
 import { deliveryBadge } from "../utils/texting";
 import { cancelQuestion, cancelVisitBody, cancelledNotice, tellWays, visitQuoteTotal } from "../utils/visits";
@@ -15,9 +15,9 @@ import { Alert } from "./ui/Feedback";
 import { CheckIcon } from "./ui/Icons";
 import { cx } from "./ui/styles";
 
-// The second step of "Cancel visit": cancelling tells the customer, so it is never one tap.
-// onConfirm(tell): tell is whether the customer gets the cancellation text and email.
-// channels: how this customer can be reached ({ sms, email }), so the words only promise
+// The second step of "Cancel visit": cancelling tells the client, so it is never one tap.
+// onConfirm(tell): tell is whether the client gets the cancellation text and email.
+// channels: how this client can be reached ({ sms, email }), so the words only promise
 // what can be sent. With no way to reach them there is nothing to tick.
 export function CancelVisitConfirm({ busy, channels, onKeep, onConfirm }) {
   const [ticked, setTicked] = useState(true);
@@ -32,14 +32,14 @@ export function CancelVisitConfirm({ busy, channels, onKeep, onConfirm }) {
         </p>
       </div>
       {reachable && (
-        <Checkbox label="Tell the customer" checked={ticked} disabled={busy} onChange={(event) => setTicked(event.target.checked)} />
+        <Checkbox label="Tell the client" checked={ticked} disabled={busy} onChange={(event) => setTicked(event.target.checked)} />
       )}
       <div className="flex flex-wrap gap-2">
         <Button variant="ghost" className="min-h-11" onClick={onKeep} disabled={busy}>
           Keep the visit
         </Button>
         <Button variant="danger" className="min-h-11" onClick={() => onConfirm(tell)} disabled={busy}>
-          {busy ? "Cancelling…" : tell ? "Cancel and tell the customer" : "Cancel the visit"}
+          {busy ? "Cancelling…" : tell ? "Cancel and tell the client" : "Cancel the visit"}
         </Button>
       </div>
     </div>
@@ -56,7 +56,7 @@ export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quoti
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(null);
-  // How the customer can be reached, as the messages list below last loaded it.
+  // How the client can be reached, as the messages list below last loaded it.
   const [channels, setChannels] = useState(null);
   const quote = job.visit_quote;
 
@@ -168,10 +168,10 @@ const MESSAGE_LABELS = {
 };
 
 function when(iso) {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
-// What the customer was sent about this visit, and (canSend) sending the details again.
+// What the client was sent about this visit, and (canSend) sending the details again.
 function VisitMessages({ jobId, canSend, reloadKey, onChannels }) {
   const [resent, setResent] = useState(0);
   const [looks, setLooks] = useState(0);
@@ -192,7 +192,7 @@ function VisitMessages({ jobId, canSend, reloadKey, onChannels }) {
   }, [onItsWay, looks]);
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState(null);
-  // The card's "Cancel visit" question words itself by how the customer can be reached.
+  // The card's "Cancel visit" question words itself by how the client can be reached.
   const channels = data?.channels;
   useEffect(() => {
     if (channels) onChannels?.(channels);
@@ -227,7 +227,7 @@ function VisitMessages({ jobId, canSend, reloadKey, onChannels }) {
   return (
     <div className="border-t border-border pt-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium text-fg">Sent to the customer</p>
+        <p className="text-sm font-medium text-fg">Sent to the client</p>
         {canSend && data.can_send && reachable && (
           <Button size="sm" variant="ghost" disabled={busy} onClick={resend}>
             {busy ? "Sending…" : "Send the details again"}
@@ -371,7 +371,7 @@ function VisitForm({ job, busy, error, onCancel, onSave }) {
       )}
       <TextArea label="Notes for the crew" value={form.notes} onChange={set("notes")} error={errors.notes} maxLength={2000} />
       <Checkbox
-        label="Tell the customer if the date or time changes"
+        label="Tell the client if the date or time changes"
         checked={form.notify}
         onChange={(event) => setForm((current) => ({ ...current, notify: event.target.checked }))}
       />

@@ -48,7 +48,7 @@ test("Pro includes the website and never carries the add-on", () => {
   assert.equal(choicePrice(plan("pro"), "month", true), 99);
   assert.equal(choicePrice(plan("pro"), "year", true), 990);
   assert.deepEqual(cleanChoice({ plan: "pro", interval: "year", website: true }), { plan: "pro", interval: "year", website: false });
-  assert.equal(choiceLabel({ plan: "pro", interval: "year", website: true }), "Pro, annual, website included");
+  assert.equal(choiceLabel({ plan: "pro", interval: "year", website: true }), "Pro, yearly, website included");
   assert.equal(choiceLabel({ plan: "crew", interval: "month", website: true }), "Crew, monthly, with the Website");
   assert.ok(sameChoice({ plan: "pro", interval: "month", website: true }, { plan: "pro", interval: "month", website: false }));
   assert.ok(!sameChoice({ plan: "crew", interval: "month", website: true }, { plan: "crew", interval: "month", website: false }));

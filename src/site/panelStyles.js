@@ -8,6 +8,6 @@ export const PANEL_QUIET =
   "inline-flex h-8 items-center justify-center rounded-md px-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 " +
   "disabled:pointer-events-none disabled:opacity-50";
 export const PANEL_INPUT =
-  "h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-400 " +
+  "h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-base text-slate-900 placeholder:text-slate-400 md:text-sm " +
   "focus:border-blue-600 focus:outline-none";
 export const PANEL_NOTE = "text-xs text-slate-500";

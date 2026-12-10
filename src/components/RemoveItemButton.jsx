@@ -28,8 +28,13 @@ export default function RemoveItemButton({ label, busy = false, onRemove }) {
           }
         }}
       >
+        {/* Focus lands on Keep, the safe choice, so the keyboard is not left at the top of the page.
+            Keep comes first and Remove is solid red, the same order as every delete. */}
+        <Button variant="ghost" size="sm" autoFocus onClick={keep}>
+          Keep
+        </Button>
         <Button
-          variant="danger-outline"
+          variant="danger"
           size="sm"
           disabled={busy}
           aria-label={label}
@@ -39,10 +44,6 @@ export default function RemoveItemButton({ label, busy = false, onRemove }) {
           }}
         >
           Remove
-        </Button>
-        {/* Focus lands on Keep, the safe choice, so the keyboard is not left at the top of the page. */}
-        <Button variant="ghost" size="sm" autoFocus onClick={keep}>
-          Keep
         </Button>
       </span>
     );

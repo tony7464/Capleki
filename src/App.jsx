@@ -1,5 +1,5 @@
-import { Suspense, lazy } from "react";
-import { Navigate, Route, Routes, useMatch } from "react-router-dom";
+import { Suspense, lazy, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useMatch } from "react-router-dom";
 import ChatShell from "./chat/ChatShell";
 // How photos waiting in the outbox are sent: loaded with the app, so they go out with no
 // job page open.
@@ -13,6 +13,7 @@ import SupportViewBanner from "./components/SupportViewBanner";
 import ClockBanner from "./components/time/ClockBanner";
 import VerifyEmailBanner from "./components/VerifyEmail";
 import Loading from "./components/Loading";
+import { applyPageHead } from "./config/publicPages";
 import { useAuth } from "./context/useAuth";
 import AccountPage from "./pages/AccountPage";
 import CalendarPage from "./pages/CalendarPage";
@@ -123,6 +124,14 @@ function LandingGate() {
   return <LandingPage />;
 }
 
+// The marketing pages' own address in the head (canonical, og:url), as the build writes it
+// for each one, kept right as a visitor goes from page to page.
+function PublicPageHead() {
+  const { pathname } = useLocation();
+  useEffect(() => applyPageHead(document, pathname), [pathname]);
+  return null;
+}
+
 export default function App() {
   // The public request form, quote page, and pay page are their own pages for clients: no menu, no login.
   // So are the links we email: verifying an email, and an employee invite.
@@ -143,6 +152,7 @@ export default function App() {
   if (landing || pricing || terms || privacy || smsConsent) {
     return (
       <Suspense fallback={<Loading />}>
+        <PublicPageHead />
         <Routes>
           <Route path="/" element={<LandingGate />} />
           <Route path="/pricing" element={<LandingPage section="pricing" />} />

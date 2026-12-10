@@ -106,7 +106,7 @@ function Insights({ result, aiConfigured, onRefresh, refreshing }) {
         ))}
       </ol>
       <p className="text-xs text-muted">
-        Written by Claude from your totals and counts only; no customer names or contact details are shared. Check
+        Written by Claude from your totals and counts only; no client names or contact details are shared. Check
         before acting.
       </p>
     </section>
@@ -176,7 +176,7 @@ export default function BusinessHealthCard() {
             <p className="mt-3 text-xs text-muted">
               {data.ai_configured
                 ? "AI suggestions are unavailable right now; these checks are up to date."
-                : "AI suggestions turn on when the server has an Anthropic API key."}
+                : "AI suggestions are not available yet. These checks are up to date."}
             </p>
           )}
         </div>

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ErrorMessage from "../components/ErrorMessage";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
-import { useAsync } from "../hooks";
+import { useRetryAsync } from "../hooks";
 import { accessLength, eventText, formatWhen } from "../utils/admin";
 
 const PATH = "/api/business/support_access";
@@ -12,7 +13,8 @@ const PATH = "/api/business/support_access";
 // The owner's switch for letting Capleki support look at the business, and the
 // record of what support has done. Off unless the owner turns it on, for a set time.
 export default function SettingsSupportCard() {
-  const { data, setData, error: loadError } = useAsync(api, PATH);
+  const load = useRetryAsync(api, PATH);
+  const { data, setData } = load;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -33,7 +35,7 @@ export default function SettingsSupportCard() {
       title="Support access"
       description="Let Capleki support see your account the way you see it, when you ask for help. They can look, and cannot change, send, or download anything. It is off unless you turn it on here, and it turns itself off."
     >
-      {loadError && <ErrorMessage error={loadError} />}
+      {!data && <CardLoad load={load} />}
       {data && (
         <div className="space-y-4">
           {data.on ? (

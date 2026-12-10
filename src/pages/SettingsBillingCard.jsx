@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ErrorMessage from "../components/ErrorMessage";
 import { Checkbox, Select } from "../components/Field";
-import Loading from "../components/Loading";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
 import { ANNUAL_MONTHS_FREE, PLANS, crewLabel, planById } from "../config/plans";
-import { useAsync, usePageRestored } from "../hooks";
+import { useAuth } from "../context/useAuth";
+import { usePageRestored, useRetryAsync, useScrollToCard } from "../hooks";
 import {
   INTERVALS,
   RETURN_MESSAGES,
@@ -19,8 +20,10 @@ import {
   choiceOf,
   choicePrice,
   cleanChoice,
+  forgetPickedPlan,
   isSubscribed,
   pendingLine,
+  pickedPlan,
   previewLine,
   priceLabel,
   sameChoice,
@@ -28,6 +31,7 @@ import {
   statusLines,
 } from "../utils/billing";
 import { formatMoney } from "../utils/format";
+import { inSupportView } from "../utils/roles";
 
 const PATH = "/api/billing";
 
@@ -49,7 +53,7 @@ function BillingError({ error }) {
   );
 }
 
-// Plan, monthly or annual, and the Website add-on (which Pro already includes).
+// Plan, monthly or yearly, and the Website add-on (which Pro already includes).
 function ChoiceFields({ choice, onChange, disabled }) {
   const plan = planById(choice.plan);
   const set = (changes) => onChange(cleanChoice({ ...choice, ...changes }));
@@ -74,7 +78,7 @@ function ChoiceFields({ choice, onChange, disabled }) {
           value={choice.interval}
           disabled={disabled}
           onChange={(event) => set({ interval: event.target.value })}
-          hint={`Annual gives you ${ANNUAL_MONTHS_FREE} months free.`}
+          hint={`Yearly gives you ${ANNUAL_MONTHS_FREE} months free.`}
         >
           {INTERVALS.map((one) => (
             <option key={one.id} value={one.id}>
@@ -173,7 +177,7 @@ function ChangePlan({ account, hasPending, onChanged, onClose }) {
         </Button>
       </div>
       <p className="text-xs text-muted">
-        A bigger plan, adding the Website, or going annual starts now and is charged now. A smaller plan, removing the
+        A bigger plan, adding the Website, or going yearly starts now and is charged now. A smaller plan, removing the
         Website, or going monthly starts when the time you already paid for ends.
       </p>
     </div>
@@ -186,12 +190,25 @@ const CHANGED_MESSAGES = {
   keep: "You are keeping the plan you have. The change that was waiting is dropped.",
 };
 
+const TITLE = "Your plan";
+const DESCRIPTION = "What you pay for the app: your plan, your card, and your invoices. Payments are handled by Stripe.";
+
 export default function SettingsBillingCard() {
-  const { data: billing, setData, error: loadError } = useAsync(api, PATH);
+  const load = useRetryAsync(api, PATH);
+  const { data: billing, setData } = load;
+  // Support looking at the account cannot change anything, so nothing is asked of Stripe
+  // on load and the buttons are off.
+  const { user } = useAuth();
+  const lookOnly = inSupportView(user);
+  // Back from Stripe (?billing=…): bring this card into view once it has loaded.
+  useScrollToCard("plan", Boolean(billing));
   const [searchParams, setSearchParams] = useSearchParams();
   const [returned] = useState(() => searchParams.get("billing"));
   const [sessionId] = useState(() => searchParams.get("session_id"));
-  const [choice, setChoice] = useState({ plan: "crew", interval: "month", website: false });
+  // The plan picked on the pricing page before signing up, else Crew, monthly.
+  const [choice, setChoice] = useState(
+    () => pickedPlan(globalThis.localStorage, (id) => Boolean(planById(id))) || { plan: "crew", interval: "month", website: false },
+  );
   const [opening, setOpening] = useState(false);
   const [changing, setChanging] = useState(false);
   const [changed, setChanged] = useState(null);
@@ -211,7 +228,9 @@ export default function SettingsBillingCard() {
 
   // The page shows what the app last heard, then asks Stripe once: after Checkout the
   // owner does not wait for the webhook, and a change that is waiting is shown.
-  const syncOnLoad = Boolean(billing?.config.configured && (billing.account.has_customer || returned === "success"));
+  const syncOnLoad = Boolean(
+    !lookOnly && billing?.config.configured && (billing.account.has_customer || returned === "success"),
+  );
   const [syncDone, setSyncDone] = useState(false);
   useEffect(() => {
     if (!syncOnLoad || syncedOnLoad.current) return;
@@ -226,6 +245,12 @@ export default function SettingsBillingCard() {
   }, [syncOnLoad, returned, sessionId, setData]);
   const checking = syncOnLoad && !syncDone;
 
+  // Once there is a plan, the one picked on the pricing page has done its job.
+  const hasPlan = Boolean(billing && isSubscribed(billing.account));
+  useEffect(() => {
+    if (hasPlan) forgetPickedPlan(globalThis.localStorage);
+  }, [hasPlan]);
+
   async function open(path, body) {
     setOpening(true);
     setError(null);
@@ -239,8 +264,13 @@ export default function SettingsBillingCard() {
     }
   }
 
-  if (loadError) return <ErrorMessage error={loadError} />;
-  if (!billing) return <Loading variant="list" label="Loading your plan…" />;
+  if (!billing) {
+    return (
+      <Card id="plan" className="scroll-mt-20" title={TITLE} description={DESCRIPTION}>
+        <CardLoad load={load} label="Loading your plan…" />
+      </Card>
+    );
+  }
 
   const { account, config } = billing;
   const subscribed = isSubscribed(account);
@@ -257,12 +287,9 @@ export default function SettingsBillingCard() {
     ));
 
   return (
-    <Card
-      title="Your plan"
-      description="What you pay for the app: your plan, your card, and your invoices. Payments are handled by Stripe."
-      actions={modeBadge}
-    >
+    <Card id="plan" className="scroll-mt-20" title={TITLE} description={DESCRIPTION} actions={modeBadge}>
       <div className="space-y-5">
+        {lookOnly && <p className="text-sm text-muted">Support view: the plan can be read here, not changed.</p>}
         {returnMessage && <Alert tone={returnMessage[0]}>{returnMessage[1]}</Alert>}
         {changed && <Alert tone="success">{CHANGED_MESSAGES[changed]}</Alert>}
 
@@ -287,13 +314,13 @@ export default function SettingsBillingCard() {
 
         {!subscribed && config.checkout_available && (
           <div className="space-y-4">
-            <ChoiceFields choice={choice} onChange={setChoice} disabled={opening} />
+            <ChoiceFields choice={choice} onChange={setChoice} disabled={opening || lookOnly} />
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button onClick={() => open("checkout", choice)} disabled={opening || checking} className="w-full sm:w-auto">
+              <Button onClick={() => open("checkout", choice)} disabled={opening || checking || lookOnly} className="w-full sm:w-auto">
                 {opening ? "Opening Stripe…" : "Subscribe"}
               </Button>
               {account.has_customer && (
-                <Button variant="secondary" onClick={() => open("portal")} disabled={opening} className="w-full sm:w-auto">
+                <Button variant="secondary" onClick={() => open("portal")} disabled={opening || lookOnly} className="w-full sm:w-auto">
                   Manage billing
                 </Button>
               )}
@@ -312,7 +339,7 @@ export default function SettingsBillingCard() {
                     setError(null);
                     setChanging(true);
                   }}
-                  disabled={opening}
+                  disabled={opening || lookOnly}
                   className="w-full sm:w-auto"
                 >
                   Change plan
@@ -321,7 +348,7 @@ export default function SettingsBillingCard() {
               <Button
                 variant={canChange ? "secondary" : undefined}
                 onClick={() => open("portal")}
-                disabled={opening || !config.portal_available}
+                disabled={opening || !config.portal_available || lookOnly}
                 className="w-full sm:w-auto"
               >
                 {opening ? "Opening Stripe…" : "Manage billing"}

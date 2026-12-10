@@ -69,6 +69,19 @@ export const INVOICE_STATUS_TONES = {
   void: "neutral",
 };
 
+// A text box typed in often on a phone (chat). Like the app's "field", but 44px tall and
+// 16px text at every width, so an iPhone never zooms in, also when it is held sideways.
+export const TOUCH_FIELD =
+  "block w-full rounded-lg border border-field-border bg-surface px-3 py-2.5 text-base text-fg shadow-card " +
+  "placeholder:text-subtle focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none";
+
+// A round button holding only an icon, 44px across, for headers and toolbars (chat's
+// close, back and menu buttons). components/ui/IconButton.jsx draws a <button> with it;
+// a link that looks the same uses the class directly.
+export const ICON_BUTTON =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg " +
+  "disabled:opacity-55";
+
 // A small icon button at the end of a list row (edit, remove). 28px with a mouse; a real
 // 44px on touch screens, so two side by side never share a place to tap.
 export const ROW_ICON_BUTTON =

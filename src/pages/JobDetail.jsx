@@ -58,10 +58,10 @@ function InvoiceCard({ job }) {
   );
 }
 
-// Where the visit is and how to reach the customer, for the owner planning or calling ahead.
+// Where the visit is and how to reach the client, for the owner planning or calling ahead.
 function CustomerCard({ job }) {
   return (
-    <Card title="Customer">
+    <Card title="Client">
       <div className="space-y-2 text-sm">
         <Link to={`/clients/${job.client_id}`} className="link font-medium">
           {job.client_name}
@@ -193,7 +193,7 @@ function JobDetailView({ id }) {
         </div>
       </PageHeader>
       {estimate ? (
-        // An estimate visit: the customer and the visit's details and quote first, then what the
+        // An estimate visit: the client and the visit's details and quote first, then what the
         // crew found there (photos, materials, the job chat). The crew's tools sit beside.
         <div className="grid items-start gap-6 lg:grid-cols-5">
           <div className="space-y-6 lg:col-span-3">

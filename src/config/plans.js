@@ -5,7 +5,7 @@ export const TRIAL_DAYS = data.trialDays;
 export const ANNUAL_MONTHS_FREE = data.annualMonthsFree;
 export const PLATFORM_FEE_PERCENT = data.platformFeePercent;
 export const PLANS = data.plans;
-// What every plan has: plans differ only by crew size and texts.
+// What every plan has: plans differ by crew size, texts, and whether the website is included (utils/billing.js).
 export const EVERY_PLAN = data.everyPlan;
 
 // A year paid up front: the months not free, at the monthly price.

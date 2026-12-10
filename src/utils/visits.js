@@ -34,13 +34,13 @@ export function overlaps(jobs, { date, time, minutes, crewIds = [], skipId = nul
   });
 }
 
-// What to send to cancel a visit. tell: whether the customer gets the cancellation text
+// What to send to cancel a visit. tell: whether the client gets the cancellation text
 // and email (the tick box in the confirmation). The server sends nothing with notify false.
 export function cancelVisitBody(tell) {
   return { status: "cancelled", notify: Boolean(tell) };
 }
 
-// How this customer can be told about a cancelled visit, from the channels the server
+// How this client can be told about a cancelled visit, from the channels the server
 // reports ({ sms, email }, each "ok" or why not): "by text and email", "by text",
 // "by email", or null when there is no way to reach them. Not known yet: undefined.
 export function tellWays(channels) {
@@ -55,10 +55,10 @@ export function tellWays(channels) {
 // The line under "Cancel this visit?". It only promises what can really be sent.
 export function cancelQuestion(channels, tell) {
   const ways = tellWays(channels);
-  if (ways === null) return "We have no way to reach this customer. Let them know yourself.";
-  if (!tell) return "The customer will not be told. Let them know yourself.";
-  if (ways === undefined) return "We will text or email the customer if we can.";
-  return `The customer will be told ${ways} that it is cancelled.`;
+  if (ways === null) return "We have no way to reach this client. Let them know yourself.";
+  if (!tell) return "The client will not be told. Let them know yourself.";
+  if (ways === undefined) return "We will text or email the client if we can.";
+  return `The client will be told ${ways} that it is cancelled.`;
 }
 
 // What to say once the visit is cancelled, from what the server says it sent
@@ -66,8 +66,8 @@ export function cancelQuestion(channels, tell) {
 export function cancelledNotice(messages) {
   const text = messages?.sms === "queued";
   const email = messages?.email === "queued";
-  if (text && email) return "The visit is cancelled. The customer was told by text and email.";
-  if (text) return "The visit is cancelled. The customer was told by text.";
-  if (email) return "The visit is cancelled. The customer was told by email.";
-  return "The visit is cancelled. Nothing was sent to the customer. Let them know yourself.";
+  if (text && email) return "The visit is cancelled. The client was told by text and email.";
+  if (text) return "The visit is cancelled. The client was told by text.";
+  if (email) return "The visit is cancelled. The client was told by email.";
+  return "The visit is cancelled. Nothing was sent to the client. Let them know yourself.";
 }

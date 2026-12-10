@@ -6,7 +6,7 @@ import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
 import { BellOffIcon, BriefcaseIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MoreIcon, UsersIcon } from "../components/ui/Icons";
 import PhotoLightbox from "../components/photos/PhotoLightbox";
-import { cx } from "../components/ui/styles";
+import { cx, ICON_BUTTON } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { getOutbox, useMediaQuery, useMinuteClock, useOutboxItems } from "../hooks";
 import {
@@ -37,7 +37,6 @@ import { inSupportView } from "../utils/roles";
 import { Composer } from "./Composer";
 import GroupDetails from "./GroupDetails";
 import { ThreadMessages } from "./MessageBubble";
-import { chatIconButton } from "./chatStyles";
 import { chatSegment, forgetConversation, markRead, refreshConversation, setMuted, useConversation } from "./chatStore";
 import { currentTime, useDismiss, useInView, usePageVisible, useThread } from "./useThread";
 
@@ -108,7 +107,7 @@ export function ConversationMenu({ conversation, onMute }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={chatIconButton}
+        className={ICON_BUTTON}
       >
         <MoreIcon className="h-5 w-5" />
       </button>
@@ -153,7 +152,7 @@ export function ThreadHeader({ conversation, me, back, onDetails, titleRef, acti
         <BackTag
           {...(back.to ? { to: back.to, replace: Boolean(back.replace) } : { type: "button", onClick: back.onClick })}
           aria-label="Back to conversations"
-          className={chatIconButton}
+          className={ICON_BUTTON}
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </BackTag>

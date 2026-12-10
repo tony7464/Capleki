@@ -328,7 +328,8 @@ test("a pop-up the browser closes on its own is opened again while it is still w
   assert.equal(listeners.size, 0);
   assert.deepEqual(calls, ["show", "show", "show", "close"]);
 
-  assert.match(code("src/components/ui/Modal.jsx"), /useEffect\(\(\) => holdOpen\(ref\.current\), \[\]\)/);
+  // Opened once (R-157 also moves focus to the first field there), undone when taken away.
+  assert.match(code("src/components/ui/Modal.jsx"), /const undo = holdOpen\(ref\.current\);[\s\S]*?return undo;\s*\}, \[\]\);/);
   // The two pop-ups that stay open after a save say for themselves what is unsaved.
   assert.match(code("src/components/photos/PhotoLightbox.jsx"), /<Modal[^>]*dirty=\{unsaved\}/);
   assert.match(code("src/components/photos/PhotoLightbox.jsx"), /onDirty\?\.\(changed\)/);
@@ -337,17 +338,17 @@ test("a pop-up the browser closes on its own is opened again while it is still w
 
 // ---- R-041: Cancel visit ----
 
-test("cancelling a visit asks first, says the customer will be told, and can leave them out", async () => {
+test("cancelling a visit asks first, says the client will be told, and can leave them out", async () => {
   assert.deepEqual(cancelVisitBody(true), { status: "cancelled", notify: true });
   assert.deepEqual(cancelVisitBody(false), { status: "cancelled", notify: false });
 
   const html = await app.render(h(CancelVisitConfirm, { busy: false, onKeep() {}, onConfirm() {} }));
   assert.match(words(html), /Cancel this visit\?/);
   // How they can be reached is not known yet: nothing is promised.
-  assert.match(words(html), /We will text or email the customer if we can\./);
-  assert.match(part(html, "label", "Tell the customer"), /type="checkbox"[^>]*checked/);
+  assert.match(words(html), /We will text or email the client if we can\./);
+  assert.match(part(html, "label", "Tell the client"), /type="checkbox"[^>]*checked/);
   assert.match(words(part(html, "button", "Keep")), /^Keep the visit$/);
-  assert.match(words(part(html, "button", "Cancel and")), /^Cancel and tell the customer$/);
+  assert.match(words(part(html, "button", "Cancel and")), /^Cancel and tell the client$/);
   for (const name of ["Keep", "Cancel and"]) assert.match(part(html, "button", name), /min-h-11/, "a 44px tap target");
 
   // The first tap only opens the question: nothing is cancelled or sent by it.
@@ -365,26 +366,26 @@ test("the cancel question only promises what can be sent, and the result says wh
   assert.equal(tellWays({ sms: "opted_out", email: "ok" }), "by email");
   assert.equal(tellWays(none), null);
   assert.equal(tellWays(null), undefined);
-  assert.equal(cancelQuestion(both, true), "The customer will be told by text and email that it is cancelled.");
-  assert.equal(cancelQuestion({ sms: "no_phone", email: "ok" }, true), "The customer will be told by email that it is cancelled.");
-  assert.equal(cancelQuestion(both, false), "The customer will not be told. Let them know yourself.");
-  assert.equal(cancelQuestion(none, true), "We have no way to reach this customer. Let them know yourself.");
+  assert.equal(cancelQuestion(both, true), "The client will be told by text and email that it is cancelled.");
+  assert.equal(cancelQuestion({ sms: "no_phone", email: "ok" }, true), "The client will be told by email that it is cancelled.");
+  assert.equal(cancelQuestion(both, false), "The client will not be told. Let them know yourself.");
+  assert.equal(cancelQuestion(none, true), "We have no way to reach this client. Let them know yourself.");
 
   const reachable = await app.render(h(CancelVisitConfirm, { busy: false, channels: { sms: "no_consent", email: "ok" }, onKeep() {}, onConfirm() {} }));
-  assert.match(words(reachable), /The customer will be told by email that it is cancelled\./);
-  assert.match(words(part(reachable, "button", "Cancel and")), /^Cancel and tell the customer$/);
+  assert.match(words(reachable), /The client will be told by email that it is cancelled\./);
+  assert.match(words(part(reachable, "button", "Cancel and")), /^Cancel and tell the client$/);
 
   // No phone they agreed to be texted on and no email: no promise, no tick box.
   const alone = await app.render(h(CancelVisitConfirm, { busy: false, channels: none, onKeep() {}, onConfirm() {} }));
-  assert.match(words(alone), /We have no way to reach this customer\. Let them know yourself\./);
+  assert.match(words(alone), /We have no way to reach this client\. Let them know yourself\./);
   assert.doesNotMatch(alone, /type="checkbox"/);
-  assert.doesNotMatch(words(alone), /tell the customer/i);
+  assert.doesNotMatch(words(alone), /tell the client/i);
   assert.match(words(part(alone, "button", "Cancel the")), /^Cancel the visit$/);
 
-  assert.equal(cancelledNotice({ sms: "queued", email: "queued" }), "The visit is cancelled. The customer was told by text and email.");
-  assert.equal(cancelledNotice({ sms: "skipped_no_consent", email: "queued" }), "The visit is cancelled. The customer was told by email.");
-  assert.equal(cancelledNotice({ sms: "queued", email: "skipped_no_email" }), "The visit is cancelled. The customer was told by text.");
-  const nothing = "The visit is cancelled. Nothing was sent to the customer. Let them know yourself.";
+  assert.equal(cancelledNotice({ sms: "queued", email: "queued" }), "The visit is cancelled. The client was told by text and email.");
+  assert.equal(cancelledNotice({ sms: "skipped_no_consent", email: "queued" }), "The visit is cancelled. The client was told by email.");
+  assert.equal(cancelledNotice({ sms: "queued", email: "skipped_no_email" }), "The visit is cancelled. The client was told by text.");
+  const nothing = "The visit is cancelled. Nothing was sent to the client. Let them know yourself.";
   assert.equal(cancelledNotice({ sms: "skipped_no_consent", email: "skipped_no_email" }), nothing);
   assert.equal(cancelledNotice({ sms: "limit", email: "skipped_no_email" }), nothing);
   // Cancelled with "Tell the customer" unticked: the server sends no messages at all.

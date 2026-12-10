@@ -33,14 +33,14 @@ export default function SiteFrame({ current = "", children }) {
             )}
           </Link>
           {menu.length > 1 && (
-            <nav aria-label="Pages" className="order-last flex w-full flex-wrap gap-x-5 gap-y-1 sm:order-none sm:w-auto sm:flex-1">
+            <nav aria-label="Pages" className="order-last flex w-full flex-wrap gap-x-5 sm:order-none sm:w-auto sm:flex-1">
               {menu.map((page) => (
                 <Link
                   key={page.slug}
                   to={pagePath(site, page.slug)}
                   onClick={stop}
                   aria-current={page.slug === current ? "page" : undefined}
-                  className="py-1 text-sm font-medium no-underline"
+                  className="inline-flex min-h-11 items-center text-sm font-medium no-underline"
                   style={{ color: page.slug === current ? "var(--site-accent)" : "var(--site-muted)" }}
                 >
                   {page.title}
@@ -50,7 +50,7 @@ export default function SiteFrame({ current = "", children }) {
           )}
           <div className="ml-auto flex flex-wrap items-center gap-3">
             {call && (
-              <a href={call} onClick={stop} className="text-sm font-semibold no-underline" style={{ color: "var(--site-fg)" }}>
+              <a href={call} onClick={stop} className="inline-flex min-h-11 items-center text-sm font-semibold no-underline" style={{ color: "var(--site-fg)" }}>
                 {settings.phone}
               </a>
             )}
@@ -70,12 +70,12 @@ export default function SiteFrame({ current = "", children }) {
           <div className="sm:text-right">
             {telHref(settings.phone) && (
               <p>
-                <a href={telHref(settings.phone)} onClick={stop} style={{ color: "inherit" }}>{settings.phone}</a>
+                <a href={telHref(settings.phone)} onClick={stop} className="inline-flex min-h-11 items-center" style={{ color: "inherit" }}>{settings.phone}</a>
               </p>
             )}
             {mail && (
               <p>
-                <a href={mail} onClick={stop} className="[overflow-wrap:anywhere]" style={{ color: "inherit" }}>{settings.email}</a>
+                <a href={mail} onClick={stop} className="inline-flex min-h-11 items-center [overflow-wrap:anywhere]" style={{ color: "inherit" }}>{settings.email}</a>
               </p>
             )}
           </div>

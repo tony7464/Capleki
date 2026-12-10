@@ -78,7 +78,7 @@ export function quickBooksProblemName(problem) {
   const to = problem.invoice_id ? `/invoices/${problem.invoice_id}` : null;
   if (problem.kind === "invoice") return { text: problem.label ? `Invoice ${problem.label}` : "An invoice", to };
   if (problem.kind === "payment") return { text: problem.label ? `Payment for invoice ${problem.label}` : "A payment", to };
-  return { text: "A customer", to: null };
+  return { text: "A client", to: null };
 }
 
 export function invoicePath(id, action = "") {

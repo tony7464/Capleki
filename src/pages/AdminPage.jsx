@@ -9,7 +9,8 @@ import { Card } from "../components/ui/Card";
 import { Alert, EmptyState } from "../components/ui/Feedback";
 import { BriefcaseIcon, SearchIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
-import { useAsync } from "../hooks";
+import TryAgain from "../components/TryAgain";
+import { useAsync, useRetryAsync } from "../hooks";
 import { ago, eventText, formatWhen, planLabel } from "../utils/admin";
 
 function Tile({ label, value, hint }) {
@@ -77,7 +78,9 @@ function Businesses() {
     api(`/api/admin/businesses?${params}`)
       .then((data) => {
         if (cancelled) return;
-        setResult(data);
+        // Kept with the query it answers: after a failed search the list and its title
+        // still describe the last search that worked.
+        setResult({ ...data, query });
         setError(null);
       })
       .catch((err) => !cancelled && setError(err));
@@ -86,9 +89,10 @@ function Businesses() {
     };
   }, [page, query]);
 
-  if (error) return <ErrorMessage error={error} />;
-  if (!result) return <Loading variant="list" label="Loading businesses…" />;
+  // Nothing has loaded yet: the error alone, or the placeholder.
+  if (!result) return error ? <ErrorMessage error={error} /> : <Loading variant="list" label="Loading businesses…" />;
 
+  // A search that failed keeps the box (so it can be changed) and the last list, with the error above it.
   const { summary } = result;
   return (
     <div className="space-y-5">
@@ -108,8 +112,9 @@ function Businesses() {
           className="field pl-9"
         />
       </label>
+      <ErrorMessage error={error} />
       {result.items.length ? (
-        <Card flush title={query ? `${result.total} found` : "Newest first"}>
+        <Card flush title={result.query ? `${result.total} found` : "Newest first"}>
           <ul className="divide-y divide-border">
             {result.items.map((business) => (
               <BusinessRow key={business.id} business={business} />
@@ -119,8 +124,8 @@ function Businesses() {
       ) : (
         <EmptyState
           icon={BriefcaseIcon}
-          title={query ? "No business matches" : "No businesses yet"}
-          description={query ? "Try part of the business name, the owner's name, or their email." : "Businesses appear here as owners sign up."}
+          title={result.query ? "No business matches" : "No businesses yet"}
+          description={result.query ? "Try part of the business name, the owner's name, or their email." : "Businesses appear here as owners sign up."}
         />
       )}
       <Pagination page={result.page} pages={result.pages} onPage={setPage} />
@@ -150,11 +155,19 @@ function WaitingAddresses() {
 }
 
 function RecentActivity() {
-  const { data, error } = useAsync(api, "/api/admin/events?per_page=15");
-  if (error) return <ErrorMessage error={error} />;
-  if (!data) return null;
+  // 15 a page, with Prev and Next for everything older.
+  const [page, setPage] = useState(1);
+  const { data, error, retry, retrying } = useRetryAsync(api, `/api/admin/events?per_page=15&page=${page}`);
+  if (!data) return <TryAgain error={error} onRetry={retry} retrying={retrying} />;
+  // A page that failed leaves the last one shown, so asking for the same page again retries it.
+  const turn = (next) => (next === page ? retry() : setPage(next));
   return (
     <Card title="Recent activity" description="What admins did and what owners allowed. The record cannot be edited.">
+      {error && (
+        <div className="mb-3">
+          <TryAgain error={error} onRetry={retry} retrying={retrying} />
+        </div>
+      )}
       {data.items.length === 0 ? (
         <p className="text-sm text-muted">Nothing yet.</p>
       ) : (
@@ -176,6 +189,11 @@ function RecentActivity() {
             </li>
           ))}
         </ul>
+      )}
+      {data.pages > 1 && (
+        <div className="mt-4">
+          <Pagination page={data.page} pages={data.pages} onPage={turn} />
+        </div>
       )}
     </Card>
   );

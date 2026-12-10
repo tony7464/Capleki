@@ -3,7 +3,8 @@ import { Button } from "../components/ui/Button";
 import { Switch } from "../components/ui/Switch";
 import { serverWords } from "../utils/chat";
 import { QUIET_HOURS_MEANING, checkQuietHours, quietHoursChanged, quietHoursDraft, quietHoursWords } from "../utils/quietHours";
-import { chatField } from "./chatStyles";
+import { Alert } from "../components/ui/Feedback";
+import { TOUCH_FIELD } from "../components/ui/styles";
 
 // Quiet hours, as a switch and two times: for the business (Settings, the owner) and for
 // one group (its details, whoever runs it).
@@ -63,11 +64,11 @@ export function QuietHoursForm({ saved, timezone, onSave, what = "your business"
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-fg">From</span>
-            <input type="time" required value={draft.start} onChange={(event) => change({ start: event.target.value })} className={chatField} />
+            <input type="time" required value={draft.start} onChange={(event) => change({ start: event.target.value })} className={TOUCH_FIELD} />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-fg">Until</span>
-            <input type="time" required value={draft.end} onChange={(event) => change({ end: event.target.value })} className={chatField} />
+            <input type="time" required value={draft.end} onChange={(event) => change({ end: event.target.value })} className={TOUCH_FIELD} />
           </label>
           <p className="col-span-2 text-xs text-muted">
             Times are in {timezone || "your business's time zone"}. An end time earlier than the start runs into the next day.
@@ -76,7 +77,7 @@ export function QuietHoursForm({ saved, timezone, onSave, what = "your business"
       )}
       <p className="text-sm text-muted">{QUIET_HOURS_MEANING}</p>
       {children}
-      {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      {error && <Alert tone="danger" inline>{error}</Alert>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="secondary" className="h-11" disabled={busy || !changed}>
           {busy ? "Saving…" : "Save quiet hours"}

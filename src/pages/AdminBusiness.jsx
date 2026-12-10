@@ -16,8 +16,10 @@ import {
   MAX_BUSINESS_NAME,
   PLAN_OPTIONS,
   ago,
+  billingLines,
   businessNameError,
   deletedThings,
+  entitlementLine,
   eventText,
   formatDate,
   formatWhen,
@@ -153,7 +155,7 @@ function PlanCard({ business, onChanged }) {
   return (
     <Card
       title="Plan and price"
-      description="A record of what this business is on and what you agreed to charge it. Nothing is charged from here yet: billing for memberships is not built."
+      description="A note of the plan and the price you agreed with this business. Saving it charges nothing and does not change what Stripe bills. What the business can use now is under Billing."
     >
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm text-fg">
@@ -193,6 +195,38 @@ function PlanCard({ business, onChanged }) {
           </Button>
         </FormActions>
       </form>
+    </Card>
+  );
+}
+
+// What the business may use now and why, as the server works it out. Read only: plans are
+// bought in the owner's Settings, and free plans from support have no form here yet.
+function BillingCard({ billing }) {
+  if (!billing) return null;
+  return (
+    <Card title="Billing" description="What this business can use now, and why. Read only.">
+      <div className="space-y-3 text-sm">
+        <ul className="space-y-1">
+          {billingLines(billing).map((line) => (
+            <li key={line} className="text-fg">
+              {line}
+            </li>
+          ))}
+        </ul>
+        {billing.entitlements.length > 0 && (
+          <div className="border-t border-border pt-3">
+            <p className="mb-1.5 font-medium text-fg">History</p>
+            <ul className="space-y-1.5">
+              {billing.entitlements.map((row) => (
+                <li key={row.id} className="text-muted [overflow-wrap:anywhere]">
+                  {entitlementLine(row)}
+                  {row.note && <span className="block text-xs">{row.note}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }
@@ -617,6 +651,7 @@ export default function AdminBusiness() {
         <SupportViewCard business={business} />
         <NameCard key={business.business_name || ""} business={business} onChanged={setData} />
         <PlanCard business={business} onChanged={setData} />
+        <BillingCard billing={business.billing} />
         {business.site && <SiteCard business={business} onChanged={setData} />}
         <Card title="People" description="Email someone a link to choose a new password. You never see the link or a password.">
           <ul className="-my-3 divide-y divide-border">

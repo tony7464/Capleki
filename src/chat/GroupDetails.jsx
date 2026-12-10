@@ -10,7 +10,8 @@ import { QUIET_HOURS_MEANING, quietHoursWords } from "../utils/quietHours";
 import { companyRoleName } from "../utils/roles";
 import { QuietHoursForm } from "./QuietHoursForm";
 import { chatList } from "./chatStore";
-import { chatField } from "./chatStyles";
+import { Alert } from "../components/ui/Feedback";
+import { TOUCH_FIELD } from "../components/ui/styles";
 
 const MAX_NAME = 80;
 
@@ -149,7 +150,7 @@ export default function GroupDetails({ conversation, me, onClose, onLeft }) {
           >
             <label className="block min-w-0 flex-1">
               <span className="mb-1.5 block text-sm font-medium text-fg">Group name</span>
-              <input value={name} maxLength={MAX_NAME} required onChange={(event) => setName(event.target.value)} className={chatField} />
+              <input value={name} maxLength={MAX_NAME} required onChange={(event) => setName(event.target.value)} className={TOUCH_FIELD} />
             </label>
             <Button type="submit" className="h-11" disabled={busy || !trimmed || trimmed === conversation.name}>Save</Button>
           </form>
@@ -189,7 +190,7 @@ export default function GroupDetails({ conversation, me, onClose, onLeft }) {
             </Button>
           </section>
         )}
-        {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+        {error && <Alert tone="danger" inline>{error}</Alert>}
         <GroupQuietHours
           conversation={conversation}
           canManage={canManage}

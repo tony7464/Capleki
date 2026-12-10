@@ -9,6 +9,8 @@ import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/Feedback";
 import { CameraIcon, InboxIcon, SearchIcon, SettingsIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SearchInput } from "../components/ui/SearchInput";
+import { StatusFilter } from "../components/ui/StatusFilter";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { usePaged, useUrlPage } from "../hooks";
@@ -107,33 +109,6 @@ function MobileCard({ request, timeZone }) {
   );
 }
 
-function StatusFilter({ value, onChange }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Status"
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 pointer-coarse:gap-2"
-      data-noswipe
-    >
-      {FILTERS.map(([status, label]) => (
-        <label
-          key={status || "all"}
-          className="inline-flex shrink-0 cursor-pointer items-center rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-4"
-        >
-          <input
-            type="radio"
-            name="request-status"
-            value={status}
-            checked={value === status}
-            onChange={() => onChange(status)}
-            className="sr-only"
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 export default function RequestsPage() {
   const { user } = useAuth();
@@ -192,19 +167,8 @@ export default function RequestsPage() {
         }
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <StatusFilter value={status} onChange={(next) => updateParams({ status: next })} />
-        <label className="relative block md:w-80">
-          <span className="sr-only">Search requests</span>
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name, phone, email, address"
-            maxLength={100}
-            className="field pl-9"
-          />
-        </label>
+        <StatusFilter name="request-status" options={FILTERS} value={status} onChange={(next) => updateParams({ status: next })} />
+        <SearchInput label="Search requests" value={search} onChange={setSearch} placeholder="Search name, phone, email, address" className="md:w-80" />
       </div>
       {error ? (
         <ErrorMessage error={error} />

@@ -8,7 +8,25 @@ const ALERT_TONES = {
   info: ["border-primary/25 bg-primary-soft text-primary-soft-fg", InfoIcon],
 };
 
-export function Alert({ tone = "info", title, children, className }) {
+const INLINE_TONES = {
+  danger: "text-danger",
+  success: "text-success",
+  warning: "text-warning",
+  info: "text-muted",
+};
+
+// inline: one short line of coloured text under a form, with no box, as chat uses (for
+// "Could not save" next to the button it is about). Read out the same as the boxed one.
+export function Alert({ tone = "info", title, children, className, inline = false }) {
+  if (inline) {
+    return (
+      <p role={tone === "danger" ? "alert" : "status"} className={cx("text-sm font-medium", INLINE_TONES[tone], className)}>
+        {title}
+        {title && children ? " " : null}
+        {children}
+      </p>
+    );
+  }
   const [classes, Icon] = ALERT_TONES[tone];
   return (
     <div

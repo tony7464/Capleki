@@ -9,6 +9,7 @@ import {
   ClockIcon,
   DollarIcon,
   InboxIcon,
+  MonitorIcon,
   PhoneIcon,
   RepeatIcon,
   UsersIcon,
@@ -16,7 +17,7 @@ import {
 import { LogoMark, PinMark, Wordmark } from "../../components/ui/Logo";
 import { CountUp, Reveal, TiltCard } from "../../components/ui/Motion";
 import { cx } from "../../components/ui/styles";
-import { prefersReducedMotion, usePrefersReducedMotion } from "../../components/ui/useMotion";
+import { prefersReducedMotion, useMediaQuery, usePrefersReducedMotion } from "../../components/ui/useMotion";
 import {
   ANNUAL_MONTHS_FREE,
   EVERY_PLAN,
@@ -26,6 +27,9 @@ import {
   annualPrice,
   crewLabel,
 } from "../../config/plans";
+import { PUBLIC_PAGES } from "../../config/publicPages";
+import { websiteLine } from "../../utils/billing";
+import { SCENE_QUERY, wantsScene } from "../../utils/landing";
 
 // three.js is large, so the 3D scene loads after the page is showing.
 const CrewScene = lazy(() => import("../../components/three/CrewScene"));
@@ -39,10 +43,11 @@ const FEATURES = [
   [DollarIcon, "Invoices and online payments", "Send an invoice and get paid by card, straight into your own Stripe account. Overdue reminders go out automatically."],
   [RepeatIcon, "Recurring jobs", "Set a job to repeat weekly, every few weeks, or monthly, and the visits are added to your schedule for you."],
   [ClockIcon, "Timesheets and reports", "Hours by employee and job, money owed, your top clients and services, and how many of your quotes are accepted."],
+  [MonitorIcon, "Your own website", "Build a simple website for your business by dragging blocks into place. Your services come from your price book, and its buttons lead to your request form."],
 ];
 
 // How wide each feature card is on a large screen (the grid has 4 columns), and its icon colours.
-const FEATURE_SPANS = ["lg:col-span-2", "", "", "", "", "lg:col-span-2", "lg:col-span-2", "lg:col-span-2"];
+const FEATURE_SPANS = ["lg:col-span-2", "", "", "", "", "lg:col-span-2", "", "", "lg:col-span-2"];
 const FEATURE_TINTS = [
   "bg-brand text-primary-fg",
   "bg-accent text-accent-fg",
@@ -52,6 +57,7 @@ const FEATURE_TINTS = [
   "bg-brand text-primary-fg",
   "bg-primary-soft text-primary-soft-fg",
   "bg-accent text-accent-fg",
+  "bg-brand text-primary-fg",
 ];
 
 const STEPS = [
@@ -135,35 +141,54 @@ function SectionLink({ home, id, className, children }) {
 
 function Header({ home = false }) {
   return (
-    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-3">
-      <div className="glass mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-2xl border border-border px-3 shadow-card sm:px-4">
-        <Logo />
-        <nav className="flex items-center gap-1 sm:gap-1.5" aria-label="Main">
-          <SectionLink home={home} id="features" className={cx(NAV_LINK, "hidden md:inline")}>
-            Features
+    <>
+      <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-3">
+        <div className="glass mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-2xl border border-border px-3 shadow-card sm:px-4">
+          <Logo />
+          <nav className="flex items-center gap-2 sm:gap-1.5" aria-label="Main">
+            <SectionLink home={home} id="features" className={cx(NAV_LINK, "hidden md:inline")}>
+              Features
+            </SectionLink>
+            <SectionLink home={home} id="pricing" className={cx(NAV_LINK, "hidden sm:inline")}>
+              Pricing
+            </SectionLink>
+            <SectionLink home={home} id="faq" className={cx(NAV_LINK, "hidden md:inline")}>
+              FAQ
+            </SectionLink>
+            <span className="hidden sm:block">
+              <ThemeToggle />
+            </span>
+            <Link
+              to="/login"
+              className="inline-flex h-11 items-center whitespace-nowrap rounded-xl px-2 text-sm font-medium text-fg hover:bg-surface-2 sm:h-9 sm:px-3"
+            >
+              Log in
+            </Link>
+            <ButtonLink to="/signup" size="sm" className="whitespace-nowrap max-sm:h-11">
+              Start free trial
+            </ButtonLink>
+          </nav>
+        </div>
+      </header>
+      {/* On a phone the section links in the header have no room, so they sit in a row of their own under it. */}
+      <nav className="flex justify-center gap-2 px-2 pt-2 md:hidden" aria-label="Sections">
+        {[
+          ["features", "Features"],
+          ["pricing", "Pricing"],
+          ["faq", "FAQ"],
+        ].map(([id, label]) => (
+          <SectionLink key={id} home={home} id={id} className={cx(NAV_LINK, "inline-flex h-11 items-center")}>
+            {label}
           </SectionLink>
-          <SectionLink home={home} id="pricing" className={cx(NAV_LINK, "hidden sm:inline")}>
-            Pricing
-          </SectionLink>
-          <SectionLink home={home} id="faq" className={cx(NAV_LINK, "hidden md:inline")}>
-            FAQ
-          </SectionLink>
-          <span className="hidden sm:block">
-            <ThemeToggle />
-          </span>
-          <Link to="/login" className="whitespace-nowrap rounded-xl px-2 py-2 text-sm font-medium text-fg hover:bg-surface-2 sm:px-3">
-            Log in
-          </Link>
-          <ButtonLink to="/signup" size="sm" className="whitespace-nowrap">
-            Start free trial
-          </ButtonLink>
-        </nav>
-      </div>
-    </header>
+        ))}
+      </nav>
+    </>
   );
 }
 
 function Hero() {
+  // The 3D scene is a large download: phones, and anyone saving data, get a picture instead.
+  const scene = wantsScene(useMediaQuery(SCENE_QUERY), globalThis.navigator);
   return (
     <section className="mx-auto grid max-w-6xl items-center gap-6 px-4 pb-10 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1fr_1.1fr] lg:gap-4 lg:pb-16">
       <div className="animate-rise">
@@ -193,11 +218,24 @@ function Hero() {
           <CheckIcon className="h-4 w-4 text-success" /> {TRIAL_DAYS} days free. No card needed.
         </p>
       </div>
-      <div className="relative h-[340px] sm:h-[440px] lg:h-[560px]">
-        <Suspense fallback={<div className="absolute inset-8 animate-pulse rounded-full bg-primary-soft blur-2xl" aria-hidden="true" />}>
-          <CrewScene />
-        </Suspense>
-      </div>
+      {scene ? (
+        <div className="relative h-[340px] sm:h-[440px] lg:h-[560px]">
+          <Suspense fallback={<div className="absolute inset-8 animate-pulse rounded-full bg-primary-soft blur-2xl" aria-hidden="true" />}>
+            <CrewScene />
+          </Suspense>
+        </div>
+      ) : (
+        <div className="relative mx-auto">
+          <div className="absolute -inset-6 rounded-full bg-brand opacity-25 blur-3xl" aria-hidden="true" />
+          <img
+            src="/marketing/employee-my-jobs-mobile.webp"
+            alt="A crew member's jobs for the day on their phone."
+            width="585"
+            height="1266"
+            className="relative w-48 rounded-[2rem] border-4 border-surface shadow-pop sm:w-56"
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -318,8 +356,10 @@ function Showcase() {
 function HowItWorks() {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  // Someone picked a step: it stays on that step, for good (a tap on a phone has no "leave").
+  const [picked, setPicked] = useState(false);
   const still = usePrefersReducedMotion();
-  const moving = !paused && !still;
+  const moving = !paused && !still && !picked;
 
   // Moves to the next step by itself until someone hovers, focuses, or picks a step.
   useEffect(() => {
@@ -350,7 +390,10 @@ function HowItWorks() {
                   <button
                     type="button"
                     aria-current={current ? "step" : undefined}
-                    onClick={() => setActive(index)}
+                    onClick={() => {
+                      setPicked(true);
+                      setActive(index);
+                    }}
                     className={cx(
                       "relative flex w-full gap-4 overflow-hidden rounded-2xl border p-4 text-left transition duration-300",
                       current ? "glass border-border-strong shadow-card" : "border-transparent hover:bg-surface-2",
@@ -418,9 +461,7 @@ function Pricing() {
         <Reveal className="text-center">
           <p className={EYEBROW}>Pricing</p>
           <h2 className={cx(HEADING, "mt-2")}>Simple pricing by crew size</h2>
-          <p className="mx-auto mt-3 max-w-xl text-lg text-muted">
-            Every plan includes every feature. Try it free for {TRIAL_DAYS} days, no card needed.
-          </p>
+          <p className="mx-auto mt-3 max-w-xl text-lg text-muted">Try it free for {TRIAL_DAYS} days, no card needed.</p>
           <div className="glass mt-6 inline-flex rounded-full border border-border p-1" role="group" aria-label="Billing period">
             {[
               [false, "Monthly"],
@@ -432,7 +473,7 @@ function Pricing() {
                 aria-pressed={yearly === value}
                 onClick={() => setYearly(value)}
                 className={cx(
-                  "rounded-full px-4 py-1.5 text-sm font-semibold transition",
+                  "min-h-11 rounded-full px-4 py-1.5 text-sm font-semibold transition sm:min-h-0",
                   yearly === value ? "bg-brand text-primary-fg shadow-glow" : "text-muted hover:text-fg",
                 )}
               >
@@ -469,7 +510,7 @@ function Pricing() {
                   <UsersIcon className="h-4 w-4 text-primary" /> {crewLabel(plan)}
                 </p>
                 <ul className="mt-4 flex-1 space-y-2.5 text-sm">
-                  {plan.features.map((feature) => (
+                  {[...plan.features, websiteLine(plan)].map((feature) => (
                     <li key={feature} className="flex gap-2 text-fg">
                       <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                       {feature}
@@ -603,11 +644,11 @@ export default function LandingPage({ section }) {
   const { hash } = useLocation();
   const target = section || hash.slice(1);
   useEffect(() => {
-    document.title = "Capleki: quotes, scheduling, and payments for service businesses";
+    document.title = section === "pricing" ? PUBLIC_PAGES["/pricing"].title : "Capleki: quotes, scheduling, and payments for service businesses";
     return () => {
       document.title = "Capleki";
     };
-  }, []);
+  }, [section]);
   useEffect(() => {
     if (target) document.getElementById(target)?.scrollIntoView();
     else window.scrollTo({ top: 0 });

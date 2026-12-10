@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
-import { Spinner } from "../components/ui/Feedback";
+import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, ClockIcon, MoreIcon } from "../components/ui/Icons";
-import { cx } from "../components/ui/styles";
+import { cx, TOUCH_FIELD } from "../components/ui/styles";
 import { CHAT_MAX, canEditNow, clockTime, deleteAction, linkify, removalWords, serverWords } from "../utils/chat";
 import { KIND_LABELS, photoSrc } from "../utils/jobPhotos";
-import { chatField } from "./chatStyles";
 import { useDismiss } from "./useThread";
 
 // How long a finger rests on a message before its menu opens, and how far it may drift
@@ -315,10 +314,10 @@ function EditForm({ message, onSave, onCancel }) {
             onCancel();
           }
         }}
-        className={cx(chatField, "max-h-40 min-h-20 resize-none")}
+        className={cx(TOUCH_FIELD, "max-h-40 min-h-20 resize-none")}
       />
       {body.length > CHAT_MAX && <p className="text-xs font-medium text-danger">Too long by {body.length - CHAT_MAX}.</p>}
-      {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      {error && <Alert tone="danger" inline>{error}</Alert>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" className="h-11" onClick={onCancel} disabled={busy}>Cancel</Button>
         <Button type="submit" className="h-11" disabled={busy || !body || body.length > CHAT_MAX}>

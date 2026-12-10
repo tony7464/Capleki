@@ -6,8 +6,45 @@ export const WEBSITE_ADDON_MONTHLY = 15;
 
 export const INTERVALS = [
   { id: "month", label: "Monthly" },
-  { id: "year", label: "Annual" },
+  { id: "year", label: "Yearly" },
 ];
+
+// The Website on a plan's card on the pricing page. plan: one of config/plans.js's.
+export function websiteLine(plan) {
+  return plan.id === "pro" ? "Your website included" : `Your website: +$${WEBSITE_ADDON_MONTHLY} a month`;
+}
+
+// The plan and billing period picked on the pricing page, kept on this device from sign-up
+// until the owner chooses a plan in Settings, where it is the starting choice.
+// storage: localStorage, or anything with the same getItem, setItem and removeItem.
+export const PICKED_PLAN_KEY = "capleki:plan";
+
+export function rememberPickedPlan(storage, planId, yearly) {
+  try {
+    storage?.setItem(PICKED_PLAN_KEY, JSON.stringify({ plan: planId, yearly: Boolean(yearly) }));
+  } catch {
+    // Storage is off; the plan is picked again in Settings.
+  }
+}
+
+// The picked plan as a choice for the billing card, or null. knownPlan(id): whether id is a plan.
+export function pickedPlan(storage, knownPlan) {
+  try {
+    const saved = JSON.parse(storage?.getItem(PICKED_PLAN_KEY) || "null");
+    if (!saved || !knownPlan(saved.plan)) return null;
+    return cleanChoice({ plan: saved.plan, interval: saved.yearly ? "year" : "month", website: false });
+  } catch {
+    return null;
+  }
+}
+
+export function forgetPickedPlan(storage) {
+  try {
+    storage?.removeItem(PICKED_PLAN_KEY);
+  } catch {
+    // Nothing to do.
+  }
+}
 
 // Stripe's statuses for a subscription that still stands. Anything else: none, or ended.
 const SUBSCRIBED = ["active", "trialing", "past_due", "unpaid", "paused"];
@@ -54,7 +91,7 @@ function planName(id) {
 // "Crew, monthly, with the Website"
 export function choiceLabel(choice) {
   const { plan, interval, website } = cleanChoice(choice);
-  const parts = [planName(plan), interval === "year" ? "annual" : "monthly"];
+  const parts = [planName(plan), interval === "year" ? "yearly" : "monthly"];
   if (website) parts.push("with the Website");
   if (plan === "pro") parts.push("website included");
   return parts.join(", ");

@@ -215,10 +215,10 @@ export async function saveThenSend({ dirty, save, send }) {
 
 // --- Words and rules shared by the owner's quote page and the visit page ----------------
 
-// Asked before a sent quote goes back to draft, on both pages: the customer's link stops
+// Asked before a sent quote goes back to draft, on both pages: the client's link stops
 // working, so it is never one tap.
 export const REVISE_WARNING =
-  "The link stops working until you send the quote again, so the customer cannot accept it while you edit.";
+  "The link stops working until you send the quote again, so the client cannot accept it while you edit.";
 // Shown once the quote is a draft again.
 export const REVISED_NOTICE = "Moved back to draft. The link works again once you send it.";
 

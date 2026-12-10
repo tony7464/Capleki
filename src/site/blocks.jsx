@@ -185,7 +185,7 @@ export function Hero({ title, text, buttonLabel, action, href, page, align = "ce
         </>
       )}
       <div className={cx("mx-auto max-w-3xl", ALIGN[align])}>
-        <h1 className={cx(HEADING, "text-4xl sm:text-5xl")}>{title}</h1>
+        {title && <h1 className={cx(HEADING, "text-4xl sm:text-5xl")}>{title}</h1>}
         {text && <p className="mt-4 whitespace-pre-line text-lg opacity-90">{text}</p>}
         {buttonLabel && (
           <div className="mt-8">
@@ -197,8 +197,12 @@ export function Hero({ title, text, buttonLabel, action, href, page, align = "ce
   );
 }
 
-export function Heading({ text, level = 2, align = "left" }) {
-  const Tag = level === 3 ? "h3" : "h2";
+// main: this is the page's main heading (siteUtils.mainHeading), drawn as its h1 at the size picked.
+export function Heading({ text, level = 2, align = "left", main = false }) {
+  const { editing } = useSite();
+  // An emptied heading leaves no empty tag behind on the live site.
+  if (!text && !editing) return null;
+  const Tag = main ? "h1" : level === 3 ? "h3" : "h2";
   return (
     <div className="px-4 pt-10 sm:px-6">
       <Tag className={cx(HEADING, "mx-auto max-w-5xl", level === 3 ? "text-xl sm:text-2xl" : "text-3xl sm:text-4xl", ALIGN[align])}>{text}</Tag>
@@ -404,7 +408,10 @@ export function Services({ title, intro, source = "pricebook", items, columns = 
 }
 
 export function Features({ title, items }) {
+  const { editing } = useSite();
   const list = listOf(items);
+  // Nothing to show on the live site: left out, not an empty band.
+  if (!list.length && !editing) return null;
   return (
     <Section>
       <Title align="center">{title}</Title>
@@ -424,7 +431,9 @@ export function Features({ title, items }) {
 }
 
 export function Reviews({ title, items }) {
+  const { editing } = useSite();
   const list = listOf(items);
+  if (!list.length && !editing) return null;
   return (
     <Section tone="alt">
       <Title align="center">{title}</Title>
@@ -448,15 +457,19 @@ export function Reviews({ title, items }) {
 }
 
 export function Faq({ title, items }) {
+  const { editing } = useSite();
   const list = listOf(items);
+  if (!list.length && !editing) return null;
   return (
     <Section narrow>
       <Title>{title}</Title>
       <div className="divide-y rounded-2xl border" style={{ borderColor: "var(--site-border)" }}>
         {list.map((item, index) => (
-          <details key={index} className="p-4" style={{ borderColor: "var(--site-border)" }}>
-            <summary className="cursor-pointer text-base font-semibold">{item.question}</summary>
-            <p className="mt-2 whitespace-pre-line text-sm" style={{ color: "var(--site-muted)" }}>{item.answer}</p>
+          <details key={index} style={{ borderColor: "var(--site-border)" }}>
+            {/* The whole row opens it, not only the words. list-item, not flex: that is what
+                draws the open/close triangle that shows the row can be opened. */}
+            <summary className="list-item min-h-11 cursor-pointer p-4 text-base font-semibold">{item.question}</summary>
+            <p className="whitespace-pre-line px-4 pb-4 text-sm" style={{ color: "var(--site-muted)" }}>{item.answer}</p>
           </details>
         ))}
       </div>
@@ -510,6 +523,11 @@ export function Contact({ title, text, hours, area }) {
 }
 
 export function RequestQuote({ title, text, buttonLabel }) {
+  const { site, editing } = useSite();
+  // A band asking for a request, with nowhere for its button to go (no request form and no
+  // phone): left out of the live site. The editor still shows it, with its button marked.
+  // A band whose button words were cleared on purpose still shows, as a headline and text.
+  if (!editing && buttonLabel && !resolveLink({ action: "request" }, site)) return null;
   return (
     <Section tone="brand" narrow>
       <div className="text-center">

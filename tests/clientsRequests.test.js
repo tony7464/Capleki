@@ -131,9 +131,11 @@ test("R-028 and R-029: the small buttons get the 44px tap area on touch screens"
   // (it reaches 8px past the 28px button on each side).
   assert.match(code("src/components/PhotoPicker.jsx"), /className="tap-target absolute right-2 top-2 inline-flex h-7 w-7/);
   assert.match(code("src/pages/SettingsPage.jsx"), /aria-label=\{`Remove \$\{name\}`\}\s*className="tap-target/);
-  const requests = code("src/pages/RequestsPage.jsx");
-  assert.match(requests, /pointer-coarse:min-h-11 pointer-coarse:px-4/);
-  assert.match(requests, /pointer-coarse:gap-2/);
+  // The request filter pills are the shared StatusFilter now (R-153), which has both.
+  assert.match(code("src/pages/RequestsPage.jsx"), /<StatusFilter name="request-status"/);
+  const pills = code("src/components/ui/StatusFilter.jsx");
+  assert.match(pills, /pointer-coarse:min-h-11 pointer-coarse:px-4/);
+  assert.match(pills, /pointer-coarse:gap-2/);
 });
 
 test("R-030: a client's page lists their requests, and their quotes and invoices for the owner", () => {

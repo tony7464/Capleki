@@ -3,7 +3,7 @@ import BlockBoundary from "./BlockBoundary";
 import * as blocks from "./blocks";
 import { SiteContext } from "./SiteContext";
 import SiteFrame from "./SiteFrame";
-import { withDefaults } from "./siteUtils";
+import { mainHeading, withDefaults } from "./siteUtils";
 
 // Blocks that hold other blocks, and the settings they hold them in.
 const SLOTS = { Columns: ["first", "second", "third"] };
@@ -27,14 +27,16 @@ const BLOCKS = {
   PhotoText: blocks.PhotoText,
 };
 
-// A list of blocks from a page's data, drawn in order.
-function Blocks({ list }) {
+// A list of blocks from a page's data, drawn in order. main: the block that is the page's
+// main heading (siteUtils.mainHeading), drawn as its h1.
+function Blocks({ list, main }) {
   return (Array.isArray(list) ? list : []).map((block, index) => {
     // Only a name of its own: "constructor" is on every object and is not a block.
     const Block = block && Object.hasOwn(BLOCKS, block.type) ? BLOCKS[block.type] : null;
     if (!Block) return null;
     const { id, ...props } = block.props || {};
-    for (const slot of SLOTS[block.type] || []) props[slot] = <Blocks list={props[slot]} />;
+    for (const slot of SLOTS[block.type] || []) props[slot] = <Blocks list={props[slot]} main={main} />;
+    if (block === main) props.main = true;
     return (
       <BlockBoundary key={typeof id === "string" ? id : index}>
         <Block {...props} />
@@ -53,7 +55,7 @@ export default function SiteView({ site, page }) {
   return (
     <SiteContext.Provider value={value}>
       <SiteFrame current={page.slug}>
-        <Blocks list={page.data?.content} />
+        <Blocks list={page.data?.content} main={mainHeading(page.data?.content)} />
       </SiteFrame>
     </SiteContext.Provider>
   );

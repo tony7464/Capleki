@@ -2,14 +2,14 @@ import { useState } from "react";
 import { api } from "../api";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
-import { Spinner } from "../components/ui/Feedback";
+import { Alert, Spinner } from "../components/ui/Feedback";
 import { SearchIcon, UsersIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
 import { useAsync } from "../hooks";
 import { PEOPLE_SEARCH_FROM, filterPeople, serverWords } from "../utils/chat";
 import { companyRoleName, hasClientAccess, inSupportView } from "../utils/roles";
 import { chatList } from "./chatStore";
-import { chatField } from "./chatStyles";
+import { cx, TOUCH_FIELD } from "../components/ui/styles";
 
 const MAX_NAME = 80;
 
@@ -86,7 +86,7 @@ function GroupForm({ people, onCreated, onBack }) {
     <form onSubmit={create} className="space-y-4">
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium text-fg">Group name</span>
-        <input value={name} maxLength={MAX_NAME} required autoFocus onChange={(event) => setName(event.target.value)} placeholder="Gutter crew" className={chatField} />
+        <input value={name} maxLength={MAX_NAME} required autoFocus onChange={(event) => setName(event.target.value)} placeholder="Gutter crew" className={TOUCH_FIELD} />
       </label>
       <fieldset>
         <legend className="text-sm font-medium text-fg">Who is in it</legend>
@@ -103,7 +103,7 @@ function GroupForm({ people, onCreated, onBack }) {
           ))}
         </ul>
       </fieldset>
-      {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      {error && <Alert tone="danger" inline>{error}</Alert>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="ghost" className="h-11" onClick={onBack} disabled={busy}>Back</Button>
         <Button type="submit" className="h-11" disabled={busy || !trimmed}>{busy ? "Creating…" : "Create group"}</Button>
@@ -142,7 +142,7 @@ export default function NewConversation({ me, onClose, onOpen }) {
   return (
     <Modal title={group ? "New group" : "New message"} onClose={onClose}>
       {loadError ? (
-        <p role="alert" className="text-sm font-medium text-danger">{serverWords(loadError, "The team list did not load. Close this and try again.")}</p>
+        <Alert tone="danger" inline>{serverWords(loadError, "The team list did not load. Close this and try again.")}</Alert>
       ) : !people ? (
         <div role="status" className="flex items-center justify-center gap-3 py-10 text-sm text-muted">
           <Spinner className="h-5 w-5 motion-reduce:animate-none" />
@@ -168,10 +168,10 @@ export default function NewConversation({ me, onClose, onOpen }) {
                 <label className="relative block">
                   <span className="sr-only">Search people</span>
                   <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-                  <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people" className={`${chatField} pl-9`} />
+                  <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people" className={cx(TOUCH_FIELD, "pl-9")} />
                 </label>
               )}
-              {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+              {error && <Alert tone="danger" inline>{error}</Alert>}
               <PeopleList people={filterPeople(people, query)} busyId={busyId} onPick={pick} />
             </>
           )}

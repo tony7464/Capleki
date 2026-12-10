@@ -87,7 +87,7 @@ test("R-042: a quote made from a client or a request starts with their phone num
 // ---- R-043: "Change the quote" on the visit page ----
 
 test("R-043: Change the quote on the visit page warns first, in the owner page's words", () => {
-  assert.equal(REVISE_WARNING, "The link stops working until you send the quote again, so the customer cannot accept it while you edit.");
+  assert.equal(REVISE_WARNING, "The link stops working until you send the quote again, so the client cannot accept it while you edit.");
   assert.equal(REVISED_NOTICE, "Moved back to draft. The link works again once you send it.");
   const card = code("src/components/quotes/VisitQuoteCard.jsx");
   // The first tap only opens the question; the second one moves it to draft.
@@ -314,7 +314,9 @@ test("R-048: the visit page says what really happened to the email and the text"
     h(SentNote, { result: { quote: DRAFT, email: "queued", email_delivery: "log", sms: "skipped_no_phone" } }),
     { auth: { user: { id: 1, name: "Jo", role: "owner", companies: [{ id: 1, role: "owner" }] }, loading: false } },
   );
-  assert.match(words(forOwner), /Email isn't set up \(RESEND_API_KEY\), so nothing was sent/);
+  // R-114: the owner is not shown the setting's name either.
+  assert.match(words(forOwner), /Capleki's email is not set up yet, so nothing was sent/);
+  assert.doesNotMatch(forOwner, /RESEND_API_KEY/);
   assert.doesNotMatch(logged, /We emailed/);
   assert.match(logged, /Not texted: they have not agreed to job texts at this number\./);
 

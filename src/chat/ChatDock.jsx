@@ -2,12 +2,12 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { ChevronLeftIcon, ExternalIcon, MinusIcon, XIcon } from "../components/ui/Icons";
-import { cx } from "../components/ui/styles";
+import { cx, ICON_BUTTON } from "../components/ui/styles";
 import { badgeText, unreadWords } from "../utils/chat";
 import ChatList from "./ChatList";
 import ChatThread from "./ChatThread";
 import { CHAT_BUTTON_ID, JOB_CHAT_CARD_ID, chatDock, useChatDock, useChatUnread, usePageChats } from "./chatStore";
-import { chatIconButton } from "./chatStyles";
+import { IconButton } from "../components/ui/IconButton";
 
 function close() {
   chatDock.close();
@@ -18,15 +18,15 @@ function close() {
 function WindowButtons({ fullPage }) {
   return (
     <>
-      <Link to={fullPage} aria-label="Open full page" title="Open full page" className={chatIconButton} onClick={chatDock.close}>
+      <Link to={fullPage} aria-label="Open full page" title="Open full page" className={ICON_BUTTON} onClick={chatDock.close}>
         <ExternalIcon className="h-4 w-4" />
       </Link>
-      <button type="button" aria-label="Minimise chat" title="Minimise" className={chatIconButton} onClick={chatDock.minimize}>
+      <IconButton label="Minimise chat" title="Minimise" onClick={chatDock.minimize}>
         <MinusIcon className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Close chat" title="Close" className={chatIconButton} onClick={close}>
+      </IconButton>
+      <IconButton label="Close chat" title="Close" onClick={close}>
         <XIcon className="h-4 w-4" />
-      </button>
+      </IconButton>
     </>
   );
 }
@@ -45,9 +45,9 @@ export function OnPageNotice({ onBack, onShow, actions }) {
   return (
     <>
       <header className="flex items-center gap-1 border-b border-border px-1.5 py-1.5">
-        <button type="button" onClick={onBack} aria-label="Back to conversations" className={chatIconButton}>
+        <IconButton label="Back to conversations" title={null} onClick={onBack}>
           <ChevronLeftIcon className="h-5 w-5" />
-        </button>
+        </IconButton>
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-fg">Job chat</h2>
         {actions}
       </header>
@@ -110,9 +110,9 @@ export default function ChatDock() {
             )}
             <span className="sr-only">. Open the chat window</span>
           </button>
-          <button type="button" aria-label="Close chat" title="Close" className={chatIconButton} onClick={close}>
+          <IconButton label="Close chat" title="Close" onClick={close}>
             <XIcon className="h-4 w-4" />
-          </button>
+          </IconButton>
         </div>
       ) : conversationId === null ? (
         <>

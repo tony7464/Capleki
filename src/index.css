@@ -17,6 +17,9 @@
   --surface-3: #e7e3f5;
   --border: #e3dff0;
   --border-strong: #c9c3de;
+  /* Text box borders and the off switch: 3:1 or better on cards and the page, so a box
+     can be found outdoors and by low-vision users. --border-strong is too faint for that. */
+  --field-border: #8a84a8;
   --text: #15122b;
   --muted: #5a5575;
   /* The faintest text. Still 4.5:1 or better on --bg, --surface and --surface-2. */
@@ -49,6 +52,7 @@
   --danger-soft: #fdecec;
   --danger-soft-fg: #9b1c22;
   --success: #0f7a55;
+  --success-fg: #ffffff;
   --success-soft: #e5f6ee;
   --success-soft-fg: #0b5e41;
   --warning: #b45309;
@@ -95,6 +99,7 @@
   --surface-3: #272342;
   --border: #272341;
   --border-strong: #3b3661;
+  --field-border: #6a6493;
   --text: #edebf8;
   --muted: #a9a5c3;
   --subtle: #8e89aa;
@@ -120,6 +125,8 @@
   --danger-soft: rgb(242 119 122 / 0.13);
   --danger-soft-fg: #f8a9ab;
   --success: #3ccf98;
+  /* Dark text on the bright dark-mode green: white on it is under 2:1. */
+  --success-fg: #0b2a1e;
   --success-soft: rgb(60 207 152 / 0.13);
   --success-soft-fg: #7ee2bc;
   --warning: #f3b545;
@@ -148,6 +155,7 @@
   --color-surface-3: var(--surface-3);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-field-border: var(--field-border);
   --color-fg: var(--text);
   --color-muted: var(--muted);
   --color-subtle: var(--subtle);
@@ -169,6 +177,7 @@
   --color-danger-soft: var(--danger-soft);
   --color-danger-soft-fg: var(--danger-soft-fg);
   --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
   --color-success-soft: var(--success-soft);
   --color-success-soft-fg: var(--success-soft-fg);
   --color-warning: var(--warning);
@@ -292,14 +301,14 @@
    The text is 16px below the md width: an iPhone zooms the page in when a box with
    smaller text is tapped, also when the phone is held sideways. */
 @utility field {
-  @apply block w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-base text-fg shadow-card transition-[border-color,box-shadow] placeholder:text-subtle md:text-sm;
+  @apply block w-full rounded-lg border border-field-border bg-surface px-3 py-2 text-base text-fg shadow-card transition-[border-color,box-shadow] placeholder:text-subtle md:text-sm;
   @apply focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none;
   @apply disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-muted;
 }
 
 /* A smaller control for toolbars and table cells. 16px text on phones, like field. */
 @utility field-sm {
-  @apply rounded-md border border-border-strong bg-surface px-2 py-1 text-base text-fg md:text-sm;
+  @apply rounded-md border border-field-border bg-surface px-2 py-1 text-base text-fg md:text-sm;
   @apply focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none;
   @apply disabled:cursor-not-allowed disabled:opacity-60;
 }

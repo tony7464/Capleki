@@ -23,13 +23,15 @@ export function Switch({ checked, onChange, label, description, disabled = false
         className={cx(
           "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-55",
           "before:absolute before:inset-x-0 before:-inset-y-2.5",
-          checked ? "bg-primary" : "bg-surface-3 ring-1 ring-inset ring-border-strong",
+          // Off is a solid track at 3:1 against the card, so it does not vanish in dark mode.
+          checked ? "bg-primary" : "bg-field-border",
         )}
       >
         <span
           aria-hidden="true"
           className={cx(
-            "inline-block h-5 w-5 rounded-full bg-surface shadow-card transition-transform",
+            // A light thumb in both themes: it stands out on the off track and on the violet.
+            "inline-block h-5 w-5 rounded-full bg-white shadow-card transition-transform",
             checked ? "translate-x-5.5" : "translate-x-0.5",
           )}
         />

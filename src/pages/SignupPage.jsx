@@ -7,15 +7,7 @@ import { TRIAL_DAYS, planById } from "../config/plans";
 import { useAuth } from "../context/useAuth";
 import { cx } from "../components/ui/styles";
 import { PASSWORD_MISMATCH, confirmEmailLine, joinWithCodePath, passwordsMatch } from "../utils/authFlow";
-
-// The plan picked on the pricing page, kept for when billing starts (a later update).
-function rememberPlan(plan, yearly) {
-  try {
-    localStorage.setItem("cjt:plan", JSON.stringify({ plan: plan.id, yearly }));
-  } catch {
-    // Storage is off; the plan is picked again later.
-  }
-}
+import { rememberPickedPlan } from "../utils/billing";
 
 const ROLES = [
   { id: "owner", label: "Owner", hint: "I run the business" },
@@ -88,7 +80,8 @@ export default function SignupPage() {
   const [params] = useSearchParams();
   const plan = planById(params.get("plan"));
   const yearly = params.get("billing") === "yearly";
-  if (plan) rememberPlan(plan, yearly);
+  // Kept for Settings, Your plan, where it is the starting choice.
+  if (plan) rememberPickedPlan(globalThis.localStorage, plan.id, yearly);
   // A join link from an owner (/signup?code=ABCD-EFGH) starts on Employee with the code filled in.
   const sharedCode = params.get("code") || "";
   const [role, setRole] = useState(() => {

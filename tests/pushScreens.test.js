@@ -371,7 +371,7 @@ test("business settings: the owner's quiet hours sit in the Team chat card and s
   const card = code("src/pages/SettingsChatCard.jsx");
   assert.match(card, /<QuietHoursForm/);
   assert.match(card, /saved=\{data\.quiet_hours\}/);
-  assert.match(card, /timezone=\{prettyTimeZone\(user\?\.timezone\)\}/);
+  assert.match(card, /timezone=\{prettyTimeZone\(data\.timezone \|\| user\?\.timezone\)\}/);
   assert.match(card, /api\("\/api\/business", \{ method: "PATCH", body: \{ quiet_hours: body \} \}\)/);
   assert.match(card, /Whoever runs a group can add more quiet hours for\s+that group\. Anyone can mute a conversation for themselves\./);
   assert.match(card, /id="quiet-hours"/);

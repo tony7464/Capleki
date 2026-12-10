@@ -9,6 +9,8 @@ import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/Feedback";
 import { DollarIcon, InboxIcon, PlusIcon, SearchIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SearchInput } from "../components/ui/SearchInput";
+import { StatusFilter } from "../components/ui/StatusFilter";
 import { useAuth } from "../context/useAuth";
 import { usePaged } from "../hooks";
 import { formatMoney, statusLabel } from "../utils/format";
@@ -45,7 +47,7 @@ function Customer({ quote }) {
 function columns(timeZone) {
   return [
     { key: "title", header: "Quote", cell: (quote) => <QuoteTitle quote={quote} /> },
-    { key: "customer", header: "Customer", cell: (quote) => <Customer quote={quote} /> },
+    { key: "customer", header: "Client", cell: (quote) => <Customer quote={quote} /> },
     { key: "status", header: "Status", cell: (quote) => <QuoteStatusBadge quote={quote} /> },
     {
       key: "total",
@@ -80,33 +82,6 @@ function MobileCard({ quote, timeZone }) {
   );
 }
 
-function StatusFilter({ value, onChange }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Status"
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-      data-noswipe
-    >
-      {FILTERS.map(([status, label]) => (
-        <label
-          key={status || "all"}
-          className="shrink-0 cursor-pointer rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
-        >
-          <input
-            type="radio"
-            name="quote-status"
-            value={status}
-            checked={value === status}
-            onChange={() => onChange(status)}
-            className="sr-only"
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 export default function QuotesPage() {
   const { user } = useAuth();
@@ -164,19 +139,8 @@ export default function QuotesPage() {
         }
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <StatusFilter value={status} onChange={setStatus} />
-        <label className="relative block md:w-72">
-          <span className="sr-only">Search quotes</span>
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search title, name, email, address"
-            maxLength={100}
-            className="field pl-9"
-          />
-        </label>
+        <StatusFilter name="quote-status" options={FILTERS} value={status} onChange={setStatus} />
+        <SearchInput label="Search quotes" value={search} onChange={setSearch} placeholder="Search title, name, email, address" className="md:w-72" />
       </div>
       {error ? (
         <ErrorMessage error={error} />

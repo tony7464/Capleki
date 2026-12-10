@@ -38,7 +38,7 @@ export default function VisitQuoteCard({ quoteId, visitId, onSent }) {
   // Goes up to start the editor again from a quote someone else changed.
   const [editorKey, setEditorKey] = useState(0);
   const [sendResult, setSendResult] = useState(null);
-  // "Change the quote" stops the customer's link, so it asks first.
+  // "Change the quote" stops the client's link, so it asks first.
   const [confirmRevise, setConfirmRevise] = useState(false);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -87,7 +87,7 @@ export default function VisitQuoteCard({ quoteId, visitId, onSent }) {
       {quote.status === "draft" && !(open ?? quote.items.length > 0) ? (
         <div className="space-y-3">
           <p className="text-sm text-muted">
-            Take your photos and list the materials first. Then price the work here and send it to the customer.
+            Take your photos and list the materials first. Then price the work here and send it to the client.
           </p>
           <Button onClick={() => setOpen(true)}>Price the work</Button>
         </div>
@@ -120,9 +120,9 @@ export default function VisitQuoteCard({ quoteId, visitId, onSent }) {
           {sendResult && <SentNote result={sendResult} />}
           {quote.status === "sent" && (
             <>
-              <CopyLink url={quote.url} label="Quote link" openLabel="Show the customer" />
+              <CopyLink url={quote.url} label="Quote link" openLabel="Show the client" />
               <p className="text-xs text-muted">
-                Show the customer opens the quote, where they can accept it on your phone.
+                Show the client opens the quote, where they can accept it on your phone.
               </p>
               {confirmRevise ? (
                 <>
@@ -143,8 +143,8 @@ export default function VisitQuoteCard({ quoteId, visitId, onSent }) {
               )}
             </>
           )}
-          {quote.status === "accepted" && <Alert tone="success">The customer accepted. The job is on the schedule for the office to set up.</Alert>}
-          {quote.status === "declined" && <Alert tone="warning">The customer declined this quote.</Alert>}
+          {quote.status === "accepted" && <Alert tone="success">The client accepted. The job is on the schedule for the office to set up.</Alert>}
+          {quote.status === "declined" && <Alert tone="warning">The client declined this quote.</Alert>}
           <ErrorMessage error={actionError} />
         </div>
       )}
@@ -299,7 +299,7 @@ export function DraftEditor({ quote, visitId, onSaved, onSent, onReload }) {
             <QuoteTotals subtotal={totals.subtotal} tax={totals.tax} taxRate={values.tax_rate || "0"} total={totals.total} />
           </div>
           <Input
-            label="Customer email"
+            label="Client email"
             type="email"
             inputMode="email"
             value={values.customer_email}
@@ -308,7 +308,7 @@ export function DraftEditor({ quote, visitId, onSaved, onSent, onReload }) {
             hint={values.customer_email.trim() ? "The quote link is emailed here when you send it." : "Optional. Without one, show them the quote on your phone."}
           />
           <Input
-            label="Customer phone"
+            label="Client phone"
             type="tel"
             inputMode="tel"
             value={values.customer_phone}
@@ -317,7 +317,7 @@ export function DraftEditor({ quote, visitId, onSaved, onSent, onReload }) {
           />
         </div>
         <TextArea
-          label="Notes for the customer"
+          label="Notes for the client"
           value={values.notes}
           onChange={set("notes")}
           error={errors.notes}
@@ -352,7 +352,7 @@ export function DraftEditor({ quote, visitId, onSaved, onSent, onReload }) {
           {busy === "save" ? "Saving…" : "Save draft"}
         </Button>
         <Button onClick={() => run(true)} disabled={Boolean(busy)}>
-          {busy === "send" ? "Sending…" : "Send to the customer"}
+          {busy === "send" ? "Sending…" : "Send to the client"}
         </Button>
       </div>
     </div>

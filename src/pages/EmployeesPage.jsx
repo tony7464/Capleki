@@ -30,14 +30,10 @@ const RESET_REMOVES_NOTE =
 const RESET_INSTEAD_NOTE =
   "If they only forgot their password and have an email here, they can use \"Forgot your password?\" on the login page instead and keep their messages.";
 
-function timeZoneOptions() {
-  return typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
-}
-
 export default function EmployeesPage() {
   const { data: employees, setData, error } = useAsync(api, "/api/employees");
-  // The business, for its time zone and the company's direct messages switch.
-  const { data: business, setData: setBusiness, error: businessError } = useAsync(api, "/api/business");
+  // The business, for the company's direct messages switch. Its time zone is set in Settings.
+  const { data: business } = useAsync(api, "/api/business");
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
 
@@ -106,7 +102,6 @@ export default function EmployeesPage() {
       </section>
       <JoinCodeCard />
       <EmployeeInvites inviting={inviting} setInviting={setInviting} />
-      <BusinessSettings business={business} setData={setBusiness} loadError={businessError} />
       {adding && (
         <Modal title="Add an employee" onClose={() => setAdding(false)}>
           <CreateEmployeeForm onSubmit={createEmployee} onCancel={() => setAdding(false)} />
@@ -430,46 +425,3 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
   );
 }
 
-function BusinessSettings({ business, setData, loadError }) {
-  const [saved, setSaved] = useState(false);
-  const { error, submitting, handleSubmit } = useSubmit(async (body) => {
-    setSaved(false);
-    setData(await api("/api/business", { method: "PATCH", body }));
-    setSaved(true);
-  }, false);
-  const zones = timeZoneOptions();
-
-  if (loadError) return <ErrorMessage error={loadError} />;
-  if (!business) return null;
-
-  return (
-    <Card
-      title="Business time zone"
-      description="Job times are in this zone. Employee calendar feeds use it so jobs show at the right hour."
-    >
-      <form
-        onSubmit={(event) => handleSubmit(event, { timezone: new FormData(event.target).get("timezone") })}
-        className="flex flex-wrap items-end gap-3"
-      >
-        <div className="min-w-56 flex-1">
-          <Input
-            key={business.timezone}
-            label="Time zone"
-            name="timezone"
-            list="time-zones"
-            defaultValue={business.timezone}
-            required
-          />
-          <datalist id="time-zones">
-            {zones.map((zone) => <option key={zone} value={zone} />)}
-          </datalist>
-        </div>
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "Saving…" : "Save"}
-        </Button>
-      </form>
-      {saved && <Alert tone="success" className="mt-3">Saved.</Alert>}
-      <ErrorMessage error={error} className="mt-3" />
-    </Card>
-  );
-}

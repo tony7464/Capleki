@@ -20,7 +20,7 @@ import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
 import { useAsync, useStripeStatus } from "../hooks";
-import { formatDay, formatMoney } from "../utils/format";
+import { formatDate as formatShownDate, formatDay, formatMoney } from "../utils/format";
 import {
   MANUAL_METHODS,
   MAX_PAYMENT_NOTE,
@@ -99,7 +99,7 @@ function snapshot(values, items) {
 function validate(values, items, total, { sending }) {
   const errors = {};
   if (!values.title.trim()) errors.title = "Give the invoice a title.";
-  if (!values.customer_name.trim()) errors.customer_name = "Enter the customer's name.";
+  if (!values.customer_name.trim()) errors.customer_name = "Enter the client's name.";
   const email = values.customer_email.trim();
   if (email && !emailLooksValid(email)) errors.customer_email = "Enter an email address like name@example.com.";
   const taxError = validateTaxRate(values.tax_rate);
@@ -235,7 +235,7 @@ function InvoiceEditor({ initial, jobId, stripe, onSave, onSend, onMarkPaid, chi
             />
           </div>
         </Card>
-        <Card title="Customer" description="Shown on the invoice and used for the email.">
+        <Card title="Client" description="Shown on the invoice and used for the email.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Name"
@@ -313,7 +313,7 @@ function InvoiceEditor({ initial, jobId, stripe, onSave, onSend, onMarkPaid, chi
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted">
-            Sending makes the pay link work and emails it to the customer. Sent invoices cannot be edited; revise one to
+            Sending makes the pay link work and emails it to the client. Sent invoices cannot be edited; revise one to
             change it.
           </p>
         </Card>
@@ -461,29 +461,35 @@ function PaymentsCard({ invoice, stripeLive, onUndo }) {
             </div>
             {payment.note && <p className="mt-1.5 whitespace-pre-wrap text-sm text-fg">{payment.note}</p>}
             {payment.can_undo && onUndo && <UndoPayment invoice={invoice} payment={payment} onUndo={onUndo} />}
+            {opensInStripe(payment) && (
+              <a
+                href={stripePaymentUrl(payment, stripeLive)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tap-target link mt-2 inline-block text-sm"
+              >
+                Open in Stripe
+              </a>
+            )}
+            {/* Stripe's own ids, for when Stripe support asks for them. */}
             {(payment.payment_intent_id || payment.checkout_session_id) && (
-              <dl className="mt-2 space-y-0.5 text-xs text-muted">
-                {payment.payment_intent_id && (
-                  <div className="flex gap-1.5">
-                    <dt>Payment:</dt>
-                    <dd className="min-w-0 break-all font-mono">
-                      {opensInStripe(payment) ? (
-                        <a href={stripePaymentUrl(payment, stripeLive)} target="_blank" rel="noopener noreferrer" className="link">
-                          {payment.payment_intent_id}
-                        </a>
-                      ) : (
-                        payment.payment_intent_id
-                      )}
-                    </dd>
-                  </div>
-                )}
-                {payment.checkout_session_id && (
-                  <div className="flex gap-1.5">
-                    <dt>Checkout:</dt>
-                    <dd className="min-w-0 break-all font-mono">{payment.checkout_session_id}</dd>
-                  </div>
-                )}
-              </dl>
+              <details className="mt-1 text-xs text-muted">
+                <summary className="tap-target cursor-pointer py-1">Details</summary>
+                <dl className="space-y-0.5">
+                  {payment.payment_intent_id && (
+                    <div className="flex gap-1.5">
+                      <dt>Stripe payment:</dt>
+                      <dd className="min-w-0 break-all font-mono">{payment.payment_intent_id}</dd>
+                    </div>
+                  )}
+                  {payment.checkout_session_id && (
+                    <div className="flex gap-1.5">
+                      <dt>Stripe checkout:</dt>
+                      <dd className="min-w-0 break-all font-mono">{payment.checkout_session_id}</dd>
+                    </div>
+                  )}
+                </dl>
+              </details>
             )}
           </li>
         ))}
@@ -643,7 +649,7 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
       {told && told.tone !== "danger" && <p className="text-xs text-muted">{told.text}</p>}
       {invoice.last_reminder_at && !reminded && (
         <p className="text-xs text-muted">
-          Last reminder {new Date(invoice.last_reminder_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          Last reminder {formatShownDate(invoice.last_reminder_at)}
           {invoice.reminders_sent ? ` · ${invoice.reminders_sent} sent automatically` : ""}
         </p>
       )}
@@ -783,7 +789,7 @@ function InvoiceSummary({ invoice, stripe, stripeLive, sendResult, notice, onRes
               </div>
             )}
           </Card>
-          <Card title="Customer">
+          <Card title="Client">
             <CustomerDetails invoice={invoice} />
           </Card>
           <Card title="Linked">

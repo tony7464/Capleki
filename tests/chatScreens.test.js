@@ -534,9 +534,11 @@ test("someone signed out is sent to log in, not shown chat", async () => {
 // ---- Settings and privacy wording ------------------------------------------------------
 
 test("the owner's settings have a Team chat card that says what the switch does and does not do", async () => {
-  const html = await app.render(h(SettingsChatCard), { path: "/settings", auth: signedIn(OWNER) });
+  // The Settings page loads /api/business once and hands it to the card.
+  const business = { data: null, setData() {}, error: null, retry() {}, retrying: false };
+  const html = await app.render(h(SettingsChatCard, { business }), { path: "/settings", auth: signedIn(OWNER) });
   assert.match(html, /<h2[^>]*>Team chat<\/h2>/);
-  assert.match(words(html), /Customers are never in chat\./);
+  assert.match(words(html), /Clients are never in chat\./);
   const card = code("src/pages/SettingsChatCard.jsx");
   assert.match(card, /label="Direct messages"/);
   assert.match(card, /api\("\/api\/business", \{ method: "PATCH", body: \{ direct_messages: value \} \}\)/);
@@ -548,7 +550,7 @@ test("the owner's settings have a Team chat card that says what the switch does 
   for (const file of ["src/pages/SettingsChatCard.jsx", "src/pages/EmployeesPage.jsx", "src/chat/ChatThread.jsx"]) {
     assert.doesNotMatch(code(file), /cannot read them|only you and|privately/i, file);
   }
-  assert.match(code("src/pages/SettingsPage.jsx"), /<SettingsChatCard \/>/);
+  assert.match(code("src/pages/SettingsPage.jsx"), /<SettingsChatCard business=\{business\} \/>/);
 });
 
 test("the employees page has a per-person switch and honest notes about passwords the owner sets", () => {
@@ -640,7 +642,8 @@ test("the corner window is part of the layout, so it stays open from page to pag
   assert.match(dock, /w-\[380px\]/);
   assert.match(dock, /h-\[560px\]/);
   assert.match(dock, /fixed bottom-4 right-4/);
-  for (const label of ["Open full page", "Minimise chat", "Close chat"]) assert.match(dock, new RegExp(`aria-label="${label}"`));
+  // The window's buttons are the shared IconButton (R-155), which takes label as its aria-label.
+  for (const label of ["Open full page", "Minimise chat", "Close chat"]) assert.match(dock, new RegExp(`(aria-label|label)="${label}"`));
   // Closing gives focus back to the button that opened it.
   assert.match(dock, /document\.getElementById\(CHAT_BUTTON_ID\)\?\.focus\(\)/);
 });

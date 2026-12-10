@@ -9,10 +9,11 @@ import { Checkbox, FormActions, Input, Select, TextArea } from "../components/Fi
 import Loading from "../components/Loading";
 import { Button } from "../components/ui/Button";
 import { Alert } from "../components/ui/Feedback";
-import { ChevronLeftIcon, ClockIcon, ExternalIcon, ImageIcon, PlusIcon, SettingsIcon } from "../components/ui/Icons";
+import { ChevronLeftIcon, ClockIcon, ExternalIcon, ImageIcon, MoreIcon, PlusIcon, SettingsIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
-import { buttonClass } from "../components/ui/styles";
+import { buttonClass, cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
+import { closeMenuOutside } from "../utils/modal";
 import AddressInput from "../site/AddressInput";
 import ConflictNotice from "../site/ConflictNotice";
 import HistoryPanel from "../site/HistoryPanel";
@@ -21,7 +22,7 @@ import { alreadySaved, createRevisions, ifMatch, isConflict, PAGE_CHANGED, SETTI
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext, usePhotos } from "../site/SiteContext";
 import { addressNote, editedAddress } from "../site/siteHistory";
-import { DEFAULT_COLOR, FONTS, isAppName, pageToSave, photoPath, slugProblem, starterPages, upgradePage, withDefaults } from "../site/siteUtils";
+import { DEFAULT_COLOR, FONTS, editorLoadFailure, isAppName, pageToSave, photoPath, slugProblem, starterPages, upgradePage, withDefaults } from "../site/siteUtils";
 
 function fieldError(error, key) {
   const found = error?.data?.errors?.[key];
@@ -170,7 +171,7 @@ function OwnAddress({ site, domain, onDomain, error }) {
   );
 }
 
-function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, onClose }) {
+function SiteSettingsDialog({ site, businessName, onSaved, onNotice, onReload, onDeleted, onClose }) {
   const start = withDefaults(site.settings, businessName);
   const photos = usePhotos();
   const [values, setValues] = useState(start);
@@ -219,14 +220,27 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
     if (picked?.length) setValues((current) => ({ ...current, logo: picked[0] }));
   }
 
-  async function unpublish() {
+  // Taking the site down asks first. Putting it back up shows what was live before, not the drafts.
+  const [askDown, setAskDown] = useState(false);
+  const [liveDone, setLiveDone] = useState(null);
+  // Something typed above that is not saved yet.
+  const unsaved =
+    slug !== editedAddress(site) || JSON.stringify(values) !== JSON.stringify(start) || domain.trim() !== site.domain.name;
+
+  async function liveChange(path, notice) {
     setBusy(true);
     setError(null);
+    setLiveDone(null);
     try {
-      onSaved((await api("/api/site/unpublish", { method: "POST" })).site);
+      onSaved((await api(path, { method: "POST" })).site);
+      onNotice(notice);
+      // With unsaved changes above, the dialog stays open so they are not lost; it says what happened.
+      if (!unsaved) return onClose();
+      setLiveDone(notice === TAKEN_DOWN_NOTICE ? "Your site is down. Your changes above are not saved yet." : notice);
+      setAskDown(false);
+      setBusy(false);
     } catch (err) {
       setError(err);
-    } finally {
       setBusy(false);
     }
   }
@@ -325,10 +339,30 @@ function SiteSettingsDialog({ site, businessName, onSaved, onReload, onDeleted, 
         </FormActions>
       </form>
       <div className="mt-6 space-y-3 border-t border-border pt-4">
-        {site.published && (
+        {liveDone && <Alert tone="success">{liveDone}</Alert>}
+        {site.published && !askDown && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">The site is live. Taking it down keeps everything you built.</p>
-            <Button variant="secondary" size="sm" onClick={unpublish} disabled={busy}>Take the site down</Button>
+            <Button variant="secondary" size="sm" onClick={() => setAskDown(true)} disabled={busy}>Take the site down</Button>
+          </div>
+        )}
+        {site.published && askDown && (
+          <Alert tone="warning" title="Take your site down?">
+            <span className="block">Visitors will see a page saying it is not here until you put it back up. Everything you built is kept.</span>
+            <span className="mt-2 flex flex-wrap gap-2">
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAskDown(false)}>Keep it up</Button>
+              <Button variant="danger" size="sm" disabled={busy} onClick={() => liveChange("/api/site/unpublish", TAKEN_DOWN_NOTICE)}>
+                Take it down
+              </Button>
+            </span>
+          </Alert>
+        )}
+        {site.can_relaunch && !site.taken_down && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">The site is down. Put it back up as it was, without the changes you have made since.</p>
+            <Button size="sm" disabled={busy} onClick={() => liveChange("/api/site/relaunch", BACK_UP_NOTICE)}>
+              Put the site back up
+            </Button>
           </div>
         )}
         {site.taken_down ? (
@@ -493,6 +527,9 @@ function AddPageDialog({ site, onAdded, onClose }) {
 // --- The editor -----------------------------------------------------------------------
 
 const STATUS_TEXT = { saved: "All changes saved", unsaved: "Saving soon…", saving: "Saving…", error: "Could not save" };
+const PUBLISHED_NOTICE = "Published. Your site is live. It can take up to a minute for visitors to see the changes.";
+const TAKEN_DOWN_NOTICE = "Your site is down. To put it back up as it was, open Site settings.";
+const BACK_UP_NOTICE = "Your site is back up, as it was before. Changes you made since are still waiting for Publish.";
 const UNSAVED = "This page has changes that could not be saved. Sort that out first.";
 const CTA_WORDS = { request: "Request a quote", call: "Call us" };
 // For someone who may only look (an admin's support view): the editor shows the pages and changes nothing.
@@ -506,9 +543,10 @@ function HeaderActions() {
   const { status, busy, site, lookOnly, preview, publish } = useContext(ActionsContext);
   return (
     <>
-      <span className="hidden text-xs text-muted lg:inline" role="status">{STATUS_TEXT[status]}</span>
+      <span className="text-xs text-muted" role="status">{STATUS_TEXT[status]}</span>
       <Button variant="secondary" size="sm" onClick={preview}>Preview</Button>
-      <Button size="sm" onClick={publish} disabled={busy || site.taken_down || lookOnly}>
+      {/* Nothing to publish: everything is saved and already live. */}
+      <Button size="sm" onClick={publish} disabled={busy || site.taken_down || lookOnly || (site.published && !site.has_changes && status === "saved")}>
         {busy ? "Publishing…" : site.taken_down ? "Taken down" : site.published ? (site.has_changes ? "Publish changes" : "Published") : "Publish"}
       </Button>
     </>
@@ -537,6 +575,9 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
   // setting is waiting on: { several, answer }.
   const [library, setLibrary] = useState(null);
   const [picking, setPicking] = useState(null);
+  const moreMenu = useRef(null);
+  // The phone's "More" menu closes on a press outside it and on Escape, like other menus.
+  useEffect(() => (moreMenu.current ? closeMenuOutside(document, moreMenu.current) : undefined), []);
   // Edits that are not saved yet: the newest for each page, by the page's id. And the timer that will save them.
   const pending = useRef(new Map());
   const timer = useRef(null);
@@ -571,23 +612,28 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
 
   const reloadSite = useCallback(async () => takeSite((await api("/api/site")).site), [takeSite]);
 
+  // A load that failed is { failed: true }, never an empty stand-in: an empty one would have
+  // the editor say the request form is off or the photos are gone, when neither is true.
+  // Once something has loaded, a failed reload keeps it.
   const reloadExtras = useCallback(() => {
     api("/api/site/preview")
       .then((data) => setExtras({ request_url: data.site.request_url, services: data.site.services }))
-      .catch(() => setExtras((current) => current || { request_url: null, services: [] }));
+      .catch(() => setExtras((current) => (current && !current.failed ? current : { failed: true })));
   }, []);
 
   useEffect(reloadExtras, [reloadExtras]);
 
+  // Counts up to ask for the site's photos again, after a load that failed.
+  const [libraryRound, setLibraryRound] = useState(0);
   useEffect(() => {
     let cancelled = false;
     api("/api/site/images")
       .then((data) => !cancelled && setLibrary({ images: data.images, max: data.max_images, enabled: data.enabled }))
-      .catch(() => !cancelled && setLibrary((current) => current || { images: [], max: 0, enabled: false }));
+      .catch(() => !cancelled && setLibrary((current) => (current && !current.failed ? current : { failed: true })));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [libraryRound]);
 
   // Ask the owner for a photo (or several) from the site's photos. Answers their ids, or null.
   const choose = useCallback(
@@ -617,7 +663,8 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
         lastSaved.current = snapshot(data);
         setLoaded({ id: page.id, data });
       })
-      .catch((error) => !cancelled && setProblem(error.message));
+      // Kept with why: a missing page is not the connection's fault (see editorLoadFailure).
+      .catch((error) => !cancelled && setLoaded({ id: page.id, failed: true, status: error?.status, message: error?.message }));
     return () => {
       cancelled = true;
     };
@@ -819,7 +866,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
       setProblem(null);
       const before = landed.current;
       takeSite((await api("/api/site/publish", { method: "POST" })).site);
-      setNotice("Published. Your site is live.");
+      setNotice(PUBLISHED_NOTICE);
       // A change saved while the publish was on its way is not part of it: ask again, so the button says so.
       if (landed.current !== before) await reloadSite();
     } catch (error) {
@@ -865,7 +912,47 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
     [site, extras, businessName, library],
   );
   const config = useMemo(() => buildConfig({ pages: site.pages, current: page.slug, lookOnly }), [site.pages, page.slug, lookOnly]);
-  const ready = loaded?.id === page.id && extras !== null && library !== null;
+  const libraryReady = Boolean(library && !library.failed);
+  const ready = loaded?.id === page.id && Boolean(loaded.data) && Boolean(extras && !extras.failed) && libraryReady;
+  const pageFailed = loaded?.id === page.id && loaded.failed;
+  const loadFailed = pageFailed || extras?.failed || library?.failed;
+  const failure = editorLoadFailure(pageFailed ? loaded : null);
+
+  // Try again whatever did not load: the page, the request form and services, the photos.
+  function retryLoad() {
+    if (extras?.failed) {
+      setExtras(null);
+      reloadExtras();
+    }
+    if (library?.failed) {
+      setLibrary(null);
+      setLibraryRound((value) => value + 1);
+    }
+    if (loaded?.failed) {
+      // A page that is not there: read the site again first, so the editor opens one that is.
+      if (failure.reloadSite) reloadSite().catch(() => {}).finally(restartEditor);
+      else restartEditor();
+    }
+  }
+
+  // Everything but the page picker and the editor's own buttons. On a phone they fold into "More".
+  const tools = (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => setDialog("page")}>Page settings</Button>
+      <Button variant="ghost" size="sm" onClick={() => setDialog("add")} disabled={site.pages.length >= site.max_pages}>
+        <PlusIcon /> Add page
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setDialog("photos")} disabled={!libraryReady}>
+        <ImageIcon className="h-4 w-4" /> Photos
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setDialog("site")} disabled={!libraryReady}>
+        <SettingsIcon className="h-4 w-4" /> Site settings
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setDialog("history")}>
+        <ClockIcon className="h-4 w-4" /> History{site.deleted_pages.length ? ` (${site.deleted_pages.length})` : ""}
+      </Button>
+    </>
+  );
 
   return (
     <PhotosContext.Provider value={photos}>
@@ -891,29 +978,32 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
             ))}
           </select>
         </label>
-        <Button variant="ghost" size="sm" onClick={() => setDialog("page")}>Page settings</Button>
-        <Button variant="ghost" size="sm" onClick={() => setDialog("add")} disabled={site.pages.length >= site.max_pages}>
-          <PlusIcon /> Add page
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setDialog("photos")} disabled={library === null}>
-          <ImageIcon className="h-4 w-4" /> Photos
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setDialog("site")} disabled={library === null}>
-          <SettingsIcon className="h-4 w-4" /> Site settings
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setDialog("history")}>
-          <ClockIcon className="h-4 w-4" /> History{site.deleted_pages.length ? ` (${site.deleted_pages.length})` : ""}
-        </Button>
+        <div className="hidden md:contents">{tools}</div>
+        <details ref={moreMenu} className="relative md:hidden">
+          <summary className={cx(buttonClass({ variant: "ghost", size: "sm" }), "cursor-pointer list-none")}>
+            <MoreIcon className="h-4 w-4" /> More
+          </summary>
+          {/* Picking one closes the menu: the dialog it opens is on top. */}
+          <div
+            className="absolute left-0 z-20 mt-1 flex w-52 flex-col items-stretch gap-1 rounded-xl border border-border bg-surface p-2 shadow-pop [&>*]:justify-start"
+            onClick={() => moreMenu.current?.removeAttribute("open")}
+          >
+            {tools}
+          </div>
+        </details>
         <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted">
           {site.published ? (
             <a href={site.url} target="_blank" rel="noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>
               <ExternalIcon /> {addressOf(site)}
             </a>
           ) : (
-            <span>Not published yet</span>
+            <span>{site.can_relaunch ? "Site is down" : "Not published yet"}</span>
           )}
         </span>
       </div>
+      <p className="border-b border-border bg-surface-2 px-3 py-2 text-sm text-muted md:hidden">
+        The website editor is made for a bigger screen. You can make small changes here, but building a site is easier on a computer or tablet.
+      </p>
       {(problem || notice || conflict || site.taken_down) && (
         <div className="space-y-2 px-3 pt-2">
           {conflict && <ConflictNotice message={PAGE_CHANGED} unsaved onReload={reloadLatest} />}
@@ -942,6 +1032,12 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
               />
             </ActionsContext.Provider>
           </SiteContext.Provider>
+        ) : loadFailed ? (
+          <div className="mx-auto max-w-md px-4 py-16 text-center" role="alert">
+            <p className="font-semibold text-fg">This page of the editor could not be loaded.</p>
+            <p className="mt-1 text-sm text-muted">{failure.hint}</p>
+            <Button className="mt-4" onClick={retryLoad}>Try again</Button>
+          </div>
         ) : (
           <Loading label="Loading the page…" />
         )}
@@ -956,6 +1052,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
             takeSite(next);
             reloadExtras();
           }}
+          onNotice={setNotice}
           onReload={reloadSite}
           onDeleted={onDeleted}
           onClose={() => setDialog(null)}
@@ -1008,7 +1105,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === "photos" && library && (
+      {dialog === "photos" && libraryReady && (
         <PhotoLibrary library={library} onLibrary={changeLibrary} lookOnly={lookOnly} onClose={() => setDialog(null)} />
       )}
       {dialog === "history" && (
@@ -1032,7 +1129,7 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted }) {
         />
       )}
       {/* Last, so it opens over a dialog that asked for a photo (the site's settings, for the logo). */}
-      {picking && library && (
+      {picking && libraryReady && (
         <PhotoLibrary
           library={library}
           onLibrary={changeLibrary}

@@ -1,6 +1,6 @@
 // Words for the admin pages (Capleki's own staff) and for the owner's
 // Support access card in Settings.
-import { formatMoney } from "./format.js";
+import { formatDateTime, formatMoney } from "./format.js";
 
 const PLAN_NAMES = { solo: "Solo", crew: "Crew", pro: "Pro" };
 
@@ -30,12 +30,10 @@ export function accessLength(hours) {
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
-// A time from the API (UTC, ISO) in this device's time: "Nov 13, 3:05 PM". "" for none.
+// A time from the API (UTC, ISO): "Nov 13, 3:05 PM", with the year when not this year.
+// The app's one date-and-time format (utils/format.js). "" for none.
 export function formatWhen(iso) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+  return formatDateTime(iso);
 }
 
 // A calendar day from the API ("2026-12-31") with its year: "Dec 31, 2026". "" for none.
@@ -85,6 +83,23 @@ function trailing(detail) {
   return detail ? ` ${detail.charAt(0).toLowerCase()}${detail.slice(1)}` : "";
 }
 
+// Something support gave for free (a comp), from the server's "Comp: Pro plan until
+// 2027-01-31" or "Comp: Website permanently": "Support gave you the Pro plan free until
+// Jan 31, 2027". Its end, from "Comp ended: Pro plan": "Support ended your free Pro plan".
+function compText(event, who, forOwner) {
+  const detail = String(event.detail || "");
+  if (event.action === "entitlement_ended") {
+    const what = detail.replace(/^Comp ended:\s*/, "");
+    if (!what) return `${who} ended something given for free`;
+    return forOwner ? `${who} ended your free ${what}` : `${who} ended the free ${what}`;
+  }
+  const match = detail.match(/^Comp:\s*(.+?)\s+(?:until (\d{4}-\d{2}-\d{2})|permanently)$/);
+  if (!match) return `${who} gave ${forOwner ? "you " : ""}something for free${detail ? ` (${detail})` : ""}`;
+  const [, what, until] = match;
+  const how = until ? `until ${formatDate(until)}` : "for good";
+  return `${who} gave ${forOwner ? "you " : ""}the ${what} free ${how}`;
+}
+
 // One line of the record, in words. forOwner: as the business's owner reads it in
 // Settings, where the admin is only ever "Support".
 export function eventText(event, forOwner = false) {
@@ -118,6 +133,9 @@ export function eventText(event, forOwner = false) {
         : `The owner gave up the website's own address${event.detail ? ` (${event.detail})` : ""}. Remove it at the host`;
     case "business_renamed":
       return `${who} set the business name${event.detail ? `: ${event.detail.replace(" -> ", " to ")}` : ""}`;
+    case "entitlement_granted":
+    case "entitlement_ended":
+      return compText(event, who, forOwner);
     case "business_deleted":
       return `${who} deleted a business for good${event.detail ? `: ${event.detail}` : ""}`;
     case "admin_granted":
@@ -138,4 +156,59 @@ export function businessNameError(name) {
   if (!trimmed) return "Enter the business's name.";
   if (trimmed.length > MAX_BUSINESS_NAME) return `Use at most ${MAX_BUSINESS_NAME} characters.`;
   return "";
+}
+
+// Where something a business may use came from, in words.
+const SOURCE_WORDS = {
+  stripe: "paid through Stripe",
+  admin_comp: "given free by support",
+  trial: "free trial",
+  launch_grace: "free while plans launch",
+  plan: "part of its plan",
+};
+
+const FEATURE_WORDS = { plan_solo: "Solo plan", plan_crew: "Crew plan", plan_pro: "Pro plan", website: "Website" };
+
+const STATE_WORDS = {
+  trialing: "On a free trial",
+  active: "Active",
+  grace: "Payment failed: still open while Stripe tries again",
+  read_only: "No plan: read only",
+};
+
+// A time from the API as a day with its year: "Jan 31, 2027". "" for none.
+function dayOf(iso) {
+  return iso ? formatDate(String(iso).slice(0, 10)) : "";
+}
+
+// The admin page's read-only Billing card: what the business may use now and why, from
+// the server's billing state (routes/admin.py dump_billing). One line each.
+export function billingLines(billing) {
+  if (!billing) return [];
+  const source = SOURCE_WORDS[billing.plan_source];
+  const plan = billing.plan ? ` ${planName(billing.plan)} plan${source ? `, ${source}` : ""}.` : "";
+  const lines = [`${STATE_WORDS[billing.state] || billing.state}.${plan}`];
+  if (billing.state === "trialing" && billing.trial_ends_at) lines.push(`Trial ends ${dayOf(billing.trial_ends_at)}.`);
+  if (billing.state === "grace" && billing.grace_ends_at) lines.push(`Grace ends ${dayOf(billing.grace_ends_at)}.`);
+  const limit = billing.crew_limit === null || billing.crew_limit === undefined ? "no limit" : `up to ${billing.crew_limit}`;
+  lines.push(`Crew: ${billing.active_crew} active, ${limit}.`);
+  lines.push(
+    billing.website
+      ? `Website: yes, ${SOURCE_WORDS[billing.website_source] || billing.website_source}.`
+      : "Website: no.",
+  );
+  if (!billing.billing_enforced) lines.push("Plan limits are not switched on yet, so nothing above is enforced.");
+  else if (!billing.website_addon_enforced) lines.push("The Website add-on is not switched on yet, so the website is not enforced.");
+  return lines;
+}
+
+// One thing the business has or had (a trial, a subscription, a free plan from support).
+export function entitlementLine(row) {
+  const what = FEATURE_WORDS[row.feature] || row.feature;
+  const from = SOURCE_WORDS[row.source] || row.source;
+  const parts = [`${what}, ${from}`, `from ${dayOf(row.starts_at)}`];
+  if (row.ended_at) parts.push(`ended ${dayOf(row.ended_at)}`);
+  else parts.push(row.ends_at ? `until ${dayOf(row.ends_at)}` : "for good");
+  if (row.granted_by) parts.push(`by ${row.granted_by}`);
+  return parts.join(" · ");
 }

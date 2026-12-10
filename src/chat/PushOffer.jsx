@@ -5,8 +5,8 @@ import { BellIcon, XIcon } from "../components/ui/Icons";
 import { useAuth } from "../context/useAuth";
 import { canRetryTurnOn, shouldOffer, turnOnWords } from "../utils/push";
 import { inSupportView } from "../utils/roles";
-import { chatIconButton } from "./chatStyles";
 import { pushStore, usePush } from "./pushStore";
+import { IconButton } from "../components/ui/IconButton";
 
 // The line itself, from what it is given.
 // - state "off": an offer to turn notifications on, with a Turn on button.
@@ -36,9 +36,9 @@ export function PushOfferView({ state, busy = false, problem = "", retry = false
           {busy ? "Turning on…" : again ? "Try again" : "Turn on"}
         </Button>
       )}
-      <button type="button" aria-label="Not now" title="Not now" onClick={onDismiss} className={chatIconButton}>
+      <IconButton label="Not now" title="Not now" onClick={onDismiss}>
         <XIcon className="h-4 w-4" />
-      </button>
+      </IconButton>
     </div>
   );
 }

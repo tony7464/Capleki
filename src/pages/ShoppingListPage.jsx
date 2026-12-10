@@ -133,7 +133,7 @@ export default function ShoppingListPage() {
                     <span
                       className={cx(
                         "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
-                        done ? "border-success bg-success text-white" : "border-border-strong",
+                        done ? "border-success bg-success text-success-fg" : "border-border-strong",
                       )}
                     >
                       {done && <CheckIcon className="h-3.5 w-3.5" />}

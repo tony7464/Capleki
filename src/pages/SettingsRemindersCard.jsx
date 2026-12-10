@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ErrorMessage from "../components/ErrorMessage";
-import Loading from "../components/Loading";
 import { Card } from "../components/ui/Card";
 import { Switch } from "../components/ui/Switch";
-import { useAsync } from "../hooks";
 
 // Automatic emails to clients about overdue invoices. Off until the owner turns it on.
-export default function SettingsRemindersCard() {
-  const { data, setData, error } = useAsync(api, "/api/business");
+// business: /api/business, loaded once by the Settings page (useRetryAsync).
+export default function SettingsRemindersCard({ business }) {
+  const { data, setData } = business;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
@@ -26,10 +26,8 @@ export default function SettingsRemindersCard() {
 
   return (
     <Card title="Invoice reminders">
-      {error ? (
-        <ErrorMessage error={error} />
-      ) : !data ? (
-        <Loading />
+      {!data ? (
+        <CardLoad load={business} />
       ) : (
         <div className="space-y-3">
           <Switch

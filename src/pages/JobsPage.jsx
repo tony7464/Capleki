@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
@@ -12,18 +12,26 @@ import { CartIcon, PlusIcon } from "../components/ui/Icons";
 import { Alert } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SearchInput } from "../components/ui/SearchInput";
+import { StatusFilter } from "../components/ui/StatusFilter";
 import { useAsync, usePaged } from "../hooks";
-import { STATUSES, statusLabel } from "../utils/format";
 import {
   DEFAULT_WHEN,
+  JOB_STATUS_FILTERS,
   WHEN_OPTIONS,
   jobsEmptyNote,
+  jobsListFilter,
   jobsOrderNote,
   jobsQuery,
   madeWithoutRepeat,
   repeatFailedNote,
+  withParam,
+  withoutNewJob,
 } from "../utils/jobs";
 import { createJob as addJob } from "../utils/series";
+
+// Search a moment after typing stops, as on the other lists.
+const SEARCH_DELAY = 300;
 
 export default function JobsPage() {
   // ?new=1 opens the new-job form; ?client=<id> also picks the client, unless it is archived.
@@ -32,15 +40,18 @@ export default function JobsPage() {
   const [creating, setCreating] = useState(() => Boolean(presetClient || searchParams.get("new")));
   // The list opens on today's jobs and later; Past and All dates are one tap away.
   const [when, setWhen] = useState(DEFAULT_WHEN);
-  const [status, setStatus] = useState("");
   const [paid, setPaid] = useState("");
+  // ?status= and ?q= keep the status and search across reloads and Back (see jobsListFilter).
+  // search: what is in the box. q: what the list was last asked for.
+  const { status, q } = jobsListFilter(searchParams);
+  const [search, setSearch] = useState(q);
   const [actionError, setActionError] = useState(null);
   // A job that was added but could not be set to repeat: { job, text }.
   const [repeatProblem, setRepeatProblem] = useState(null);
   const [again, setAgain] = useState(0);
   const [pending, setPending] = useState({});
   const pendingKeys = useRef(new Set());
-  const query = jobsQuery({ when, status, paid });
+  const query = jobsQuery({ when, status, paid, q });
   const employeesState = useAsync(api, "/api/employees", again);
   const jobsState = usePaged("/api/jobs", query);
 
@@ -51,9 +62,24 @@ export default function JobsPage() {
     };
   }
 
+  const { setPage } = jobsState;
+  useEffect(() => {
+    if (search.trim() === q) return undefined;
+    const id = setTimeout(() => {
+      setSearchParams(withParam(searchParams, "q", search.trim()), { replace: true });
+      setPage(1);
+    }, SEARCH_DELAY);
+    return () => clearTimeout(id);
+  }, [search, q, searchParams, setSearchParams, setPage]);
+
+  function setStatus(next) {
+    setSearchParams(withParam(searchParams, "status", next), { replace: true });
+  }
+
   function closeForm() {
     setCreating(false);
-    if (searchParams.size) setSearchParams({}, { replace: true });
+    // Only the form's own ?new and ?client go: the status and search stay.
+    if (searchParams.has("new") || searchParams.has("client")) setSearchParams(withoutNewJob(searchParams), { replace: true });
   }
 
   async function createJob(body) {
@@ -121,10 +147,9 @@ export default function JobsPage() {
   const error = employeesState.error || jobsState.error;
   const ready = Boolean(employeesState.data && jobsState.result);
 
-  const statusOptions = [["", "All statuses"], ...STATUSES.map((item) => [item, statusLabel(item)])];
   const paidOptions = [["", "Paid and unpaid"], ["true", "Paid"], ["false", "Unpaid"]];
   const total = jobsState.result?.total;
-  const filtered = Boolean(status || paid);
+  const filtered = Boolean(status || paid || q);
 
   return (
     <div className="space-y-5">
@@ -144,9 +169,12 @@ export default function JobsPage() {
           </>
         }
       />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <StatusFilter name="job-status" options={JOB_STATUS_FILTERS} value={status} onChange={pick(setStatus)} />
+        <SearchInput label="Search jobs" value={search} onChange={setSearch} placeholder="Search client, address, service, notes" />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Filter label="When" value={when} onChange={pick(setWhen)} options={WHEN_OPTIONS} />
-        <Filter label="Status" value={status} onChange={pick(setStatus)} options={statusOptions} />
         <Filter label="Paid" value={paid} onChange={pick(setPaid)} options={paidOptions} />
         {ready && !error && (
           <span className="ml-auto text-sm text-muted">

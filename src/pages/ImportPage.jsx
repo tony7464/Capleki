@@ -253,7 +253,7 @@ function ExportCard() {
   return (
     <Card
       title="Export"
-      description="Download your clients or your price book as a CSV, to keep as a backup or open in a spreadsheet. The files use Jobber's columns, and can be imported here again."
+      description="Download your clients or your price book as a CSV, to open in a spreadsheet or bring into another app. The files use Jobber's columns, and can be imported here again. Jobs, quotes, and invoices are not in these files yet."
     >
       <div className="flex flex-wrap items-start gap-2">
         <DownloadButton path="/api/export/clients.csv" name="clients.csv">

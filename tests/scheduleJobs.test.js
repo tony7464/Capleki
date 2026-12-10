@@ -71,7 +71,7 @@ test("R-054: the Jobs list asks for upcoming jobs first and says so", () => {
   assert.equal(jobsEmptyNote("upcoming", false), "No upcoming jobs. Any earlier jobs are under Past.");
   const page = code("src/pages/JobsPage.jsx");
   assert.match(page, /useState\(DEFAULT_WHEN\)/);
-  assert.match(page, /const query = jobsQuery\(\{ when, status, paid \}\)/);
+  assert.match(page, /const query = jobsQuery\(\{ when, status, paid, q \}\)/);
   assert.doesNotMatch(page, /soonest date first/);
 });
 
@@ -238,7 +238,7 @@ test("R-067: the owner's work job page has the Customer card", () => {
 // ---- R-068 and R-069: On my way ----
 
 test("R-069: On my way says plainly the customer did not get it, and dates an old stamp", () => {
-  assert.equal(NOT_DELIVERED.sms, "Texting is not turned on for this business yet, so the customer did not get this. Call them instead.");
+  assert.equal(NOT_DELIVERED.sms, "Texting is not turned on for this business yet, so the client did not get this. Call them instead.");
   assert.doesNotMatch(NOT_DELIVERED.email, /server log/);
   const now = new Date(2026, 11, 9, 15, 0);
   assert.equal(lastToldStamp(new Date(2026, 11, 9, 14, 15).toISOString(), now, "en-US"), "2:15 PM");

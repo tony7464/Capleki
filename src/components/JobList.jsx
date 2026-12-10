@@ -225,7 +225,7 @@ function DeleteButtons({ confirming, busy, onAsk, onCancel, onConfirm }) {
         Cancel
       </Button>
       <Button variant="danger" size="sm" onClick={onConfirm} disabled={busy}>
-        {busy ? "Deleting…" : "Delete"}
+        {busy ? "Deleting…" : "Delete job"}
       </Button>
     </span>
   );

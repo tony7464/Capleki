@@ -15,29 +15,40 @@ const COPY_AT_ONCE = 6;
 // The largest PNG or WebP sent as it is (the server takes 6 MB at most).
 const AS_IS_BYTES = 5 * 1024 * 1024;
 
+// One photo. With onPick it is a button that picks it; without, just the photo.
+// children: what goes under the photo (a Delete button).
 function Tile({ src, label, picked, onPick, badge, disabled, children }) {
+  const look = "block aspect-square w-full overflow-hidden rounded-lg border-2 bg-surface-2 transition";
   return (
-    <li className="relative">
-      <button
-        type="button"
-        onClick={onPick}
-        disabled={disabled}
-        aria-pressed={picked}
-        aria-label={label}
-        className={cx(
-          "block aspect-square w-full overflow-hidden rounded-lg border-2 bg-surface-2 transition",
-          picked ? "border-primary ring-2 ring-ring" : "border-transparent hover:border-border-strong",
-          disabled && "cursor-not-allowed opacity-50",
+    <li>
+      <div className="relative">
+        {onPick ? (
+          <button
+            type="button"
+            onClick={onPick}
+            disabled={disabled}
+            aria-pressed={picked}
+            aria-label={label}
+            className={cx(
+              look,
+              picked ? "border-primary ring-2 ring-ring" : "border-transparent hover:border-border-strong",
+              disabled && "cursor-not-allowed opacity-50",
+            )}
+          >
+            <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+          </button>
+        ) : (
+          <div className={cx(look, "border-transparent")}>
+            <img src={src} alt={label} loading="lazy" className="h-full w-full object-cover" />
+          </div>
         )}
-      >
-        <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
-      </button>
-      {picked && (
-        <span className="pointer-events-none absolute left-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-fg">
-          <CheckIcon className="h-4 w-4" />
-        </span>
-      )}
-      {badge && <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">{badge}</span>}
+        {picked && (
+          <span className="pointer-events-none absolute left-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-fg">
+            <CheckIcon className="h-4 w-4" />
+          </span>
+        )}
+        {badge && <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">{badge}</span>}
+      </div>
       {children}
     </li>
   );
@@ -66,7 +77,8 @@ async function send(file) {
 }
 
 // The site's own photos: add from this device, pick, delete.
-function MyPhotos({ library, picked, onPick, onAdded, onDeleted, lookOnly }) {
+// choosing: photos are being picked for a block or setting, so a tap on one picks it.
+function MyPhotos({ library, choosing, picked, onPick, onAdded, onDeleted, lookOnly }) {
   const inputId = useId();
   const [busy, setBusy] = useState(0);
   const [problem, setProblem] = useState(null);
@@ -140,18 +152,21 @@ function MyPhotos({ library, picked, onPick, onAdded, onDeleted, lookOnly }) {
               src={apiUrl(photoPath(image.id, "thumb"))}
               label={`Photo ${index + 1}${picked.includes(image.id) ? ", picked" : ""}`}
               picked={picked.includes(image.id)}
-              onPick={() => onPick(image.id)}
+              onPick={choosing ? () => onPick(image.id) : undefined}
               badge={image.used_on.length ? "In use" : null}
             >
+              {/* Under the photo, apart from it: a tap meant for the photo never deletes it. */}
               {!lookOnly && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  block
                   onClick={() => setDeleting(image.id)}
                   aria-label={`Delete photo ${index + 1}`}
-                  className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                  className="mt-1 text-danger max-md:h-11"
                 >
-                  <TrashIcon className="h-4 w-4" />
-                </button>
+                  <TrashIcon className="h-4 w-4" /> Delete
+                </Button>
               )}
             </Tile>
           ))}
@@ -295,6 +310,7 @@ export default function PhotoLibrary({ library, onLibrary, choosing = null, look
         {tab === "mine" ? (
           <MyPhotos
             library={library}
+            choosing={Boolean(choosing)}
             picked={picked}
             onPick={pick}
             lookOnly={lookOnly}

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { closeStep, holdOpen, isBackdropClick, isFormEntry, onBackdrop } from "../../utils/modal";
+import { closeStep, focusFirstField, holdOpen, isBackdropClick, isFormEntry, onBackdrop } from "../../utils/modal";
 import { Button } from "./Button";
 import { XIcon } from "./Icons";
 import { cx } from "./styles";
@@ -16,8 +16,11 @@ const SIZES = { sm: "sm:max-w-md", md: "sm:max-w-lg", lg: "sm:max-w-2xl" };
 // The X and a form's own Cancel button close at once: they are meant.
 // dirty: a form can say for itself whether it has unsaved changes (true or false). Left
 // out, the pop-up counts anything entered into a text box, choice or tick box.
-export function Modal({ title, description, onClose, children, size = "md", dirty }) {
+// focusField: put focus on the first field when it opens. A pop-up that is mostly for
+// looking (a photo, with arrow keys to move between photos) turns it off.
+export function Modal({ title, description, onClose, children, size = "md", dirty, focusField = true }) {
   const ref = useRef(null);
+  const bodyRef = useRef(null);
   const titleId = useId();
   // Where the press began: only a press that starts on the dark area can close.
   const pressedBackdrop = useRef(false);
@@ -30,7 +33,18 @@ export function Modal({ title, description, onClose, children, size = "md", dirt
   }
 
   // Opened here, and put back if the browser closes it on its own (a second Escape in Chrome).
-  useEffect(() => holdOpen(ref.current), []);
+  // Once open, focus goes to the first field rather than the Close button (not on touch screens).
+  useEffect(() => {
+    const undo = holdOpen(ref.current);
+    if (!focusField) return undo;
+    focusFirstField(bodyRef.current, {
+      coarse: window.matchMedia?.("(pointer: coarse)").matches,
+      active: document.activeElement,
+    });
+    return undo;
+    // Only when it opens: a change later does not move focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return createPortal(
     <dialog
@@ -88,7 +102,7 @@ export function Modal({ title, description, onClose, children, size = "md", dirt
             </div>
           </div>
         )}
-        <div className="overflow-y-auto px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
+        <div ref={bodyRef} className="overflow-y-auto px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </dialog>,
     document.body,

@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { api, setOnForbidden, setOnUnauthorized } from "../api";
 import OfflineNotice from "../components/OfflineNotice";
 import { getSavedCopies } from "../hooks";
+import { setBusinessTimeZone } from "../utils/format";
 import { sessionCheckFailure, sessionRecheckFailure, showsOfflineNotice, watchReconnect } from "../utils/online";
 import { clearNotifications, forgetPushMemory, setIconCount, signOutDevice } from "../utils/push";
 import { pushBrowser } from "../utils/pushBrowser";
@@ -53,6 +54,9 @@ export function AuthProvider({ children }) {
   // Every way of being signed out sets it again, so it is not cleared on signing in.
   const [signedOut, setSignedOut] = useState(null);
   const { pathname } = useLocation();
+  // Dates and times across the app are shown in the business time zone (utils/format.js).
+  // Set while drawing, so the pages below already use it on their first draw.
+  setBusinessTimeZone(user?.timezone);
 
   // The user as of the last render, for handlers that outlive it.
   const current = useRef(null);

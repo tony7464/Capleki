@@ -9,7 +9,7 @@ import { Button } from "./ui/Button";
 import { Alert } from "./ui/Feedback";
 
 // Adding or editing a client. The box for consent to job texts sits right under the phone
-// number: the business reads the words to the customer and ticks it only if they agree, and
+// number: the business reads the words to the client and ticks it only if they agree, and
 // unticks it to take consent back. Texts go only to clients with it; email is not affected.
 //
 // Consent is for one number, so a new number starts unticked, and a click on the box counts
@@ -55,7 +55,7 @@ export default function ClientForm({ initial, onSubmit, submitLabel, onCancel, s
     initial && !box.newNumber && consentSummary(initial),
     box.newNumber && box.agreedBefore && !box.clicked && "Their consent was for the old number.",
     box.tickedForOther && `It was ticked for ${box.tickedForOther}: tick it again if they agreed for this number.`,
-    "Optional. Read it to the customer, and tick it only if they agree.",
+    "Optional. Read it to the client, and tick it only if they agree.",
   ]
     .filter(Boolean)
     .join(" ");

@@ -1,6 +1,6 @@
 // Small rules for the Jobs list, a job's page and the schedule, kept as plain functions so
 // they can be tested without a browser.
-import { formatDay, formatTime } from "./format.js";
+import { STATUSES, formatDay, formatTime, statusLabel } from "./format.js";
 
 // ---- The Jobs list: which dates it shows ----
 
@@ -12,10 +12,21 @@ export const WHEN_OPTIONS = [
 ];
 export const DEFAULT_WHEN = "upcoming";
 
-// The query for GET /api/jobs from the three pickers. "" for a picker means "any".
-export function jobsQuery({ when = DEFAULT_WHEN, status = "", paid = "" } = {}) {
-  return [when && `when=${when}`, status && `status=${status}`, paid && `paid=${paid}`].filter(Boolean).join("&");
+// The query for GET /api/jobs from the three pickers and the search box. "" means "any".
+export function jobsQuery({ when = DEFAULT_WHEN, status = "", paid = "", q = "" } = {}) {
+  const search = q.trim();
+  return [
+    when && `when=${when}`,
+    status && `status=${status}`,
+    paid && `paid=${paid}`,
+    search && `q=${encodeURIComponent(search)}`,
+  ]
+    .filter(Boolean)
+    .join("&");
 }
+
+// [value, label] for the Status pills.
+export const JOB_STATUS_FILTERS = [["", "All"], ...STATUSES.map((status) => [status, statusLabel(status)])];
 
 // What the page says about the order it is in.
 export function jobsOrderNote(when) {
@@ -24,7 +35,7 @@ export function jobsOrderNote(when) {
   return "Every job in your business, oldest first.";
 }
 
-// What an empty list says. filtered: a Status or Paid filter is on.
+// What an empty list says. filtered: a Status or Paid filter, or a search, is on.
 export function jobsEmptyNote(when, filtered) {
   if (filtered) return "No jobs match these filters.";
   if (when === "upcoming") return "No upcoming jobs. Any earlier jobs are under Past.";
@@ -148,10 +159,10 @@ export function scheduleHint({ owner, page, phone, touch }) {
 
 // ---- On my way ----
 
-// Shown when the business has not turned that channel on, so nothing reached the customer.
+// Shown when the business has not turned that channel on, so nothing reached the client.
 export const NOT_DELIVERED = {
-  sms: "Texting is not turned on for this business yet, so the customer did not get this. Call them instead.",
-  email: "Email is not turned on for this business yet, so the customer did not get this. Call them instead.",
+  sms: "Texting is not turned on for this business yet, so the client did not get this. Call them instead.",
+  email: "Email is not turned on for this business yet, so the client did not get this. Call them instead.",
 };
 
 // "2:15 PM", or "Dec 8, 2:15 PM" when that was not today (with the year when it differs).
@@ -196,3 +207,26 @@ export function shoppingListText(body, got = {}) {
 export const SERIES_RULE =
   "A change to one visit changes only that visit. Editing the series changes every upcoming visit nobody has started, " +
   "and what you change there replaces a one-off change to the same thing on those visits.";
+
+// The Jobs list's status and search, kept in the address (?status= and ?q=) like Invoices,
+// so a reload, Back from a job, or a shared link keeps them. A status that is not one of
+// the list's choices is ignored.
+export function jobsListFilter(params) {
+  const raw = params.get("status") || "";
+  const status = JOB_STATUS_FILTERS.some(([value]) => value === raw) ? raw : "";
+  return { status, q: (params.get("q") || "").trim() };
+}
+
+// params with name set to value, or taken out when value is empty. The rest (?new, ?client)
+// are kept as they are.
+export function withParam(params, name, value) {
+  const next = new URLSearchParams(params);
+  if (value) next.set(name, value);
+  else next.delete(name);
+  return next;
+}
+
+// params without the new-job form's ?new and ?client: what is left once the form closes.
+export function withoutNewJob(params) {
+  return withParam(withParam(params, "new", ""), "client", "");
+}

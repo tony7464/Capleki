@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../context/useAuth";
 import { useSavedAsync } from "../hooks";
-import { formatMoney } from "../utils/format";
+import { formatDateTime, formatMoney } from "../utils/format";
 import { filterPriceBook } from "../utils/priceBook";
 import { isOwner } from "../utils/roles";
 import ErrorMessage from "./ErrorMessage";
@@ -25,7 +25,7 @@ const MAX_NOTE = 200;
 const MAX_LINES = 30;
 
 function when(iso) {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
 const TITLE = "Materials and tools";
@@ -169,7 +169,7 @@ function MaterialRow({ item, busy, frozen = false, onToggle, onEdit, onRemove })
         <span
           className={cx(
             "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
-            item.got ? "border-success bg-success text-white" : "border-border-strong",
+            item.got ? "border-success bg-success text-success-fg" : "border-border-strong",
           )}
         >
           {item.got && <CheckIcon className="h-3.5 w-3.5" />}

@@ -22,6 +22,7 @@ export default function CalendarLinks({ links, onRegenerate }) {
             label="Create calendar link"
             confirmLabel="Create link"
             busyLabel="Creating…"
+            confirmVariant="primary"
             onConfirm={onRegenerate}
           />
         )}

@@ -11,6 +11,7 @@ import { CheckIcon, PlusIcon } from "./ui/Icons";
 import { cx } from "./ui/styles";
 import RemoveItemButton from "./RemoveItemButton";
 import { withTick } from "../utils/jobs";
+import { formatDateTime } from "../utils/format";
 
 const MAX_TEXT = 200;
 
@@ -113,7 +114,7 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
                 <span
                   className={cx(
                     "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
-                    item.done ? "border-success bg-success text-white" : "border-border-strong",
+                    item.done ? "border-success bg-success text-success-fg" : "border-border-strong",
                   )}
                 >
                   {item.done && <CheckIcon className="h-3.5 w-3.5" />}
@@ -123,7 +124,7 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
                   {item.done && item.done_by && (
                     <span className="block text-xs text-muted">
                       {item.done_by.name} ·{" "}
-                      {new Date(item.done_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {formatDateTime(item.done_at)}
                     </span>
                   )}
                 </span>

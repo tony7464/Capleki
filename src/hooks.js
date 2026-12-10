@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "./api";
 import { useAuth } from "./context/useAuth";
 import { isOwner } from "./utils/roles";
@@ -12,6 +13,7 @@ import { RECONNECT_EVERY_MS } from "./utils/online";
 import { onPageRestored } from "./utils/pageRestore";
 import { createPoller } from "./utils/polling";
 import { SAVED_DB, copyFallback, createSavedCopies, savedOwner } from "./utils/savedCopies";
+import { returnCard } from "./utils/settings";
 import { onClockChanged } from "./utils/timeEntries";
 import {
   WHATS_NEW_EMPTY,
@@ -49,6 +51,30 @@ export function useAsync(load, path, reloadKey = 0) {
   const setData = useCallback((update) => setState((current) => asyncEdited(current, path, update)), [path]);
   const { data, current, error, loading, retrying } = asyncView(state, path, reloadKey);
   return { data, setData, error, loading, current, retrying };
+}
+
+// useAsync with a "Try again": retry() asks for the same path again. retrying: a new try is
+// on its way while the last failure is still shown.
+export function useRetryAsync(load, path) {
+  const [attempt, setAttempt] = useState(0);
+  const result = useAsync(load, path, attempt);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  return { ...result, retry };
+}
+
+// Coming back to Settings from Stripe or QuickBooks (?billing=…, ?stripe=…, ?quickbooks=…) or
+// a link to one card (#payments): brings card id into view once, when ready (it has loaded),
+// so the owner lands next to the result instead of at the top of the page.
+export function useScrollToCard(id, ready) {
+  const location = useLocation();
+  // Read once: the cards take ?billing=… and the like out of the address after the first draw.
+  const [target] = useState(() => returnCard(location.search, location.hash));
+  const done = useRef(false);
+  useEffect(() => {
+    if (!ready || done.current || target !== id) return;
+    done.current = true;
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [id, ready, target]);
 }
 
 // Calls fn when the browser brings this page back as it was left (Back from Stripe, say),
