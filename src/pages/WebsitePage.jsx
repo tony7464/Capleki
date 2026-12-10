@@ -21,7 +21,7 @@ import PhotoLibrary from "../site/PhotoLibrary";
 import { alreadySaved, createRevisions, ifMatch, isConflict, PAGE_CHANGED, SETTINGS_CHANGED, snapshot } from "../site/saveConflict";
 import { buildConfig } from "../site/puckConfig";
 import { PhotosContext, SiteContext, usePhotos } from "../site/SiteContext";
-import { addressNote, editedAddress } from "../site/siteHistory";
+import { addressNote, editedAddress, proofLabel, siteAddress, siteBase } from "../site/siteHistory";
 import { DEFAULT_COLOR, FONTS, editorLoadFailure, isAppName, pageToSave, photoPath, slugProblem, starterPages, upgradePage, withDefaults } from "../site/siteUtils";
 
 function fieldError(error, key) {
@@ -67,7 +67,7 @@ function StartSite({ suggested, businessName, onCreated }) {
           label="Your site's address"
           value={slug}
           onValue={setSlug}
-          hint={`crewjobtrack.com/site/${slug || "your-name"}. You can change it later.`}
+          hint={`${siteAddress(window.location.host, slug)}. You can change it later.`}
           error={fieldError(error, "slug") || (slug && problem) || undefined}
         />
         {error && !fieldError(error, "slug") && <ErrorMessage error={error} />}
@@ -81,7 +81,7 @@ function StartSite({ suggested, businessName, onCreated }) {
 
 // --- Dialogs --------------------------------------------------------------------------
 
-// Where the site is, as its owner would say it: "crewjobtrack.com/site/acme", or its own address.
+// Where the site is, as its owner would say it: "capleki.com/site/acme", or its own address.
 function addressOf(site) {
   return site.url.replace(/^https?:\/\//, "");
 }
@@ -156,7 +156,7 @@ function OwnAddress({ site, domain, onDomain, error }) {
             </ol>
             <p className="text-xs">
               Many companies add your domain to the name themselves. There, type only the part in front of it: for www.acme.com that is{" "}
-              <code>www</code> and <code>_crewjobtrack.www</code>.
+              <code>www</code> and <code>{proofLabel(proof.name, asked)}.www</code>.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" onClick={check} disabled={checking}>{checking ? "Checking…" : "Check my records"}</Button>
@@ -324,7 +324,7 @@ function SiteSettingsDialog({ site, businessName, onSaved, onNotice, onReload, o
           label="Site address"
           value={slug}
           onValue={setSlug}
-          hint={[`crewjobtrack.com/site/${slug}.`, addressNote(site, slug)].filter(Boolean).join(" ")}
+          hint={[`${siteAddress(siteBase(site, window.location.host), slug)}.`, addressNote(site, slug)].filter(Boolean).join(" ")}
           error={fieldError(error, "slug") || slugIssue || undefined}
         />
         {site.domain.available && <OwnAddress site={site} domain={domain} onDomain={setDomain} error={fieldError(error, "domain")} />}

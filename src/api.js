@@ -2,7 +2,7 @@ import { apiOriginForHost, joinApiBase, pageHostname } from "./utils/apiBase";
 import { messageFrom, noAnswer } from "./utils/apiErrors";
 import { siteHost } from "./utils/siteHost";
 
-// VITE_API_BASE is baked in at build time (https://api.crewjobtrack.com in
+// VITE_API_BASE is baked in at build time (the API's own address in
 // production). At runtime, capleki.com and www.capleki.com call
 // https://api.capleki.com instead, so the Lax session cookie stays same-site.
 // Empty VITE_API_BASE keeps relative /api paths, for the Vite proxy and the

@@ -1,5 +1,5 @@
 // Job photos in the app's outbox: how a waiting photo is sent, and how far each one has got.
-// Loaded with the app (see App.jsx), so photos left over from before a reload, or taken
+// Loaded with the app (see AppShell.jsx), so photos left over from before a reload, or taken
 // with no signal, go out by themselves with no job page open.
 import { api, apiUpload } from "../../api";
 import { registerSender } from "../../hooks";

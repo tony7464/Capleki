@@ -991,7 +991,7 @@ test("what a waiting photo's tile says", () => {
     ["b", "Waiting for signal", "waiting"],
     ["c", "Waiting for signal", "waiting"],
   ]);
-  assert.equal(waitingWords(queue), "3 photos are saved on this phone. They send when you have signal.");
+  assert.equal(waitingWords(queue), "3 photos are saved on this device. They send when you have signal.");
   // Behind one that is really going out, it is about to go: "Sending".
   const moving = photoTiles([item({ id: "a", state: "sending" }), item({ id: "b" })], { progress: new Map([["a", 30]]) });
   assert.deepEqual(moving.map((tile) => [tile.label, tile.percent]), [["Sending", 30], ["Sending", null]]);
@@ -1003,11 +1003,11 @@ test("what a waiting photo's tile says", () => {
 
   const tiles = (...list) => list.map((status) => ({ status }));
   assert.equal(waitingWords([]), "");
-  assert.equal(waitingWords(tiles("sending")), "1 photo is saved on this phone and still sending.");
-  assert.equal(waitingWords(tiles("sending", "waiting"), { online: false }), "2 photos are saved on this phone. They send when you have signal.");
-  assert.equal(waitingWords(tiles("waiting"), { online: false }), "1 photo is saved on this phone. It sends when you have signal.");
-  assert.equal(waitingWords(tiles("sending", "waiting")), "2 photos are saved on this phone. They send when you have signal.", "the server cannot be reached");
-  assert.equal(waitingWords(tiles("failed", "sending")), "1 photo is saved on this phone and still sending. 1 photo was not sent.");
+  assert.equal(waitingWords(tiles("sending")), "1 photo is saved on this device and still sending.");
+  assert.equal(waitingWords(tiles("sending", "waiting"), { online: false }), "2 photos are saved on this device. They send when you have signal.");
+  assert.equal(waitingWords(tiles("waiting"), { online: false }), "1 photo is saved on this device. It sends when you have signal.");
+  assert.equal(waitingWords(tiles("sending", "waiting")), "2 photos are saved on this device. They send when you have signal.", "the server cannot be reached");
+  assert.equal(waitingWords(tiles("failed", "sending")), "1 photo is saved on this device and still sending. 1 photo was not sent.");
   assert.equal(waitingWords(tiles("failed", "failed")), "2 photos were not sent.");
 
   // A photo the list already shows (the server echoes its key) is not shown a second time.
@@ -1020,7 +1020,9 @@ test("the photo card adds through the outbox, and the sender is loaded with the 
   const card = code("src/components/JobPhotos.jsx");
   assert.match(card, /useJobPhotoOutbox\(jobId, \{/);
   assert.doesNotMatch(card, /usePhotoUploads/, "no second way to add a job photo");
-  assert.match(card, /Not saved on this phone\. Keep the app open until it sends\./);
+  assert.match(card, /Not saved on this device\. Keep this page open until it sends\./);
+  // Polish pass 5: the outbox's own lines in the same box say device too, not phone.
+  assert.doesNotMatch(code("src/utils/photoOutbox.js"), /this phone/);
   const hook = code("src/components/photos/useJobPhotoOutbox.js");
   // Made smaller first, then kept, with its size so the caps can count it.
   assert.match(hook, /await shrinkPhoto\(file, direct \? \{ maxSide: FULL_SIDE, thumbSide: THUMB_SIDE \} : undefined\)/);
@@ -1030,7 +1032,7 @@ test("the photo card adds through the outbox, and the sender is loaded with the 
   assert.match(shared, /registerSender\(\s*PHOTO_KIND,/);
   assert.match(shared, /timeoutMs: OUTBOX_PHOTO_TIMEOUT_MS,\s*maxItems: OUTBOX_PHOTO_MAX_ITEMS,\s*maxBytes: OUTBOX_PHOTO_MAX_BYTES,\s*full: OUTBOX_PHOTOS_FULL,/);
   assert.match(shared, /failedBlocks: false/);
-  assert.match(code("src/App.jsx"), /^import "\.\/components\/photos\/photoOutbox";$/m);
+  assert.match(code("src/AppShell.jsx"), /^import "\.\/components\/photos\/photoOutbox";$/m);
   // The chat composer does not attach photos, so there is no second place to wire.
   assert.doesNotMatch(code("src/chat/Composer.jsx"), /type="file"/);
   for (const path of ["src/utils/photoOutbox.js", "src/components/photos/photoOutbox.js", "src/components/photos/useJobPhotoOutbox.js", "src/components/photos/WaitingPhotos.jsx"]) {

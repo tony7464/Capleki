@@ -31,6 +31,29 @@ export function editedAddress(site) {
   return waitingAddress(site) || site.slug;
 }
 
+// The site's address on the app, as its owner would say it: "capleki.com/site/acme".
+// host is where the app is open (window.location.host): sites are served from that same place.
+export function siteAddress(host, slug) {
+  return `${host || "capleki.com"}/site/${slug || "your-name"}`;
+}
+
+// The app address a site lives under, as the server gives it in site.url
+// ("https://capleki.com/site/acme" gives "capleki.com"), so every address in the editor
+// agrees. host (the address the app is open on) when site.url has none: a site with its
+// own web address connected, or no site yet.
+export function siteBase(site, host) {
+  const match = /^https?:\/\/([^/]+)\/site\/[^/]+\/?$/.exec(String(site?.url || ""));
+  return match ? match[1] : host;
+}
+
+// The part the server puts in front of the address in the TXT record's name: "_capleki"
+// for _capleki.www.acme.com. Read from the record, so the example always matches it.
+export function proofLabel(proofName, domain) {
+  const name = String(proofName || "");
+  const end = `.${domain || ""}`;
+  return domain && name.endsWith(end) ? name.slice(0, -end.length) : "_capleki";
+}
+
 // What to say under the address box, for what is typed there now.
 export function addressNote(site, typed) {
   if (typed === site.slug) {

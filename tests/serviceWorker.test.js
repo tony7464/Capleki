@@ -222,7 +222,7 @@ test("the offline page and the banner say it plainly", async () => {
   const banner = code("src/components/OfflineBanner.jsx");
   assert.match(banner, /No connection/);
   assert.match(banner, /print:hidden/);
-  assert.match(code("src/App.jsx"), /<ClockBanner \/>\s*<OfflineBanner \/>/);
+  assert.match(code("src/AppShell.jsx"), /<ClockBanner \/>\s*<OfflineBanner \/>/);
 });
 
 test("signing in on a page that had no worker turns it on then", async () => {

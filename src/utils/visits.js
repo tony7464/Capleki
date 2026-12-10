@@ -1,5 +1,5 @@
 // Estimate visits: free visits (Job.kind "estimate") to look at the work and quote it.
-import { formatMoney } from "./format.js";
+import { formatMoney, minutesOf } from "./format.js";
 
 // The quote's total on the visit card, written as money is everywhere else ("$12,500.00"),
 // or "" when there is none to show: a draft, or someone who does not see prices (the
@@ -11,11 +11,6 @@ export function visitQuoteTotal(quote) {
 
 export function isEstimate(job) {
   return job?.kind === "estimate";
-}
-
-function minutesOf(value) {
-  const [hours, minutes] = value.split(":").map(Number);
-  return hours * 60 + minutes;
 }
 
 // The jobs on the same day that overlap [time, time + minutes), among those with any of

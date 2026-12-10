@@ -15,7 +15,7 @@ export const THEME = { preference: "system", theme: "light", setPreference() {},
 // Each test file runs in a process of its own, at the same time as the others: each gets its
 // own Vite cache folder, so they never race to write one.
 export async function startVite() {
-  const cacheDir = mkdtempSync(join(tmpdir(), "cjt-vite-test-"));
+  const cacheDir = mkdtempSync(join(tmpdir(), "capleki-vite-test-"));
   let vite;
   let contexts;
   try {

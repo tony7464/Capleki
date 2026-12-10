@@ -1,6 +1,7 @@
 import { telHref } from "../site/siteUtils";
 import ThemeToggle from "./ThemeToggle";
 import { CheckIcon, InfoIcon } from "./ui/Icons";
+import { cx } from "./ui/styles";
 
 // The frame for pages clients open from a link (request form, quote, invoice): no menu,
 // no login, a theme toggle, and a small footer.
@@ -72,5 +73,27 @@ export function StatusCard({ icon: Icon = InfoIcon, tone = "neutral", title, chi
       <h2 className="mt-4 text-lg font-semibold text-fg">{title}</h2>
       <div className="mt-2 text-sm text-muted">{children}</div>
     </section>
+  );
+}
+
+const BANNER_TONES = {
+  success: "border-success/30 bg-success-soft text-success-soft-fg",
+  warning: "border-warning/30 bg-warning-soft text-warning-soft-fg",
+  neutral: "border-border bg-surface-2 text-fg",
+  info: "border-primary/25 bg-primary-soft text-primary-soft-fg",
+};
+
+// A wide banner above a quote or invoice, for every state where it cannot be answered or paid.
+export function Banner({ icon: Icon, tone, title, children }) {
+  return (
+    <div role="status" className={cx("mb-4 flex gap-3 rounded-2xl border p-4 sm:p-5", BANNER_TONES[tone])}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface/70">
+        <Icon className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 text-sm">
+        <p className="text-base font-semibold">{title}</p>
+        {children && <div className="mt-0.5 opacity-90">{children}</div>}
+      </div>
+    </div>
   );
 }

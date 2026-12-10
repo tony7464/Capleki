@@ -12,7 +12,7 @@ const ChatDock = lazy(() => import("./ChatDock"));
 // The md width, where the phone tab bar gives way to the top menu.
 const WIDE = "(min-width: 48rem)";
 
-// Chat's part of the signed-in layout, drawn once by App.jsx beside the pages. It starts
+// Chat's part of the signed-in layout, drawn once by AppShell.jsx beside the pages. It starts
 // the outbox for whoever is signed in (so messages typed before a reload are sent at app
 // start), and shows the corner chat window while it is open: only on a computer-sized
 // screen, and not on the chat pages themselves, which already show the same thing.

@@ -17,7 +17,7 @@ export const EMPTY_REQUEST = {
 // The bot trap's input on the page. It is sent as "website", but its name and label on the
 // page are made up: a real "website", "url" or "company" field can be filled in by a browser's
 // autofill or a password manager, and then a real customer's request would be thrown away.
-export const TRAP_FIELD = { name: "cjt_leave_blank", label: "Leave this blank" };
+export const TRAP_FIELD = { name: "capleki_leave_blank", label: "Leave this blank" };
 
 // A field's new value from its change event: a box's ticked state, or what was typed.
 export function fieldValue(event) {

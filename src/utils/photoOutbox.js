@@ -87,7 +87,7 @@ export function createPhotoSender({ api, upload, put, makeForm = () => new FormD
   // Stop here unless this send may still go on (see above).
   function carryOn({ signal, stillMine }) {
     if (signal?.aborted || (typeof stillMine === "function" && !stillMine())) {
-      throw tryLater("This photo was stopped. It is still saved on this phone.");
+      throw tryLater("This photo was stopped. It is still saved on this device.");
     }
   }
 
@@ -284,8 +284,8 @@ export function waitingWords(tiles, { online = true } = {}) {
     const many = going === 1 ? "1 photo is" : `${going} photos are`;
     parts.push(
       moving
-        ? `${many} saved on this phone and still sending.`
-        : `${many} saved on this phone. ${going === 1 ? "It sends" : "They send"} when you have signal.`,
+        ? `${many} saved on this device and still sending.`
+        : `${many} saved on this device. ${going === 1 ? "It sends" : "They send"} when you have signal.`,
     );
   }
   if (failed) parts.push(failed === 1 ? "1 photo was not sent." : `${failed} photos were not sent.`);

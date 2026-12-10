@@ -7,7 +7,9 @@
 
 const FALLBACK_ZONE = "America/Chicago";
 
-function partsIn(timeZone, date = new Date()) {
+// The parts of a moment (year, month, day, hour, minute, second) in a time zone, as
+// two-digit strings. An unknown zone falls back to the business default.
+export function partsIn(timeZone, date = new Date()) {
   let format;
   try {
     format = new Intl.DateTimeFormat("en-CA", {

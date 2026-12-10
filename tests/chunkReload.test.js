@@ -78,3 +78,12 @@ test("without working storage nothing reloads, because nothing could stop a loop
   assert.equal(reloadForNewVersion({ storage: readOnly, now: 1, reload: () => (reloads += 1) }), false);
   assert.equal(reloads, 0);
 });
+
+test("a reload saved under the app's old name still stops a second one", () => {
+  const storage = fakeStorage({ "cjt.reloadedForNewVersionAt": "5000000" });
+  let reloads = 0;
+  assert.equal(reloadForNewVersion({ storage, now: 5_002_000, reload: () => (reloads += 1) }), false);
+  assert.equal(reloads, 0);
+  assert.equal(reloadForNewVersion({ storage, now: 5_000_000 + 10 * 60_000, reload: () => (reloads += 1) }), true);
+  assert.equal(storage.data["capleki.reloadedForNewVersionAt"], String(5_000_000 + 10 * 60_000));
+});

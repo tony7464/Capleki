@@ -10,7 +10,7 @@ import { CheckIcon, CopyIcon } from "../components/ui/Icons";
 import { SectionHeader } from "../components/ui/PageHeader";
 import { useAsync } from "../hooks";
 import { formatMoment } from "../utils/quotes";
-import { declineWarning } from "../utils/team";
+import { declineWarning, whileSending } from "../utils/team";
 
 function joinLink(code) {
   return `${window.location.origin}/signup?code=${encodeURIComponent(code)}`;
@@ -213,10 +213,13 @@ function JoinRequestCard({ request, onDone }) {
           className=""
           disabled={busy}
           row
-          onConfirm={async () => {
-            await api(`/api/join_requests/${request.id}`, { method: "DELETE" });
-            onDone(null);
-          }}
+          onConfirm={() =>
+            // Approve and the role choice wait while the decline is sending.
+            whileSending(setBusy, async () => {
+              await api(`/api/join_requests/${request.id}`, { method: "DELETE" });
+              onDone(null);
+            })
+          }
         />
       </div>
       <ErrorMessage error={error} />

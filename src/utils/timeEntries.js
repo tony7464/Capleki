@@ -2,6 +2,8 @@
 // the business time zone, and turn them into the wall-clock "YYYY-MM-DDTHH:MM" strings
 // that <input type="datetime-local"> uses and the API accepts for owner edits.
 
+import { partsIn } from "./time.js";
+
 const FALLBACK_ZONE = "America/Chicago";
 
 function format(timeZone, options) {
@@ -20,24 +22,6 @@ export function formatClockTime(iso, timeZone) {
 // "Fri, Nov 6"
 export function formatEntryDay(iso, timeZone) {
   return format(timeZone, { weekday: "short", month: "short", day: "numeric" }).format(new Date(iso));
-}
-
-function partsIn(timeZone, date) {
-  let formatter;
-  try {
-    formatter = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-  } catch {
-    return partsIn(FALLBACK_ZONE, date);
-  }
-  return Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
 }
 
 // A UTC timestamp as "YYYY-MM-DDTHH:MM" in the business time zone.
@@ -84,7 +68,7 @@ export function shiftDays(day, days) {
 }
 
 // Pages tell each other when someone clocks in or out, so the "on the clock" bar catches up.
-const CLOCK_CHANGED = "cjt:clock-changed";
+const CLOCK_CHANGED = "capleki:clock-changed";
 
 export function notifyClockChanged() {
   window.dispatchEvent(new Event(CLOCK_CHANGED));

@@ -360,19 +360,9 @@ export function useSchedulePrefs() {
   return { prefs, loadError, saveError, update, retry: saver.flush, dismissErrors };
 }
 
-function subscribeMedia(query) {
-  return (onChange) => {
-    const list = window.matchMedia(query);
-    list.addEventListener("change", onChange);
-    return () => list.removeEventListener("change", onChange);
-  };
-}
-
-// True while the CSS media query matches; follows window resizes.
-export function useMediaQuery(query) {
-  const [subscribe] = useState(() => subscribeMedia(query));
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
-}
+// True while the CSS media query matches; follows window resizes. One copy, kept with the
+// motion hooks (components/ui/useMotion.js), passed on here for the pages that use it.
+export { useMediaQuery } from "./components/ui/useMotion";
 
 // Calls fn now, then every ms while the page is showing. Nothing runs while the tab or the
 // installed app is hidden, or while the browser says there is no connection; fn is called
@@ -458,7 +448,7 @@ export function useSwipe({ onPrev, onNext, enabled = true }) {
 
 // The requests inbox badge. Pages call notifyRequestsChanged() after opening or
 // changing a request, so the menu count updates without waiting for the next poll.
-const REQUESTS_CHANGED = "cjt:requests-changed";
+const REQUESTS_CHANGED = "capleki:requests-changed";
 
 export function notifyRequestsChanged() {
   window.dispatchEvent(new Event(REQUESTS_CHANGED));

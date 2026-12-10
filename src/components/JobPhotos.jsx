@@ -129,7 +129,7 @@ export default function JobPhotos({ jobId, reloadKey = 0, defaultKind = "progres
           {waiting && <p role="status" className="text-sm text-muted">{waiting}</p>}
           {uploads.unsaved && (
             <p role="alert" className="text-sm font-medium text-warning">
-              Not saved on this phone. Keep the app open until it sends.
+              Not saved on this device. Keep this page open until it sends.
             </p>
           )}
         </div>

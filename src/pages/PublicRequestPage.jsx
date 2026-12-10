@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api";
+import { sentence } from "../utils/format";
 import { Input, Select, TextArea } from "../components/Field";
 import PhotoPicker from "../components/PhotoPicker";
 import { BusinessHeading as BusinessHeadingBase, PublicShell, StatusCard } from "../components/PublicPage";
@@ -16,11 +17,6 @@ const FALLBACK_TITLE = "Request a service";
 // form loaded as a bot. People who fill in a form that fast (with autofill) wait a moment.
 const MIN_FILL_MS = 3500;
 const FIELD_ORDER = ["name", "contact", "phone", "email", "address", "service_type", "preferred_windows", "photos"];
-
-// End with one period, even when the business name already ends with one ("Co.").
-function sentence(text) {
-  return text.endsWith(".") ? text : `${text}.`;
-}
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));

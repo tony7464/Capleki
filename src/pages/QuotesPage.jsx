@@ -131,7 +131,8 @@ export default function QuotesPage() {
             <ButtonLink to="/quotes/new" variant="secondary">
               Quote without a visit
             </ButtonLink>
-            <ButtonLink to="/visits/new">
+            {/* Phones have the floating New quote button (QuickAddButton), so it is not here twice. */}
+            <ButtonLink to="/visits/new" className="max-md:hidden">
               <PlusIcon />
               New quote
             </ButtonLink>

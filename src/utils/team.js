@@ -53,3 +53,16 @@ export function deactivateWarning(name, otherCompanies = false) {
 export function declineWarning(name) {
   return `This removes ${name}'s account and tells them by email. To join later they would have to sign up again.`;
 }
+
+// Runs a send with busy on, so the other buttons on the same card are held back while it
+// goes. On success the card is gone, so busy stays on. On a failure busy is let go and the
+// error is passed on, for the button that sent it to show.
+export async function whileSending(setBusy, send) {
+  setBusy(true);
+  try {
+    return await send();
+  } catch (err) {
+    setBusy(false);
+    throw err;
+  }
+}

@@ -638,7 +638,7 @@ function Footer() {
   );
 }
 
-// The public home page at crewjobtrack.com, for people who are not logged in.
+// The public home page at capleki.com, for people who are not logged in.
 // section: "pricing" scrolls to the plans (the /pricing address).
 export default function LandingPage({ section }) {
   const { hash } = useLocation();

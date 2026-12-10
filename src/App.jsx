@@ -1,57 +1,22 @@
 import { Suspense, lazy, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useMatch } from "react-router-dom";
-import ChatShell from "./chat/ChatShell";
-// How photos waiting in the outbox are sent: loaded with the app, so they go out with no
-// job page open.
-import "./components/photos/photoOutbox";
-import BottomTabs from "./components/BottomTabs";
-import NavBar from "./components/NavBar";
-import OfflineBanner from "./components/OfflineBanner";
+import NotFound, { LinkNotFound } from "./components/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
-import QuickAddButton from "./components/QuickAddButton";
 import SupportViewBanner from "./components/SupportViewBanner";
-import ClockBanner from "./components/time/ClockBanner";
-import VerifyEmailBanner from "./components/VerifyEmail";
 import Loading from "./components/Loading";
 import { applyPageHead } from "./config/publicPages";
 import { useAuth } from "./context/useAuth";
-import AccountPage from "./pages/AccountPage";
-import CalendarPage from "./pages/CalendarPage";
-import ClientDetail from "./pages/ClientDetail";
-import ClientsPage from "./pages/ClientsPage";
-import DashboardPage from "./pages/DashboardPage";
-import EmployeesPage from "./pages/EmployeesPage";
-import JobDetail from "./pages/JobDetail";
-import JobsPage from "./pages/JobsPage";
-import LoginPage from "./pages/LoginPage";
-import MyJobDetail from "./pages/MyJobDetail";
-import MyJobsPage from "./pages/MyJobsPage";
-import NewVisitPage from "./pages/NewVisitPage";
-import PublicQuotePage from "./pages/PublicQuotePage";
-import PublicRequestPage from "./pages/PublicRequestPage";
-import QuoteDetail from "./pages/QuoteDetail";
-import QuotesPage from "./pages/QuotesPage";
-import ReportsPage from "./pages/ReportsPage";
-import RequestDetail from "./pages/RequestDetail";
-import RequestsPage from "./pages/RequestsPage";
-import SchedulePage from "./pages/SchedulePage";
-import SettingsPage from "./pages/SettingsPage";
-import ShoppingListPage from "./pages/ShoppingListPage";
-import SignupPage from "./pages/SignupPage";
-import TimesheetsPage from "./pages/TimesheetsPage";
-import LandingPage from "./pages/landing/LandingPage";
 import { wasSignedIn } from "./context/signedIn";
 import { homePath } from "./utils/roles";
 
-// Loaded on first use, so the main bundle stays small; a client opening a pay link
-// also loads less.
-const InvoiceDetail = lazy(() => import("./pages/InvoiceDetail"));
-const InvoicesPage = lazy(() => import("./pages/InvoicesPage"));
-const PriceBookPage = lazy(() => import("./pages/PriceBookPage"));
-const StatsPage = lazy(() => import("./pages/StatsPage"));
-const ImportPage = lazy(() => import("./pages/ImportPage"));
-const AdminPage = lazy(() => import("./pages/AdminPage"));
-const AdminBusiness = lazy(() => import("./pages/AdminBusiness"));
+// Every page loads on first use, so a client opening a quote, pay or request link loads
+// only that page, not the whole app.
+// The app with its menu (login, sign-up and every page behind them), with chat and the
+// photo outbox: see AppShell.jsx.
+const AppShell = lazy(() => import("./AppShell"));
+const LandingPage = lazy(() => import("./pages/landing/LandingPage"));
+const PublicQuotePage = lazy(() => import("./pages/PublicQuotePage"));
+const PublicRequestPage = lazy(() => import("./pages/PublicRequestPage"));
 // A business's website: the editor (it loads the drag-and-drop library) and the pages visitors see.
 const WebsitePage = lazy(() => import("./pages/WebsitePage"));
 const PublicSitePage = lazy(() => import("./pages/PublicSitePage"));
@@ -61,60 +26,8 @@ const AcceptInvitePage = lazy(() => import("./pages/AcceptInvitePage"));
 const VerifyEmailPage = lazy(() => import("./pages/VerifyEmailPage"));
 const LegalPage = lazy(() => import("./pages/landing/LegalPage"));
 const SmsConsentPage = lazy(() => import("./pages/landing/SmsConsentPage"));
-const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
-const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
-// Team chat: the list and one conversation. The corner chat window loads the same way (see ChatShell).
-const ChatPage = lazy(() => import("./chat/ChatPage"));
 
-// [path, page, who may visit]. See canVisit in utils/roles.js.
-const PRIVATE = [
-  ["/dashboard", DashboardPage, "owner"],
-  ["/schedule", SchedulePage, "team"],
-  ["/jobs", JobsPage, "owner"],
-  ["/jobs/:id", JobDetail, "owner"],
-  ["/employees", EmployeesPage, "owner"],
-  ["/timesheets", TimesheetsPage, "owner"],
-  ["/clients", ClientsPage, "clients"],
-  ["/clients/:id", ClientDetail, "clients"],
-  ["/requests", RequestsPage, "requests"],
-  ["/requests/:id", RequestDetail, "requests"],
-  // "New quote": book an estimate visit. The owner and leads, who book visits for clients.
-  ["/visits/new", NewVisitPage, "clients"],
-  // Quotes are money, so owner-only. /quotes/new takes ?request_id= or ?client_id=.
-  ["/quotes", QuotesPage, "owner"],
-  ["/quotes/new", QuoteDetail, "owner"],
-  ["/quotes/:id", QuoteDetail, "owner"],
-  // Invoices are money too. They are made from a job or an accepted quote, on those pages.
-  ["/invoices", InvoicesPage, "owner"],
-  ["/invoices/:id", InvoiceDetail, "owner"],
-  ["/price-book", PriceBookPage, "owner"],
-  ["/reports", ReportsPage, "owner"],
-  ["/stats", StatsPage, "owner"],
-  ["/settings", SettingsPage, "owner"],
-  // Bring clients and the price book over from Jobber, and download them as CSV files.
-  ["/import", ImportPage, "owner"],
-  // For the people who run Capleki: every business that has signed up.
-  ["/admin", AdminPage, "admin"],
-  ["/admin/businesses/:id", AdminBusiness, "admin"],
-  ["/my-jobs", MyJobsPage, "employee"],
-  ["/my-jobs/:id", MyJobDetail, "employee"],
-  ["/calendar", CalendarPage, "employee"],
-  ["/my-hours", TimesheetsPage, "employee"],
-  // Materials still to pick up, across the jobs each person can see.
-  ["/shopping", ShoppingListPage, undefined],
-  ["/account", AccountPage, undefined],
-  // Team chat, for everyone on the team: the conversation list, and one conversation.
-  ["/chat", ChatPage, undefined],
-  ["/chat/:id", ChatPage, undefined],
-];
-
-function Home() {
-  const { user, loading } = useAuth();
-  if (loading) return <Loading />;
-  return <Navigate to={homePath(user)} replace />;
-}
-
-// crewjobtrack.com: the landing page for visitors; people who are logged in go to their home page.
+// capleki.com: the landing page for visitors; people who are logged in go to their home page.
 // Someone who was signed in on this device waits for the session check instead of seeing the
 // landing page flash first; a new visitor sees it at once.
 function LandingGate() {
@@ -135,10 +48,10 @@ function PublicPageHead() {
 export default function App() {
   // The public request form, quote page, and pay page are their own pages for clients: no menu, no login.
   // So are the links we email: verifying an email, and an employee invite.
-  const publicForm = useMatch("/request/:token");
-  const publicQuote = useMatch("/quote/:token");
+  const publicForm = useMatch("/request/:token/*");
+  const publicQuote = useMatch("/quote/:token/*");
   const publicPay = useMatch("/pay/:token/*");
-  const publicInvite = useMatch("/invite/:token");
+  const publicInvite = useMatch("/invite/:token/*");
   const verifyEmail = useMatch("/verify-email");
   const publicSite = useMatch("/site/:slug/*");
   const websiteEditor = useMatch("/website/*");
@@ -170,6 +83,8 @@ export default function App() {
         <Routes>
           <Route path="/site/:slug" element={<PublicSitePage />} />
           <Route path="/site/:slug/:page" element={<PublicSitePage />} />
+          {/* Deeper than a page: the site has nothing there. */}
+          <Route path="/site/:slug/*" element={<PublicSitePage missing />} />
         </Routes>
       </Suspense>
     );
@@ -183,6 +98,8 @@ export default function App() {
           <Route path="/website" element={<ProtectedRoute allow="owner"><WebsitePage /></ProtectedRoute>} />
           <Route path="/website/preview" element={<ProtectedRoute allow="owner"><PublicSitePage preview /></ProtectedRoute>} />
           <Route path="/website/preview/:page" element={<ProtectedRoute allow="owner"><PublicSitePage preview /></ProtectedRoute>} />
+          <Route path="/website/preview/*" element={<ProtectedRoute allow="owner"><PublicSitePage preview missing /></ProtectedRoute>} />
+          <Route path="/website/*" element={<ProtectedRoute allow="owner"><main id="main" className="mx-auto w-full max-w-3xl px-4 py-10"><NotFound home="/website" homeLabel="Back to your website" /></main></ProtectedRoute>} />
         </Routes>
       </Suspense>
     );
@@ -197,50 +114,17 @@ export default function App() {
           <Route path="/pay/:token/mock-checkout" element={<MockCheckoutPage />} />
           <Route path="/invite/:token" element={<AcceptInvitePage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          {/* An old or mistyped link, such as /pay/<token>/something-else. */}
+          <Route path="*" element={<LinkNotFound />} />
         </Routes>
       </Suspense>
     );
   }
 
+  // Everything else: the app with its menu, and a "Page not found" for unknown addresses.
   return (
-    <div className="min-h-screen">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:shadow-pop"
-      >
-        Skip to content
-      </a>
-      <SupportViewBanner />
-      <NavBar />
-      <ClockBanner />
-      <OfflineBanner />
-      <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--tabbar-space)+4rem)] pt-6 sm:px-6 sm:pt-8 md:pb-16">
-        <VerifyEmailBanner />
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            {/* Where the installed app opens: straight to your jobs, or the login page. */}
-            <Route path="/start" element={<Home />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            {PRIVATE.map(([path, Page, allow]) => (
-              <Route
-                key={path}
-                path={path}
-                element={
-                  <ProtectedRoute allow={allow}>
-                    <Page />
-                  </ProtectedRoute>
-                }
-              />
-            ))}
-          </Routes>
-        </Suspense>
-      </main>
-      <QuickAddButton />
-      <BottomTabs />
-      <ChatShell />
-    </div>
+    <Suspense fallback={<Loading />}>
+      <AppShell />
+    </Suspense>
   );
 }

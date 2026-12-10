@@ -85,6 +85,15 @@ test("R-022: a refused convert offers the clients already there; other failures 
   assert.match(page, /className="min-w-0 break-words text-sm"/);
 });
 
+test("R-022 leftover: booking a visit has the same short add-anyway button as the request page", () => {
+  const page = code("src/pages/NewVisitPage.jsx");
+  assert.match(page, />\s*Add as a new client\s*<\/Button>/);
+  assert.doesNotMatch(page, /<Button[^>]*>\s*No, add \{customer/);
+  // The name goes in a sentence that wraps, and a long name in a match wraps too.
+  assert.match(page, /<p className="mt-3 break-words text-sm">Not the same person\? Add \{customer\.name\.trim\(\) \|\| "them"\} as a new client\.<\/p>/);
+  assert.match(page, /<div className="min-w-0 break-words text-sm">/);
+});
+
 test("R-023: only a search typed as a phone number is matched against phones", () => {
   const phoneOnly = { id: 1, name: "Phone Match", address: "2 Elm St", phone: "512-555-1450" };
   assert.equal(phoneSearchDigits("1450 Oak"), "");

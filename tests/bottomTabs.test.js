@@ -201,9 +201,9 @@ test("the open More sheet is forgotten when the session ends: the bar is keyed t
 test("the bar's height is set once, and the things near the bottom of the screen use it", () => {
   const css = code("src/index.css");
   assert.equal(css.match(/--tabbar-h:/g).length, 1);
-  assert.match(code("src/App.jsx"), /<QuickAddButton \/>\s*<BottomTabs \/>/);
-  assert.match(code("src/App.jsx"), /<main[^>]*var\(--tabbar-space\)[^>]*md:pb-16/);
+  assert.match(code("src/AppShell.jsx"), /<QuickAddButton \/>\s*<BottomTabs \/>/);
+  assert.match(code("src/AppShell.jsx"), /<main[^>]*var\(--tabbar-space\)[^>]*md:pb-16/);
   assert.match(code("src/components/QuickAddButton.jsx"), /var\(--tabbar-space\)[^"]*"?[^"]*md:hidden/);
   assert.match(code("src/components/ui/Feedback.jsx"), /var\(--tabbar-space\)/);
-  assert.match(css, /\.cjt-team \{[^}]*var\(--tabbar-space\)/);
+  assert.match(css, /\.capleki-team \{[^}]*var\(--tabbar-space\)/);
 });

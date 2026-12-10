@@ -25,7 +25,8 @@ export function formatDay(value, weekday = "short", now = new Date(), locale = u
   });
 }
 
-function minutesOf(value) {
+// "13:30" as minutes after midnight (810).
+export function minutesOf(value) {
   const [hours, minutes] = value.split(":").map(Number);
   return hours * 60 + minutes;
 }
@@ -176,4 +177,9 @@ export function formatDateTime(value, { timeZone, now = new Date(), locale } = {
 // "1 day", "3 days".
 export function dayCount(days) {
   return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+// Ends with one period, even when the text already ends with one (business names like "Co.").
+export function sentence(text) {
+  return text.endsWith(".") ? text : `${text}.`;
 }

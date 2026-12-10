@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { BusinessHeading, CallBusiness, PublicShell, StatusCard } from "../components/PublicPage";
+import { Banner, BusinessHeading, CallBusiness, PublicShell, StatusCard } from "../components/PublicPage";
 import { QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon, DollarIcon, InfoIcon, XIcon } from "../components/ui/Icons";
 import { cx } from "../components/ui/styles";
-import { formatMoney } from "../utils/format";
+import { formatMoney, sentence } from "../utils/format";
 import { usePageRestored } from "../hooks";
 import { amountHeading, publicInvoicePath } from "../utils/invoices";
 import { formatDate, formatMoment } from "../utils/quotes";
@@ -19,35 +19,9 @@ const FOOTER = "Invoice by Capleki · Payments by Stripe";
 const POLL_MS = 2000;
 const POLL_TRIES = 30;
 
-// Adds a period unless the text already ends with one (business names like "Co.").
-function sentence(text) {
-  return text.endsWith(".") ? text : `${text}.`;
-}
-
 export default function PublicInvoicePage() {
   const { token } = useParams();
   return <PublicInvoice key={token} token={token} />;
-}
-
-// A wide banner above the invoice, for every state other than "ready to pay".
-function Banner({ icon: Icon, tone, title, children }) {
-  const tones = {
-    success: "border-success/30 bg-success-soft text-success-soft-fg",
-    warning: "border-warning/30 bg-warning-soft text-warning-soft-fg",
-    neutral: "border-border bg-surface-2 text-fg",
-    info: "border-primary/25 bg-primary-soft text-primary-soft-fg",
-  };
-  return (
-    <div role="status" className={cx("mb-4 flex gap-3 rounded-2xl border p-4 sm:p-5", tones[tone])}>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface/70">
-        <Icon className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 text-sm">
-        <p className="text-base font-semibold">{title}</p>
-        {children && <div className="mt-0.5 opacity-90">{children}</div>}
-      </div>
-    </div>
-  );
 }
 
 function InvoiceCard({ invoice, children }) {

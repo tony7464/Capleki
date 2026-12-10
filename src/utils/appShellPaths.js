@@ -6,10 +6,10 @@
 //
 // This is a list of what is allowed, not of what is refused, so a new public page is
 // safe by default. public/sw.js cannot import, so it carries its own copy of this list;
-// tests/appShellPaths.test.js fails when the two differ, or when a page in App.jsx's
+// tests/appShellPaths.test.js fails when the two differ, or when a page in AppShell.jsx's
 // PRIVATE table is missing here.
 
-// The first part of every app address: each page in App.jsx's PRIVATE table, plus
+// The first part of every app address: each page in AppShell.jsx's PRIVATE table, plus
 // /start (where the installed app opens) and /login.
 export const APP_SHELL_PREFIXES = [
   "/start",

@@ -73,10 +73,18 @@ function isAppShell(response, html) {
   return response.status === 200 && type.includes("text/html") && !/<meta[^>]+name=["']site-host["']/i.test(html);
 }
 
-// The /assets/ files a page names: its scripts, preloaded pieces and stylesheets.
+// The /assets/ files a page names: its scripts, preloaded pieces and stylesheets, and the
+// app's own files, which load on first use and so are listed in one tag by the build:
+//   <meta name="capleki-app-files" content="/assets/a.js /assets/b.css">
+// (src/config/appFiles.js). Without them the app would not open with no signal.
 function assetsNamedIn(html) {
   const found = new Set();
   for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["'](\/assets\/[^"'?#\s]+)["']/g)) found.add(match[1]);
+  const list = html.match(/<meta[^>]+name=["']capleki-app-files["'][^>]*>/i);
+  const content = list && list[0].match(/content=["']([^"']*)["']/i);
+  for (const path of content ? content[1].split(/\s+/) : []) {
+    if (/^\/assets\/[^"'?#\s]+$/.test(path)) found.add(path);
+  }
   return [...found];
 }
 

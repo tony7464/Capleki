@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createElement as h } from "react";
 import { NOT_KEPT_NOTE } from "../src/utils/chat.js";
-import { ROLE_RULE, byName, deactivateWarning, deactivatedNotice, declineWarning, roleChange } from "../src/utils/team.js";
+import { ROLE_RULE, byName, deactivateWarning, deactivatedNotice, declineWarning, roleChange, whileSending } from "../src/utils/team.js";
 import {
   addTimePeople,
   clockChoice,
@@ -143,6 +143,28 @@ test("R-095: from Timesheets the job is picked from the ones on that day", () =>
 
 // ---- R-096: Decline and Deactivate ask first ----
 
+test("R-096 leftover: Approve waits while a Decline is sending, and comes back if it fails", async () => {
+  const seen = [];
+  const setBusy = (value) => seen.push(value);
+  let finish;
+  const going = whileSending(setBusy, () => new Promise((resolve) => (finish = resolve)));
+  // Held back as soon as it starts, before the answer comes.
+  assert.deepEqual(seen, [true]);
+  finish("gone");
+  assert.equal(await going, "gone");
+  // Done: the card goes away, so nothing lets go of busy.
+  assert.deepEqual(seen, [true]);
+
+  seen.length = 0;
+  const failure = new Error("offline");
+  await assert.rejects(whileSending(setBusy, async () => { throw failure; }), failure);
+  assert.deepEqual(seen, [true, false]);
+
+  const requests = code("src/pages/EmployeeJoinRequests.jsx");
+  assert.match(requests, /onConfirm=\{\(\) =>[^]*?whileSending\(setBusy, async \(\) => \{\s*await api\(`\/api\/join_requests\/\$\{request\.id\}`, \{ method: "DELETE" \}\);/);
+  assert.match(requests, /<Button\s+disabled=\{busy\}[^]*?<CheckIcon[^>]*\/>\s*Approve/);
+});
+
 test("R-096: Decline and Deactivate are two-step buttons that say what happens", async () => {
   assert.equal(
     declineWarning("Sam Lee"),
@@ -238,6 +260,12 @@ test("R-102: the unsent-message line says device and page, not phone and app", (
   const thread = code("src/chat/ChatThread.jsx");
   assert.match(thread, /\{NOT_KEPT_NOTE\}/);
   assert.doesNotMatch(thread, /this phone/);
+});
+
+test("R-102: a job photo that could not be kept says device and page too", () => {
+  const photos = code("src/components/JobPhotos.jsx");
+  assert.match(photos, /Not saved on this device\. Keep this page open until it sends\./);
+  assert.doesNotMatch(photos, /Not saved on this phone/);
 });
 
 // ---- R-103: the crew list keeps its order ----

@@ -304,7 +304,7 @@ function useSuggestions(customer) {
 function ClientChoice({ client, onUse, busy, label = "Use this client" }) {
   return (
     <li className="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-      <div className="min-w-0 text-sm">
+      <div className="min-w-0 break-words text-sm">
         <p className="font-medium text-fg">
           {client.name} {client.archived && <Badge>Archived</Badge>}
         </p>
@@ -346,8 +346,10 @@ function CustomerStep({ businessName, customer, setCustomer, errors, matches, su
             ))}
           </ul>
           {customer.sms_consent && <ConsentForNewClientsOnly className="mt-3" />}
-          <Button className="mt-3" variant="ghost" size="sm" disabled={submitting} onClick={onAddAnyway}>
-            No, add {customer.name.trim() || "them"} as a new client
+          {/* A short fixed label: buttons do not wrap, and a long name would run off a phone screen. */}
+          <p className="mt-3 break-words text-sm">Not the same person? Add {customer.name.trim() || "them"} as a new client.</p>
+          <Button className="mt-2" variant="ghost" size="sm" disabled={submitting} onClick={onAddAnyway}>
+            Add as a new client
           </Button>
         </Alert>
       )}

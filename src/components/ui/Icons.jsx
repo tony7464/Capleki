@@ -36,14 +36,6 @@ export function MoonIcon(props) {
   );
 }
 
-export function MenuIcon(props) {
-  return (
-    <Icon {...props}>
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </Icon>
-  );
-}
-
 export function XIcon(props) {
   return (
     <Icon {...props}>
@@ -361,16 +353,6 @@ export function MinusIcon(props) {
   return (
     <Icon {...props}>
       <path d="M5 12h14" />
-    </Icon>
-  );
-}
-
-// A padlock: a private conversation.
-export function LockIcon(props) {
-  return (
-    <Icon {...props}>
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </Icon>
   );
 }

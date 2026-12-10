@@ -152,7 +152,10 @@ export function subscriptionBody(subscription) {
 
 // ---- Remembered on this device -----------------------------------------------
 
-const MEMORY_KEY = "cjt:push";
+// Saved under the app's name. A device that remembered something before the rename has it
+// under the old name: that is still read, and moved to the new name the next time it is written.
+const MEMORY_KEY = "capleki:push";
+const OLD_MEMORY_KEY = "cjt:push";
 const NOTHING_REMEMBERED = Object.freeze({ owner: null, dismissed: false });
 
 // What this device remembers: { owner, dismissed }. owner is the id of the person who
@@ -160,7 +163,7 @@ const NOTHING_REMEMBERED = Object.freeze({ owner: null, dismissed: false });
 // dismissed is that the offer on the Chat list was closed. Storage can be off: then nothing.
 export function readPushMemory(storage) {
   try {
-    const saved = JSON.parse(storage.getItem(MEMORY_KEY) || "null");
+    const saved = JSON.parse(storage.getItem(MEMORY_KEY) ?? storage.getItem(OLD_MEMORY_KEY) ?? "null");
     if (!saved || typeof saved !== "object") return NOTHING_REMEMBERED;
     return { owner: Number.isInteger(saved.owner) ? saved.owner : null, dismissed: saved.dismissed === true };
   } catch {
@@ -173,6 +176,7 @@ export function writePushMemory(storage, change) {
   try {
     if (next.owner === null && !next.dismissed) storage.removeItem(MEMORY_KEY);
     else storage.setItem(MEMORY_KEY, JSON.stringify(next));
+    storage.removeItem(OLD_MEMORY_KEY);
   } catch {
     // Not remembered; the offer may show once more.
   }
@@ -723,6 +727,7 @@ export function stateOf(snapshot) {
 export function forgetPushMemory(storage) {
   try {
     storage.removeItem(MEMORY_KEY);
+    storage.removeItem(OLD_MEMORY_KEY);
   } catch {
     // Nothing was remembered.
   }

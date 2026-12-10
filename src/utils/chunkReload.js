@@ -3,7 +3,9 @@
 // Reloading gets the new version. This reloads once, and not again within a minute, so
 // a file that is really missing cannot put the tab in a loop.
 
-const KEY = "cjt.reloadedForNewVersionAt";
+const KEY = "capleki.reloadedForNewVersionAt";
+// The same, under the app's old name, as a tab that reloaded just before the rename saved it.
+const OLD_KEY = "cjt.reloadedForNewVersionAt";
 const MIN_GAP_MS = 60_000;
 
 // What browsers say when a page's file cannot be loaded.
@@ -32,7 +34,7 @@ export function reloadForNewVersion({
   reload = () => window.location.reload(),
 } = {}) {
   try {
-    const last = Number.parseInt(storage.getItem(KEY) || "", 10);
+    const last = Number.parseInt(storage.getItem(KEY) || storage.getItem(OLD_KEY) || "", 10);
     if (!shouldReload(last, now)) return false;
     storage.setItem(KEY, String(now));
   } catch {

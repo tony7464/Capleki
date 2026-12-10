@@ -619,19 +619,19 @@ test("a .jsx chat file exports only components, and the helpers touch no browser
 });
 
 test("the chat screens load on first use; only the small shared part loads with the app", () => {
-  const appCode = code("src/App.jsx");
+  const appCode = code("src/AppShell.jsx");
   assert.match(appCode, /const ChatPage = lazy\(\(\) => import\("\.\/chat\/ChatPage"\)\)/);
   assert.match(appCode, /\["\/chat", ChatPage, undefined\]/);
   assert.match(appCode, /\["\/chat\/:id", ChatPage, undefined\]/);
   assert.match(code("src/chat/ChatShell.jsx"), /const ChatDock = lazy\(\(\) => import\("\.\/ChatDock"\)\)/);
   // Nothing loaded with the app pulls the screens in.
-  for (const path of ["src/App.jsx", "src/components/NavBar.jsx", "src/components/BottomTabs.jsx", "src/chat/ChatShell.jsx", "src/chat/chatStore.js"]) {
+  for (const path of ["src/App.jsx", "src/AppShell.jsx", "src/components/NavBar.jsx", "src/components/BottomTabs.jsx", "src/chat/ChatShell.jsx", "src/chat/chatStore.js"]) {
     assert.doesNotMatch(code(path), /from "[^"]*\/(ChatPage|ChatDock|ChatThread|ChatList|Composer|MessageBubble|NewConversation|GroupDetails)"/, path);
   }
 });
 
 test("the corner window is part of the layout, so it stays open from page to page", () => {
-  const appCode = code("src/App.jsx");
+  const appCode = code("src/AppShell.jsx");
   // Beside the pages, not inside one.
   assert.match(appCode, /<\/main>\s*<QuickAddButton \/>\s*<BottomTabs \/>\s*<ChatShell \/>/);
   const shell = code("src/chat/ChatShell.jsx");

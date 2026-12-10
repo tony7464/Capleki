@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressNote, editedAddress, movedTo, publicationLine, publishedWhen, waitingAddress } from "../src/site/siteHistory.js";
+import { readFileSync } from "node:fs";
+import { addressNote, editedAddress, movedTo, proofLabel, publicationLine, publishedWhen, siteAddress, siteBase, waitingAddress } from "../src/site/siteHistory.js";
 
 const moved = (redirect, status = 301) => ({ status, data: { error: "This website has moved.", redirect } });
 
@@ -65,4 +66,31 @@ test("when a publish was made is shown in the reader's own words, or not at all"
   assert.equal(publishedWhen("", "en-US"), "");
   assert.equal(publishedWhen(null, "en-US"), "");
   assert.equal(publishedWhen("not a date", "en-US"), "");
+});
+
+test("the address hint names the host the app is open on, never the old name", () => {
+  assert.equal(siteAddress("capleki.com", "acme"), "capleki.com/site/acme");
+  assert.equal(siteAddress("www.capleki.com", ""), "www.capleki.com/site/your-name");
+  assert.equal(siteAddress("", "acme"), "capleki.com/site/acme");
+  const page = readFileSync(new URL("../src/pages/WebsitePage.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /crewjobtrack/i);
+});
+
+test("the DNS example uses the label the server's record has", () => {
+  assert.equal(proofLabel("_capleki.www.acme.com", "www.acme.com"), "_capleki");
+  assert.equal(proofLabel("_capleki.www.acme.co.uk", "www.acme.co.uk"), "_capleki");
+  assert.equal(proofLabel("", ""), "_capleki");
+});
+
+test("Site settings shows the same app address as the rest of the editor (site.url)", () => {
+  // Open on the old address, or on www, the hint still says where the site really is.
+  assert.equal(siteBase({ url: "https://capleki.com/site/acme" }, "crewjobtrack.com"), "capleki.com");
+  assert.equal(siteAddress(siteBase({ url: "https://capleki.com/site/acme" }, "www.capleki.com"), "acme-new"), "capleki.com/site/acme-new");
+  assert.equal(siteBase({ url: "http://localhost:5173/site/acme" }, "x"), "localhost:5173");
+  // Its own web address connected, or no address from the server: the one the app is on.
+  assert.equal(siteBase({ url: "https://www.acme.com" }, "capleki.com"), "capleki.com");
+  assert.equal(siteBase({}, "capleki.com"), "capleki.com");
+  assert.equal(siteBase(null, "capleki.com"), "capleki.com");
+  const page = readFileSync(new URL("../src/pages/WebsitePage.jsx", import.meta.url), "utf8");
+  assert.match(page, /siteAddress\(siteBase\(site, window\.location\.host\), slug\)/);
 });

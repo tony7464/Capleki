@@ -1,6 +1,7 @@
 // Run with: npm test. Schedule and jobs review findings (R-054 to R-075): each rule as a
 // plain function, and the parts that can be drawn here drawn by the real app on the server.
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createElement as h } from "react";
 import { deleteJobCopy } from "../src/utils/deleteJob.js";
@@ -185,7 +186,7 @@ test("R-063: schedule controls and people chips are 44px on touch screens", () =
   assert.match(calendar, /Today[\s\S]*pointer-coarse:h-11/);
   assert.match(calendar, /aria-label="Previous" className="[^"]*pointer-coarse:h-11 pointer-coarse:w-11/);
   const legend = code("src/components/calendar/Legend.jsx");
-  assert.match(legend, /cjt-chip-group[^"]*pointer-coarse:min-h-11/);
+  assert.match(legend, /capleki-chip-group[^"]*pointer-coarse:min-h-11/);
   assert.match(legend, /pointer-coarse:gap-2\.5/);
 });
 
@@ -255,6 +256,17 @@ test("R-069: On my way says plainly the customer did not get it, and dates an ol
 test("R-070: the dashboard header's New quote is hidden on phones, where the floating one is", () => {
   assert.match(code("src/pages/DashboardPage.jsx"), /<ButtonLink to="\/visits\/new" className="max-md:hidden">/);
   assert.match(code("src/components/QuickAddButton.jsx"), /md:hidden/);
+});
+
+test("R-070: no list page shows a header New quote beside the floating one on a phone", () => {
+  // Every plain link to /visits/new outside the floating button is hidden on phones.
+  const files = readdirSync(new URL("../src/", import.meta.url), { recursive: true })
+    .filter((file) => /\.jsx$/.test(file))
+    .map((file) => `src/${file.replaceAll("\\", "/")}`)
+    .filter((file) => file !== "src/components/QuickAddButton.jsx");
+  const links = files.flatMap((file) => (code(file).match(/<ButtonLink to="\/visits\/new"[^>]*>/g) || []).map((tag) => [file, tag]));
+  assert.deepEqual(links.map(([file]) => file).sort(), ["src/pages/DashboardPage.jsx", "src/pages/QuotesPage.jsx"]);
+  for (const [file, tag] of links) assert.match(tag, /className="max-md:hidden"/, file);
 });
 
 // ---- R-071: back goes where the person came from ----

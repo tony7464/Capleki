@@ -1,5 +1,5 @@
 // Motion hooks. The components that use them are in Motion.jsx (this file is useMotion.js so the two names differ by more than case).
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -8,16 +8,17 @@ export function prefersReducedMotion() {
 }
 
 // True while the media query matches; follows changes (a rotated phone, a resized window).
+// The one copy: hooks.js passes this on. It listens again only when the query changes.
 export function useMediaQuery(query) {
-  return useSyncExternalStore(
+  const subscribe = useCallback(
     (onChange) => {
       const list = window.matchMedia(query);
       list.addEventListener("change", onChange);
       return () => list.removeEventListener("change", onChange);
     },
-    () => window.matchMedia(query).matches,
-    () => false,
+    [query],
   );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
 }
 
 export function usePrefersReducedMotion() {

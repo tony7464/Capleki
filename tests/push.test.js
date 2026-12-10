@@ -701,8 +701,11 @@ test("this device remembers who turned notifications on and that the offer was c
   assert.deepEqual(readPushMemory(storage), { owner: null, dismissed: false });
   assert.equal(storage.kept.size, 0);
   // Rubbish, or no storage at all, reads as nothing remembered and never throws.
-  assert.deepEqual(readPushMemory(fakeStorage({ "cjt:push": "{oops" })), { owner: null, dismissed: false });
-  assert.deepEqual(readPushMemory(fakeStorage({ "cjt:push": '{"owner":"7","dismissed":"yes"}' })), { owner: null, dismissed: false });
+  // Under the new name and under the old one (polish pass 5).
+  for (const key of ["capleki:push", "cjt:push"]) {
+    assert.deepEqual(readPushMemory(fakeStorage({ [key]: "{oops" })), { owner: null, dismissed: false }, key);
+    assert.deepEqual(readPushMemory(fakeStorage({ [key]: '{"owner":"7","dismissed":"yes"}' })), { owner: null, dismissed: false }, key);
+  }
   assert.deepEqual(readPushMemory(null), { owner: null, dismissed: false });
   assert.deepEqual(writePushMemory(null, { dismissed: true }), { owner: null, dismissed: true });
   forgetPushMemory(null);
@@ -1169,4 +1172,15 @@ test("the push helpers touch no browser object by themselves", () => {
     assert.doesNotMatch(source, /\b(window|document|navigator|localStorage)\b/, path);
     assert.doesNotMatch(source, /setInterval|setTimeout/, path);
   }
+});
+
+test("what a device remembered under the app's old name is still read, then moved to the new name", () => {
+  const storage = fakeStorage({ "cjt:push": '{"owner":7,"dismissed":true}' });
+  assert.deepEqual(readPushMemory(storage), { owner: 7, dismissed: true });
+  assert.deepEqual(writePushMemory(storage, { dismissed: false }), { owner: 7, dismissed: false });
+  assert.deepEqual([...storage.kept.keys()], ["capleki:push"]);
+  // Forgetting clears both names, so nothing old comes back.
+  const old = fakeStorage({ "cjt:push": '{"owner":7,"dismissed":true}' });
+  forgetPushMemory(old);
+  assert.deepEqual(readPushMemory(old), { owner: null, dismissed: false });
 });

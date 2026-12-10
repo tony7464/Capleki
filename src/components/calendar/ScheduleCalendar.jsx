@@ -88,7 +88,7 @@ function buildEvents(data, { mode, selfId, hidden, month }) {
         backgroundColor: tint(color, job.status === "cancelled" ? 8 : 18),
         borderColor: color,
         textColor: "var(--text)",
-        classNames: ["cjt-job", `cjt-${job.status}`, ...(job.kind === "estimate" ? ["cjt-estimate"] : [])],
+        classNames: ["capleki-job", `capleki-${job.status}`, ...(job.kind === "estimate" ? ["capleki-estimate"] : [])],
         editable: owner,
         extendedProps: { kind: "job", job, color },
       };
@@ -106,7 +106,7 @@ function buildEvents(data, { mode, selfId, hidden, month }) {
         backgroundColor: tint(color, 6),
         borderColor: color,
         textColor: "var(--muted)",
-        classNames: ["cjt-lunch"],
+        classNames: ["capleki-lunch"],
         // Lunches belong to the employee; the owner and client-admins only see them.
         editable: !team,
         extendedProps: { kind: "lunch", lunch, color },
@@ -117,8 +117,8 @@ function buildEvents(data, { mode, selfId, hidden, month }) {
 
 function EmptyList({ mode }) {
   return (
-    <div className="cjt-empty">
-      <p className="cjt-empty-title">Nothing scheduled this week</p>
+    <div className="capleki-empty">
+      <p className="capleki-empty-title">Nothing scheduled this week</p>
       <p>
         {mode === "owner"
           ? "Use the arrows to look at other weeks, or switch to Day or Week and click a time to add a job."
@@ -133,7 +133,7 @@ function EmptyList({ mode }) {
 function CrewDots({ people }) {
   if (!people?.length) return null;
   return (
-    <span className="cjt-dots">
+    <span className="capleki-dots">
       {people.slice(0, 4).map((person) => {
         const color = personColor(person);
         return (
@@ -142,7 +142,7 @@ function CrewDots({ people }) {
           </span>
         );
       })}
-      {people.length > 4 && <span className="cjt-dots-more">+{people.length - 4}</span>}
+      {people.length > 4 && <span className="capleki-dots-more">+{people.length - 4}</span>}
     </span>
   );
 }
@@ -154,27 +154,27 @@ function renderEvent(arg) {
   // The placeholder FullCalendar draws while a time range is being selected.
   if (!kind) {
     return (
-      <div className="cjt-ev">
-        <span className="cjt-ev-time">{arg.timeText}</span>
-        <span className="cjt-ev-title">New</span>
+      <div className="capleki-ev">
+        <span className="capleki-ev-time">{arg.timeText}</span>
+        <span className="capleki-ev-title">New</span>
       </div>
     );
   }
 
   if (kind === "lunch") {
-    if (view.startsWith("list")) return <span className="cjt-ev-title">{arg.event.title}</span>;
+    if (view.startsWith("list")) return <span className="capleki-ev-title">{arg.event.title}</span>;
     return (
-      <div className="cjt-hatch" style={{ "--ev": color }}>
-        <span className="cjt-ev-time">{arg.timeText}</span>
-        <span className="cjt-ev-title">{arg.event.title}</span>
+      <div className="capleki-hatch" style={{ "--ev": color }}>
+        <span className="capleki-ev-time">{arg.timeText}</span>
+        <span className="capleki-ev-title">{arg.event.title}</span>
       </div>
     );
   }
 
   const done = job.status === "completed";
   const title = (
-    <span className="cjt-ev-title">
-      {done && <CheckIcon className="cjt-check" />}
+    <span className="capleki-ev-title">
+      {done && <CheckIcon className="capleki-check" />}
       {job.kind === "estimate" && "Estimate · "}
       {job.service_type}
     </span>
@@ -182,10 +182,10 @@ function renderEvent(arg) {
 
   if (view.startsWith("list")) {
     return (
-      <span className="cjt-list-row">
+      <span className="capleki-list-row">
         <span>
           {title}
-          {job.client_name && <span className="cjt-ev-sub"> · {job.client_name}</span>}
+          {job.client_name && <span className="capleki-ev-sub"> · {job.client_name}</span>}
         </span>
         <CrewDots people={job.assignees} />
       </span>
@@ -195,23 +195,23 @@ function renderEvent(arg) {
   if (view.startsWith("dayGrid")) {
     return (
       <span
-        className="cjt-month-row"
+        className="capleki-month-row"
         title={`${job.kind === "estimate" ? "Estimate · " : ""}${job.service_type}${job.client_name ? ` · ${job.client_name}` : ""}`}
       >
-        <span className="cjt-month-dot" style={{ backgroundColor: color }} />
-        <span className="cjt-ev-time">{arg.timeText}</span>
+        <span className="capleki-month-dot" style={{ backgroundColor: color }} />
+        <span className="capleki-ev-time">{arg.timeText}</span>
         {title}
       </span>
     );
   }
   return (
-    <div className="cjt-ev">
-      <div className="cjt-ev-head">
-        <span className="cjt-ev-time">{arg.timeText}</span>
+    <div className="capleki-ev">
+      <div className="capleki-ev-head">
+        <span className="capleki-ev-time">{arg.timeText}</span>
         <CrewDots people={job.assignees} />
       </div>
       {title}
-      {job.client_name && <span className="cjt-ev-sub">{job.client_name}</span>}
+      {job.client_name && <span className="capleki-ev-sub">{job.client_name}</span>}
     </div>
   );
 }
@@ -444,16 +444,16 @@ function Calendar({
   const title = custom ? dayTitle(day) : view.title;
 
   return (
-    <div className="cjt-calendar">
+    <div className="capleki-calendar">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1 pointer-coarse:gap-2">
-          <button type="button" onClick={goToday} className="cjt-tool h-9 px-3 text-sm font-medium pointer-coarse:h-11 pointer-coarse:px-4">
+          <button type="button" onClick={goToday} className="capleki-tool h-9 px-3 text-sm font-medium pointer-coarse:h-11 pointer-coarse:px-4">
             Today
           </button>
-          <button type="button" onClick={() => step(-1)} aria-label="Previous" className="cjt-tool h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11">
+          <button type="button" onClick={() => step(-1)} aria-label="Previous" className="capleki-tool h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11">
             <ChevronLeftIcon />
           </button>
-          <button type="button" onClick={() => step(1)} aria-label="Next" className="cjt-tool h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11">
+          <button type="button" onClick={() => step(1)} aria-label="Next" className="capleki-tool h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11">
             <ChevronRightIcon />
           </button>
         </div>

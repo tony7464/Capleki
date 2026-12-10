@@ -48,7 +48,7 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
     <span
       data-only={only || undefined}
       className={cx(
-        "cjt-chip-group inline-flex items-stretch overflow-hidden rounded-full border text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:text-sm",
+        "capleki-chip-group inline-flex items-stretch overflow-hidden rounded-full border text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:text-sm",
         only ? "border-primary" : on ? "border-border-strong" : "border-dashed border-border",
       )}
     >
@@ -58,7 +58,7 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
         onClick={onToggle}
         title={on ? `Hide ${label}` : `Show ${label}`}
         className={cx(
-          "cjt-chip-half inline-flex items-center gap-1.5 py-1 pl-2.5 pr-2.5 pointer-coarse:pl-3.5 pointer-coarse:pr-3",
+          "capleki-chip-half inline-flex items-center gap-1.5 py-1 pl-2.5 pr-2.5 pointer-coarse:pl-3.5 pointer-coarse:pr-3",
           on ? "bg-surface text-fg hover:bg-surface-2" : "bg-transparent text-subtle line-through hover:text-muted",
         )}
       >
@@ -73,7 +73,7 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
         aria-label={only ? `Showing only ${label}. Show everyone again` : `Show only ${label}`}
         title={only ? "Show everyone again" : `Show only ${label}`}
         className={cx(
-          "cjt-chip-half cjt-only items-center justify-center gap-0.5 border-l px-2 text-[11px] font-semibold pointer-coarse:min-w-14 pointer-coarse:px-3 pointer-coarse:text-xs",
+          "capleki-chip-half capleki-only items-center justify-center gap-0.5 border-l px-2 text-[11px] font-semibold pointer-coarse:min-w-14 pointer-coarse:px-3 pointer-coarse:text-xs",
           only
             ? "border-primary bg-primary text-primary-fg hover:bg-primary-hover"
             : "border-border-strong bg-surface-2 text-muted hover:text-fg",

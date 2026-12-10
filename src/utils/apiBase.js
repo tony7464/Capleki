@@ -22,10 +22,11 @@ export function apiOriginForHost(hostname, viteBase = "") {
   return String(viteBase || "").trim();
 }
 
-// Server-built API links (ICS feeds, webcal, Google Calendar) still use
-// api.crewjobtrack.com until API_PUBLIC_URL changes. When the page is on
+// Server-built API links (ICS feeds, webcal, Google Calendar) use API_PUBLIC_URL,
+// which may still be the old api.crewjobtrack.com. When the page is on
 // capleki.com, point those links at api.capleki.com too. Other URLs, including
-// Stripe and crewjobtrack.com itself, are left alone.
+// Stripe and crewjobtrack.com itself, are left alone. Once API_PUBLIC_URL is
+// https://api.capleki.com in production this does nothing and can be removed.
 export function rewritePublicApiUrl(url, hostname) {
   if (typeof url !== "string" || !url) return url;
   const host = hostname === undefined ? pageHostname() : hostname;

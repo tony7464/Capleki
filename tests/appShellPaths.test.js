@@ -7,11 +7,11 @@ import { APP_SHELL_PREFIXES, OTHER_SIGNED_IN_PREFIXES, isAppShellPath, isSignedI
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-// The paths in App.jsx's PRIVATE table, as written there.
+// The paths in AppShell.jsx's PRIVATE table, as written there.
 function privatePaths() {
-  const source = read("src/App.jsx");
+  const source = read("src/AppShell.jsx");
   const start = source.indexOf("const PRIVATE = [");
-  assert.notEqual(start, -1, "App.jsx still has a PRIVATE table");
+  assert.notEqual(start, -1, "AppShell.jsx still has a PRIVATE table");
   const table = source.slice(start, source.indexOf("\n];", start));
   return [...table.matchAll(/^\s*\["(\/[^"]+)"/gm)].map((match) => match[1]);
 }

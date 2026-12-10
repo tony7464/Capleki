@@ -318,3 +318,41 @@ test("saving a new release at the cap drops neither its files nor the saved app'
   for (const path of ["/assets/index-abc.js", "/assets/chunk-def.js", "/assets/index-ghi.css", "/assets/index-new.js"]) assert.ok(kept.includes(path), path);
   assert.ok(!kept.includes("/assets/file-0.js"));
 });
+
+// Polish pass 5: the app's own files load on first use, so the page does not name them in a
+// script or link tag. The build lists them in one tag (src/config/appFiles.js).
+const LISTED = SHELL.replace(
+  "</head>",
+  '<meta name="capleki-app-files" content="/assets/AppRoot-1.js /assets/AppShell-2.js /assets/DashboardPage-3.js /assets/AppShell-4.css"></head>',
+);
+
+test("installing also saves the app's own files the build lists, so it opens with no signal", async () => {
+  const worker = startWorker((path) => (path.startsWith("/assets/") ? script(`// ${path}`) : html(LISTED)));
+  await worker.send("install");
+  const saved = [...worker.caches.boxes.get("capleki-assets-v2").keys()].sort();
+  for (const path of ["/assets/AppRoot-1.js", "/assets/AppShell-2.js", "/assets/DashboardPage-3.js", "/assets/AppShell-4.css", "/assets/index-abc.js"]) {
+    assert.ok(saved.includes(path), path);
+  }
+  // With no signal later, every one of them comes from the saved copy.
+  const offlineWorker = startWorker(offline);
+  offlineWorker.caches.boxes.set("capleki-assets-v2", worker.caches.boxes.get("capleki-assets-v2"));
+  offlineWorker.caches.boxes.set("capleki-shell-v2", worker.caches.boxes.get("capleki-shell-v2"));
+  const opened = await offlineWorker.open("/assets/AppRoot-1.js", { mode: "cors" });
+  assert.equal(await opened.response.text(), "// /assets/AppRoot-1.js");
+});
+
+test("the app's listed files are never dropped at the cap, however old", async () => {
+  const worker = startWorker((path) => (path.startsWith("/assets/") ? script() : html(LISTED)));
+  await worker.open("/start");
+  for (let index = 0; index < 205; index += 1) await worker.open(`/assets/file-${index}.js`, { mode: "cors" });
+  const kept = [...worker.caches.boxes.get("capleki-assets-v2").keys()];
+  for (const path of ["/assets/AppRoot-1.js", "/assets/AppShell-2.js", "/assets/DashboardPage-3.js", "/assets/AppShell-4.css"]) assert.ok(kept.includes(path), path);
+});
+
+test("a listed file that is not under /assets/ is ignored", async () => {
+  const odd = SHELL.replace("</head>", '<meta name="capleki-app-files" content="/api/me https://evil.example/x.js /assets/ok-1.js"></head>');
+  const worker = startWorker((path) => (path.startsWith("/assets/") ? script() : html(odd)));
+  await worker.send("install");
+  assert.ok(!worker.fetched.includes("/api/me"));
+  assert.ok(worker.caches.boxes.get("capleki-assets-v2").has("/assets/ok-1.js"));
+});
