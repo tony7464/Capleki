@@ -10,7 +10,6 @@ export const PHOTO_KINDS = [
 export const KIND_LABELS = Object.fromEntries(PHOTO_KINDS);
 export const KIND_TONES = { before: "neutral", after: "success", progress: "primary", issue: "danger" };
 export const MAX_CAPTION = 200;
-export const MAX_NOTE_PHOTOS = 10;
 
 // Photo links are signed R2 URLs (absolute) or, in local development, API paths.
 export function photoSrc(photo, size = "full") {

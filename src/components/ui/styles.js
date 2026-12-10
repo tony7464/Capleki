@@ -5,12 +5,14 @@ export function cx(...classes) {
   return classes.filter(Boolean).join(" ");
 }
 
+// tap-target (index.css) makes the place to tap at least 44px on touch screens, whatever
+// the size below, so the sizes can stay compact.
 const BUTTON_BASE =
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium " +
-  "transition-colors disabled:pointer-events-none disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
+  "tap-target inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold " +
+  "transition duration-150 active:scale-[.97] disabled:pointer-events-none disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55";
 
 const BUTTON_VARIANTS = {
-  primary: "bg-primary text-primary-fg shadow-card hover:bg-primary-hover",
+  primary: "bg-brand text-primary-fg shadow-glow hover:-translate-y-px hover:brightness-110",
   secondary: "border border-border-strong bg-surface text-fg shadow-card hover:bg-surface-2",
   ghost: "text-muted hover:bg-surface-2 hover:text-fg",
   soft: "bg-primary-soft text-primary-soft-fg hover:bg-surface-3",
@@ -66,3 +68,22 @@ export const INVOICE_STATUS_TONES = {
   paid: "success",
   void: "neutral",
 };
+
+// A text box typed in often on a phone (chat). Like the app's "field", but 44px tall and
+// 16px text at every width, so an iPhone never zooms in, also when it is held sideways.
+export const TOUCH_FIELD =
+  "block w-full rounded-lg border border-field-border bg-surface px-3 py-2.5 text-base text-fg shadow-card " +
+  "placeholder:text-subtle focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none";
+
+// A round button holding only an icon, 44px across, for headers and toolbars (chat's
+// close, back and menu buttons). components/ui/IconButton.jsx draws a <button> with it;
+// a link that looks the same uses the class directly.
+export const ICON_BUTTON =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg " +
+  "disabled:opacity-55";
+
+// A small icon button at the end of a list row (edit, remove). 28px with a mouse; a real
+// 44px on touch screens, so two side by side never share a place to tap.
+export const ROW_ICON_BUTTON =
+  "mt-1.5 flex shrink-0 items-center justify-center rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg " +
+  "disabled:opacity-55 pointer-coarse:mt-0 pointer-coarse:h-11 pointer-coarse:w-11";

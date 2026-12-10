@@ -1,4 +1,5 @@
 import { api } from "../api";
+import { repeatFailedError } from "./jobs.js";
 
 // [value, label] for the Repeat picker. The value is "repeat:every"; "" does not repeat.
 export const REPEAT_OPTIONS = [
@@ -32,7 +33,8 @@ export function repeatOptions(series) {
 }
 
 // Add a job from JobForm's body. With body.repeat set, the job is then made to repeat,
-// as the series' first visit.
+// as the series' first visit. If the job is made but the repeat is refused, the error
+// carries the job (error.job): the form must close, or sending it again adds a second job.
 export async function createJob(body) {
   const { repeat, ...job } = body;
   const created = await api("/api/jobs", { method: "POST", body: job });
@@ -40,9 +42,7 @@ export async function createJob(body) {
     try {
       await api("/api/series", { method: "POST", body: { from_job_id: created.id, ...repeat } });
     } catch (err) {
-      const error = new Error(`The job was added, but it could not be set to repeat: ${err.message} Open the job to try again.`);
-      error.status = err.status;
-      throw error;
+      throw repeatFailedError(created, err);
     }
   }
   return created;

@@ -146,7 +146,7 @@ function Crewmates({ job, except }) {
   const others = job.assignees.filter((person) => person.id !== except);
   if (!others.length) return null;
   return (
-    <span className="cjt-dots" title={`With ${others.map((person) => person.name).join(", ")}`}>
+    <span className="capleki-dots" title={`With ${others.map((person) => person.name).join(", ")}`}>
       {others.slice(0, 3).map((person) => {
         const color = personColor(person);
         return (
@@ -155,15 +155,15 @@ function Crewmates({ job, except }) {
           </span>
         );
       })}
-      {others.length > 3 && <span className="cjt-dots-more">+{others.length - 3}</span>}
+      {others.length > 3 && <span className="capleki-dots-more">+{others.length - 3}</span>}
     </span>
   );
 }
 
 function JobTitle({ job }) {
   return (
-    <span className="cjt-ev-title">
-      {job.status === "completed" && <CheckIcon className="cjt-check" />}
+    <span className="capleki-ev-title">
+      {job.status === "completed" && <CheckIcon className="capleki-check" />}
       {job.kind === "estimate" && "Estimate · "}
       {job.service_type}
     </span>
@@ -191,7 +191,7 @@ function Block({ item, column, startHour, onJobClick, onLunchClick }) {
     return (
       <button
         type="button"
-        className="cjt-team-ev cjt-team-lunch"
+        className="capleki-team-ev capleki-team-lunch"
         style={{ ...position, "--ev": column.color, borderColor: column.color }}
         onClick={(event) => {
           event.stopPropagation();
@@ -199,9 +199,9 @@ function Block({ item, column, startHour, onJobClick, onLunchClick }) {
         }}
         aria-label={`Lunch break, ${formatClockRange(item.lunch.start_time, item.lunch.end_time)}, ${column.label}`}
       >
-        <span className="cjt-hatch cjt-team-lunch-text">
-          <span className="cjt-ev-title">Lunch</span>
-          <span className="cjt-ev-time">{formatClockRange(item.lunch.start_time, item.lunch.end_time)}</span>
+        <span className="capleki-hatch capleki-team-lunch-text">
+          <span className="capleki-ev-title">Lunch</span>
+          <span className="capleki-ev-time">{formatClockRange(item.lunch.start_time, item.lunch.end_time)}</span>
         </span>
       </button>
     );
@@ -211,7 +211,7 @@ function Block({ item, column, startHour, onJobClick, onLunchClick }) {
   return (
     <button
       type="button"
-      className={cx("cjt-team-ev", `cjt-${job.status}`, !column.person && "cjt-team-open", job.kind === "estimate" && "cjt-estimate")}
+      className={cx("capleki-team-ev", `capleki-${job.status}`, !column.person && "capleki-team-open", job.kind === "estimate" && "capleki-estimate")}
       style={{ ...position, backgroundColor: tint(column.color, cancelled ? 8 : 18), borderLeftColor: column.color }}
       onClick={(event) => {
         event.stopPropagation();
@@ -219,13 +219,13 @@ function Block({ item, column, startHour, onJobClick, onLunchClick }) {
       }}
       aria-label={jobLabel(item, column)}
     >
-      <span className="cjt-ev">
-        <span className="cjt-ev-head">
-          <span className="cjt-ev-time">{jobTimes(item)}</span>
+      <span className="capleki-ev">
+        <span className="capleki-ev-head">
+          <span className="capleki-ev-time">{jobTimes(item)}</span>
           <Crewmates job={job} except={column.person?.id} />
         </span>
         <JobTitle job={job} />
-        {job.client_name && <span className="cjt-ev-sub">{job.client_name}</span>}
+        {job.client_name && <span className="capleki-ev-sub">{job.client_name}</span>}
       </span>
     </button>
   );
@@ -258,14 +258,14 @@ function Columns({ day, columns, startHour, endHour, nowMinutes, canCreate, onJo
   const showNow = nowTop != null && nowTop >= TOP_PAD && nowTop <= height;
 
   return (
-    <div ref={scroller} className="cjt-team" data-noswipe>
+    <div ref={scroller} className="capleki-team" data-noswipe>
       <div
-        className="cjt-team-grid"
+        className="capleki-team-grid"
         style={{ gridTemplateColumns: `3.75rem repeat(${columns.length}, minmax(9.5rem, 1fr))` }}
       >
-        <div className="cjt-team-corner" />
+        <div className="capleki-team-corner" />
         {columns.map((column) => (
-          <div key={column.key} className="cjt-team-head">
+          <div key={column.key} className="capleki-team-head">
             {column.person ? (
               <Avatar person={column.person} size="sm" />
             ) : (
@@ -288,18 +288,18 @@ function Columns({ day, columns, startHour, endHour, nowMinutes, canCreate, onJo
             )}
           </div>
         ))}
-        <div className="cjt-team-gutter" style={{ height }}>
+        <div className="capleki-team-gutter" style={{ height }}>
           {hours.map((hour) => (
-            <span key={hour} className="cjt-team-hour" style={{ top: TOP_PAD + (hour - startHour) * HOUR_PX }}>
+            <span key={hour} className="capleki-team-hour" style={{ top: TOP_PAD + (hour - startHour) * HOUR_PX }}>
               {hourLabel(hour)}
             </span>
           ))}
-          {showNow && <span className="cjt-team-now-dot" style={{ top: nowTop }} aria-hidden="true" />}
+          {showNow && <span className="capleki-team-now-dot" style={{ top: nowTop }} aria-hidden="true" />}
         </div>
         {columns.map((column) => (
           <div
             key={column.key}
-            className={cx("cjt-team-col", canCreate && "cursor-cell")}
+            className={cx("capleki-team-col", canCreate && "cursor-cell")}
             style={{ height, "--hour": `${HOUR_PX}px`, "--pad": `${TOP_PAD}px` }}
             onClick={(event) => createAt(event, column)}
           >
@@ -313,7 +313,7 @@ function Columns({ day, columns, startHour, endHour, nowMinutes, canCreate, onJo
                 onLunchClick={onLunchClick}
               />
             ))}
-            {showNow && <span className="cjt-team-now" style={{ top: nowTop }} aria-hidden="true" />}
+            {showNow && <span className="capleki-team-now" style={{ top: nowTop }} aria-hidden="true" />}
           </div>
         ))}
       </div>
@@ -337,10 +337,10 @@ function CardRow({ item, column, onJobClick, onLunchClick }) {
         <button
           type="button"
           onClick={() => onLunchClick(item.lunch)}
-          className="cjt-team-row cjt-team-row-lunch"
+          className="capleki-team-row capleki-team-row-lunch"
           style={{ "--ev": column.color }}
         >
-          <span className="cjt-team-row-time">{formatTime(item.lunch.start_time)}</span>
+          <span className="capleki-team-row-time">{formatTime(item.lunch.start_time)}</span>
           <span className="min-w-0 flex-1 text-muted">
             Lunch <span className="text-xs">· {formatClockRange(item.lunch.start_time, item.lunch.end_time)}</span>
           </span>
@@ -354,17 +354,17 @@ function CardRow({ item, column, onJobClick, onLunchClick }) {
       <button
         type="button"
         onClick={() => onJobClick(job)}
-        className={cx("cjt-team-row", `cjt-${job.status}`)}
+        className={cx("capleki-team-row", `capleki-${job.status}`)}
         aria-label={jobLabel(item, column)}
       >
-        <span className="cjt-team-row-time">
+        <span className="capleki-team-row-time">
           {item.fromYesterday ? "…" : formatTime(job.time)}
           <span className="block text-[11px] font-normal text-muted">{formatTime(clockAt(item.endMin))}</span>
         </span>
-        <span className="cjt-team-row-bar" style={{ backgroundColor: column.color }} aria-hidden="true" />
+        <span className="capleki-team-row-bar" style={{ backgroundColor: column.color }} aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <JobTitle job={job} />
-          {job.client_name && <span className="cjt-ev-sub block">{job.client_name}</span>}
+          {job.client_name && <span className="capleki-ev-sub block">{job.client_name}</span>}
         </span>
         <Crewmates job={job} except={column.person?.id} />
       </button>
@@ -374,7 +374,7 @@ function CardRow({ item, column, onJobClick, onLunchClick }) {
 
 function NowRow({ minutes }) {
   return (
-    <li className="cjt-team-row-now" aria-label={`Now, ${formatTime(clockAt(minutes))}`}>
+    <li className="capleki-team-row-now" aria-label={`Now, ${formatTime(clockAt(minutes))}`}>
       <span>Now · {formatTime(clockAt(minutes))}</span>
     </li>
   );
@@ -470,8 +470,8 @@ export default function TeamDay({ day, today, now, data, hidden, mode, onJobClic
 
   if (!columns.length) {
     return (
-      <div className="cjt-empty rounded-xl border border-dashed border-border-strong">
-        <p className="cjt-empty-title">Nobody to show</p>
+      <div className="capleki-empty rounded-xl border border-dashed border-border-strong">
+        <p className="capleki-empty-title">Nobody to show</p>
         <p>{data.employees.length ? "Everyone is hidden. Use All above to show the whole crew." : "Add employees on the Employees page to see them here."}</p>
       </div>
     );

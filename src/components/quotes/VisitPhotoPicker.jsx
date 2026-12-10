@@ -7,7 +7,7 @@ import { Button } from "../ui/Button";
 import { CheckIcon } from "../ui/Icons";
 import { cx } from "../ui/styles";
 
-// Photos from the quote's estimate visit, to show the customer on the quote. Those
+// Photos from the quote's estimate visit, to show the client on the quote. Those
 // already on the quote are marked; tapping others selects them. Drafts only.
 // onAdded(photos): the quote's photos after adding.
 export default function VisitPhotoPicker({ quoteId, visitId, quotePhotos, maxPhotos = 10, onAdded }) {
@@ -81,7 +81,7 @@ export default function VisitPhotoPicker({ quoteId, visitId, quotePhotos, maxPho
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-muted">
-          {room === 0 ? `The quote has the most photos it can (${maxPhotos}).` : `Pick up to ${room} for the customer to see.`}
+          {room === 0 ? `The quote has the most photos it can (${maxPhotos}).` : `Pick up to ${room} for the client to see.`}
         </span>
         <Button size="sm" variant="secondary" disabled={!picked.length || busy} onClick={add}>
           {busy ? "Adding…" : picked.length ? `Add ${picked.length} to the quote` : "Add to the quote"}

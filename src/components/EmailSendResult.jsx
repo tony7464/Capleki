@@ -7,9 +7,12 @@ import { Alert } from "./ui/Feedback";
 // Resend answers after the page does, so a refusal there shows in the server
 // log, not here; the copy says so instead of promising delivery.
 //
+// setup: the owner, who is told nothing is wrong on their side; false for crew quoting on
+// site. Neither is shown the server setting's name (RESEND_API_KEY): nobody here can change it.
+//
 // verification: the email holds a link only the recipient should use (email
 // verification), so there is no link to copy here; log mode points to the server log.
-export default function EmailSendResult({ result, kind, linkName, to, customerName, verification = false }) {
+export default function EmailSendResult({ result, kind, linkName, to, customerName, verification = false, setup = true }) {
   if (!result) return null;
   if (verification) return <VerificationResult result={result} to={to} />;
   const sentTitle = `${kind} sent`;
@@ -23,8 +26,8 @@ export default function EmailSendResult({ result, kind, linkName, to, customerNa
   if (result.email === "queued") {
     return (
       <Alert tone="warning" title={`${sentTitle}, but not emailed`}>
-        Email isn't set up (RESEND_API_KEY), so nothing was sent to {to}. Copy the link below and send it to them
-        yourself.
+        {setup ? "Capleki's email is not set up yet" : "Email is not set up yet"}, so nothing was sent to {to}. Copy
+        the link below and send it to them yourself.
       </Alert>
     );
   }
@@ -49,8 +52,7 @@ function VerificationResult({ result, to }) {
   if (result.email === "queued") {
     return (
       <Alert tone="warning" title="Verification email not really sent">
-        Email isn't set up on this server (RESEND_API_KEY), so nothing was sent to {to}. The link was written to
-        the server log instead.
+        Capleki&apos;s email is not set up yet, so nothing was sent to {to}. Try again later.
       </Alert>
     );
   }

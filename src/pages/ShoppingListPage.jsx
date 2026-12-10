@@ -4,6 +4,7 @@ import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
 import Loading from "../components/Loading";
 import MapLink from "../components/MapLink";
+import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/Feedback";
@@ -13,6 +14,7 @@ import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
 import { formatDay, formatTime } from "../utils/format";
+import { backState, shoppingListText } from "../utils/jobs";
 import { isOwner } from "../utils/roles";
 
 const RANGES = [
@@ -21,19 +23,6 @@ const RANGES = [
   [7, "Next 7 days"],
   [14, "Next 14 days"],
 ];
-
-function listText(body) {
-  const lines = ["Shopping list"];
-  for (const group of body.jobs) {
-    const { job } = group;
-    lines.push("", `${job.client_name}: ${job.service_type}, ${formatDay(job.date)} ${formatTime(job.time)}`);
-    for (const item of group.items) {
-      const extra = [item.quantity, item.note].filter(Boolean).join(", ");
-      lines.push(`- ${item.name}${extra ? ` (${extra})` : ""}`);
-    }
-  }
-  return lines.join("\n");
-}
 
 // Everything still to pick up for the upcoming jobs this person can see, so one store
 // run covers several jobs. Ticking an item marks it picked up on its job.
@@ -63,7 +52,8 @@ export default function ShoppingListPage() {
   }
 
   async function share() {
-    const text = listText(data);
+    // Items ticked here are picked up, so they are left off what is shared.
+    const text = shoppingListText(data, got);
     try {
       if (navigator.share) {
         await navigator.share({ title: "Shopping list", text });
@@ -99,7 +89,7 @@ export default function ShoppingListPage() {
             aria-pressed={days === value}
             onClick={() => setDays(value)}
             className={cx(
-              "rounded-full border px-3 py-1.5 text-sm font-medium",
+              "rounded-full border px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11 pointer-coarse:px-4",
               days === value ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:text-fg",
             )}
           >
@@ -113,14 +103,14 @@ export default function ShoppingListPage() {
         <EmptyState
           icon={CartIcon}
           title="Nothing to pick up"
-          description="Add materials on a job and they'll show up here until someone ticks them off."
+          description="Add materials and tools on a job and they'll show up here until someone ticks them off."
         />
       )}
       {data?.jobs.map(({ job, items }) => (
         <Card
           key={job.id}
           title={
-            <Link to={jobPath(job.id)} className="hover:underline">
+            <Link to={jobPath(job.id)} state={backState("/shopping", "Shopping list")} className="hover:underline">
               {job.client_name}
             </Link>
           }
@@ -143,7 +133,7 @@ export default function ShoppingListPage() {
                     <span
                       className={cx(
                         "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
-                        done ? "border-success bg-success text-white" : "border-border-strong",
+                        done ? "border-success bg-success text-success-fg" : "border-border-strong",
                       )}
                     >
                       {done && <CheckIcon className="h-3.5 w-3.5" />}
@@ -152,6 +142,7 @@ export default function ShoppingListPage() {
                       <span className={cx("block text-sm", done && "text-muted line-through")}>
                         {item.name}
                         {item.quantity && <span className="ml-2 font-medium text-muted">{item.quantity}</span>}
+                        {item.kind === "tool" && <Badge className="ml-2 align-middle">Tool</Badge>}
                       </span>
                       {item.note && <span className="block text-xs text-muted">{item.note}</span>}
                     </span>

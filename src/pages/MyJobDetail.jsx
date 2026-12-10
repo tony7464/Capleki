@@ -1,18 +1,19 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
 import ChecklistCard from "../components/ChecklistCard";
 import MaterialsCard from "../components/MaterialsCard";
-import JobNotes from "../components/JobNotes";
 import JobPhotos from "../components/JobPhotos";
 import OnMyWayCard from "../components/OnMyWayCard";
 import SignatureCard from "../components/SignatureCard";
 import VisitCard from "../components/VisitCard";
 import VisitQuoteCard from "../components/quotes/VisitQuoteCard";
 import ClockCard from "../components/time/ClockCard";
+import JobChatCard from "../chat/JobChatCard";
 import Loading from "../components/Loading";
 import MapLink from "../components/MapLink";
+import SavedJobPage from "../components/SavedJobPage";
 import { PersonChips } from "../components/ui/Avatar";
 import { Badge, RepeatBadge, StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -21,10 +22,13 @@ import { Alert, EmptyState } from "../components/ui/Feedback";
 import { CalendarIcon, CheckIcon, ClockIcon, PhoneIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { buttonClass } from "../components/ui/styles";
-import { useAsync } from "../hooks";
+import { useSavedAsync } from "../hooks";
+import { useOnline } from "../utils/online";
+import { copyFallback } from "../utils/savedCopies";
 import { useAuth } from "../context/useAuth";
 import { DEFAULT_DURATION, formatDay, formatDuration, formatTimeRange } from "../utils/format";
 import { canQuote, hasClientAccess } from "../utils/roles";
+import { jobBack } from "../utils/jobs";
 import { isEstimate } from "../utils/visits";
 import { notifyClockChanged } from "../utils/timeEntries";
 
@@ -35,11 +39,14 @@ export default function MyJobDetail() {
 
 function MyJobDetailView({ id }) {
   const { user } = useAuth();
-  const { data: job, setData, error } = useAsync(api, `/api/jobs/${id}`);
+  const location = useLocation();
+  const online = useOnline();
+  const { data: job, setData, error, savedAt } = useSavedAsync(`/api/jobs/${id}`);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [photosKey, setPhotosKey] = useState(0);
-  const [notesKey, setNotesKey] = useState(0);
+  // Bumped when something on this page writes into the job chat, so it shows there at once.
+  const [chatKey, setChatKey] = useState(0);
   const [afterCount, setAfterCount] = useState(null);
   const [photosEnabled, setPhotosEnabled] = useState(true);
   const [checklist, setChecklist] = useState(null);
@@ -58,7 +65,8 @@ function MyJobDetailView({ id }) {
     }
   }
 
-  const back = { to: "/my-jobs", label: "My jobs" };
+  // Back goes where the person came from (the calendar, say), or to My jobs.
+  const back = jobBack(location.state, { to: "/my-jobs", label: "My jobs" });
   // 404 also covers jobs that are not assigned to this employee.
   if (error?.status === 404) {
     return (
@@ -68,11 +76,25 @@ function MyJobDetailView({ id }) {
       </>
     );
   }
+  // The server cannot be reached (or is having trouble), and this job's page was never
+  // kept on this phone. The page asks again by itself.
+  if (error && copyFallback(error) === "copy") {
+    return (
+      <>
+        <PageHeader title={online ? "Can't reach Capleki" : "You're offline"} back={back} />
+        <EmptyState title="This job was not saved on this phone." description="It loads when you have signal." />
+      </>
+    );
+  }
   if (error) return <ErrorMessage error={error} />;
   if (!job) return <Loading />;
+  // No signal: the last copy the phone saw, with only what works without one.
+  if (savedAt !== null) return <SavedJobPage job={job} savedAt={savedAt} back={back} />;
   const minutes = job.duration_minutes ?? DEFAULT_DURATION;
   const estimate = isEstimate(job);
   const doneLabel = estimate ? "Mark visit done" : "Mark completed";
+  // Marking the job done, or the owner moving it, writes a line into its chat.
+  const chatPoke = `${chatKey}-${job.status}-${job.date}-${job.time}`;
 
   return (
     <div className="space-y-6">
@@ -102,7 +124,7 @@ function MyJobDetailView({ id }) {
       />
       {estimate ? (
         // An estimate visit, in the order it happens: get there, take photos and list
-        // materials, price it, finish. The visit's details and the notes come after.
+        // materials, price it, finish. The visit's details and the job chat come after.
         <div className="grid items-start gap-6 lg:grid-cols-5">
           <div className="space-y-6 lg:col-span-3">
             <Card title={job.client_name}>
@@ -133,7 +155,7 @@ function MyJobDetailView({ id }) {
                 )}
               </div>
             </Card>
-            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setNotesKey((key) => key + 1)} />
+            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setChatKey((key) => key + 1)} />
             <ClockCard jobId={job.id} reloadKey={job.status} />
             <JobPhotos
               jobId={job.id}
@@ -143,7 +165,7 @@ function MyJobDetailView({ id }) {
                 setAfterCount(photos.filter((photo) => photo.kind === "after").length);
                 setPhotosEnabled(enabled);
               }}
-              onPhotosChanged={() => setNotesKey((key) => key + 1)}
+              onPhotosChanged={() => setChatKey((key) => key + 1)}
             />
             <MaterialsCard key={`materials-${job.status}`} jobId={job.id} />
             <ChecklistCard jobId={job.id} onChange={setChecklist} hideEmpty />
@@ -190,12 +212,7 @@ function MyJobDetailView({ id }) {
               canOpenQuote={false}
               quotingHere={canQuote(user) && Boolean(job.visit_quote)}
             />
-            <JobNotes
-              jobId={job.id}
-              reloadKey={notesKey}
-              photosEnabled={photosEnabled}
-              onPhotosChanged={() => setPhotosKey((key) => key + 1)}
-            />
+            <JobChatCard jobId={job.id} pokeKey={chatPoke} onPhotosChanged={() => setPhotosKey((key) => key + 1)} />
           </div>
         </div>
       ) : (
@@ -229,7 +246,7 @@ function MyJobDetailView({ id }) {
                 )}
               </div>
             </Card>
-            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setNotesKey((key) => key + 1)} />
+            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setChatKey((key) => key + 1)} />
             <ClockCard jobId={job.id} reloadKey={job.status} />
             <ChecklistCard jobId={job.id} onChange={setChecklist} />
             <MaterialsCard key={`materials-${job.status}`} jobId={job.id} />
@@ -241,7 +258,7 @@ function MyJobDetailView({ id }) {
                 setAfterCount(photos.filter((photo) => photo.kind === "after").length);
                 setPhotosEnabled(enabled);
               }}
-              onPhotosChanged={() => setNotesKey((key) => key + 1)}
+              onPhotosChanged={() => setChatKey((key) => key + 1)}
             />
             {job.status === "scheduled" ? (
               <div className="space-y-2">
@@ -267,14 +284,9 @@ function MyJobDetailView({ id }) {
               <Alert tone="warning">{estimate ? "This visit was cancelled." : "This job was cancelled."}</Alert>
             )}
           </div>
-          <div className="lg:col-span-2">
-            {!estimate && <SignatureCard jobId={job.id} onSigned={() => setNotesKey((key) => key + 1)} />}
-            <JobNotes
-              jobId={job.id}
-              reloadKey={notesKey}
-              photosEnabled={photosEnabled}
-              onPhotosChanged={() => setPhotosKey((key) => key + 1)}
-            />
+          <div className="space-y-6 lg:col-span-2">
+            {!estimate && <SignatureCard jobId={job.id} onSigned={() => setChatKey((key) => key + 1)} />}
+            <JobChatCard jobId={job.id} pokeKey={chatPoke} onPhotosChanged={() => setPhotosKey((key) => key + 1)} />
           </div>
         </div>
       )}

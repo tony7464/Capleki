@@ -3,17 +3,20 @@ import { Link, useSearchParams } from "react-router-dom";
 import ErrorMessage from "../components/ErrorMessage";
 import Loading from "../components/Loading";
 import Pagination from "../components/Pagination";
-import { RequestStatusBadge } from "../components/ui/Badge";
+import { Badge, RequestStatusBadge } from "../components/ui/Badge";
 import { ButtonLink } from "../components/ui/Button";
 import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/Feedback";
 import { CameraIcon, InboxIcon, SearchIcon, SettingsIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SearchInput } from "../components/ui/SearchInput";
+import { StatusFilter } from "../components/ui/StatusFilter";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
-import { usePaged } from "../hooks";
+import { usePaged, useUrlPage } from "../hooks";
 import { statusLabel } from "../utils/format";
-import { REQUEST_STATUSES, formatReceived } from "../utils/requests";
+import { LIST_PAGE_SIZE } from "../utils/clients";
+import { FROM_WEBSITE, REQUEST_STATUSES, formatReceived } from "../utils/requests";
 import { isOwner } from "../utils/roles";
 
 const FILTERS = [["", "All"], ...REQUEST_STATUSES.map((status) => [status, statusLabel(status)])];
@@ -28,9 +31,16 @@ function UnreadDot({ request }) {
   );
 }
 
+// A small tag on a request sent from the form on the business's own website
+// (came_from "website"). Requests from the request form page have none.
+export function FromWebsite({ request }) {
+  if (request.came_from !== "website") return null;
+  return <Badge tone="primary">{FROM_WEBSITE}</Badge>;
+}
+
 function RequestName({ request }) {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-2">
       <UnreadDot request={request} />
       <Link
         to={`/requests/${request.id}`}
@@ -38,6 +48,7 @@ function RequestName({ request }) {
       >
         {request.name}
       </Link>
+      <FromWebsite request={request} />
     </span>
   );
 }
@@ -93,6 +104,9 @@ function MobileCard({ request, timeZone }) {
       </div>
       <p className="mt-1 pl-4 text-sm text-fg">
         {request.service_type}
+        {request.came_from === "website" && (
+          <Badge tone="primary" className="ml-2 align-middle">{FROM_WEBSITE}</Badge>
+        )}
         {request.photo_count > 0 && (
           <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs text-muted">
             <CameraIcon className="h-3.5 w-3.5" />
@@ -106,33 +120,6 @@ function MobileCard({ request, timeZone }) {
   );
 }
 
-function StatusFilter({ value, onChange }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Status"
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-      data-noswipe
-    >
-      {FILTERS.map(([status, label]) => (
-        <label
-          key={status || "all"}
-          className="shrink-0 cursor-pointer rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
-        >
-          <input
-            type="radio"
-            name="request-status"
-            value={status}
-            checked={value === status}
-            onChange={() => onChange(status)}
-            className="sr-only"
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 export default function RequestsPage() {
   const { user } = useAuth();
@@ -141,8 +128,9 @@ export default function RequestsPage() {
   const status = REQUEST_STATUSES.includes(searchParams.get("status")) ? searchParams.get("status") : "";
   const q = searchParams.get("q") || "";
   const [search, setSearch] = useState(q);
-  const query = new URLSearchParams({ ...(status && { status }), ...(q && { q }) }).toString();
-  const { setPage, result, error } = usePaged("/api/requests", query);
+  const query = new URLSearchParams({ per_page: String(LIST_PAGE_SIZE), ...(status && { status }), ...(q && { q }) }).toString();
+  // ?page= keeps the page across reloads and Back from a request.
+  const { setPage, result, error } = usePaged("/api/requests", query, useUrlPage(searchParams, setSearchParams));
 
   function updateParams(patch) {
     const next = new URLSearchParams(searchParams);
@@ -150,8 +138,8 @@ export default function RequestsPage() {
       if (value) next.set(key, value);
       else next.delete(key);
     }
+    next.delete("page");
     setSearchParams(next, { replace: true });
-    setPage(1);
   }
 
   // Search a moment after typing stops.
@@ -161,11 +149,11 @@ export default function RequestsPage() {
       const next = new URLSearchParams(searchParams);
       if (search.trim()) next.set("q", search.trim());
       else next.delete("q");
+      next.delete("page");
       setSearchParams(next, { replace: true });
-      setPage(1);
     }, SEARCH_DELAY);
     return () => clearTimeout(id);
-  }, [search, q, searchParams, setSearchParams, setPage]);
+  }, [search, q, searchParams, setSearchParams]);
 
   const owner = isOwner(user);
   const timeZone = user.timezone;
@@ -190,19 +178,8 @@ export default function RequestsPage() {
         }
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <StatusFilter value={status} onChange={(next) => updateParams({ status: next })} />
-        <label className="relative block md:w-80">
-          <span className="sr-only">Search requests</span>
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name, phone, email, address"
-            maxLength={100}
-            className="field pl-9"
-          />
-        </label>
+        <StatusFilter name="request-status" options={FILTERS} value={status} onChange={(next) => updateParams({ status: next })} />
+        <SearchInput label="Search requests" value={search} onChange={setSearch} placeholder="Search name, phone, email, address" className="md:w-80" />
       </div>
       {error ? (
         <ErrorMessage error={error} />

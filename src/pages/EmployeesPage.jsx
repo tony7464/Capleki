@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import CalendarLinks from "../components/CalendarLinks";
 import ColorPicker from "../components/ColorPicker";
+import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
 import { Checkbox, FormActions, Input } from "../components/Field";
 import Loading from "../components/Loading";
@@ -13,18 +14,26 @@ import { Alert, EmptyState } from "../components/ui/Feedback";
 import { ChevronRightIcon, PlusIcon, UsersIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
+import { Switch } from "../components/ui/Switch";
 import { useAsync, useSubmit } from "../hooks";
+import { ROLE_RULE, byName, deactivateWarning, deactivatedNotice, roleChange } from "../utils/team";
 import EmployeeInvites, { InviteButton } from "./EmployeeInvites";
 import { JoinCodeCard, JoinRequests } from "./EmployeeJoinRequests";
 
 const MIN_PASSWORD = 8;
 
-function timeZoneOptions() {
-  return typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
-}
+// What a password the owner picks means for that person's direct messages.
+const OWN_PASSWORD_NOTE = "They will be asked to choose their own password before they can use direct messages.";
+// Said before the button, because it cannot be undone.
+const RESET_REMOVES_NOTE =
+  "Their earlier direct messages will be removed from their account for good. The other person keeps their copy.";
+const RESET_INSTEAD_NOTE =
+  "If they only forgot their password and have an email here, they can use \"Forgot your password?\" on the login page instead and keep their messages.";
 
 export default function EmployeesPage() {
   const { data: employees, setData, error } = useAsync(api, "/api/employees");
+  // The business, for the company's direct messages switch. Its time zone is set in Settings.
+  const { data: business } = useAsync(api, "/api/business");
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
 
@@ -33,7 +42,8 @@ export default function EmployeesPage() {
   }
 
   function add(created) {
-    setData((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+    // The same order the server lists them in, so nothing moves on the next reload.
+    setData((current) => byName([...current, created]));
   }
 
   async function createEmployee(body) {
@@ -73,7 +83,12 @@ export default function EmployeesPage() {
         {employees.length ? (
           <ul className="grid gap-4 lg:grid-cols-2">
             {employees.map((employee) => (
-              <EmployeeCard key={employee.id} employee={employee} onChange={replace} />
+              <EmployeeCard
+                key={employee.id}
+                employee={employee}
+                onChange={replace}
+                companyDirectMessages={business ? business.direct_messages !== false : null}
+              />
             ))}
           </ul>
         ) : (
@@ -87,7 +102,6 @@ export default function EmployeesPage() {
       </section>
       <JoinCodeCard />
       <EmployeeInvites inviting={inviting} setInviting={setInviting} />
-      <BusinessSettings />
       {adding && (
         <Modal title="Add an employee" onClose={() => setAdding(false)}>
           <CreateEmployeeForm onSubmit={createEmployee} onCancel={() => setAdding(false)} />
@@ -99,6 +113,10 @@ export default function EmployeesPage() {
 
 function CreateEmployeeForm({ onSubmit, onCancel }) {
   const { error, submitting, handleSubmit } = useSubmit(onSubmit, true);
+  const [manager, setManager] = useState(false);
+  // null: quoting follows the role (managers quote, employees do not) until the owner picks.
+  const [quoteChoice, setQuoteChoice] = useState(null);
+  const canQuote = quoteChoice ?? manager;
 
   function onSubmitForm(event) {
     const form = new FormData(event.target);
@@ -141,16 +159,21 @@ function CreateEmployeeForm({ onSubmit, onCancel }) {
       <Checkbox
         name="can_manage_clients"
         label="Manager"
-        description="Can view, add, and edit clients, book estimate visits, and see the team schedule. Never sees job prices."
+        description="Can view, add, and edit clients, book estimate visits, and see the team schedule. Never sees job prices. Managers can quote on site unless you untick it below."
+        checked={manager}
+        onChange={(event) => setManager(event.target.checked)}
       />
       <Checkbox
         name="can_quote"
         label="Can quote on site"
         description="Prices and sends the quote for estimate visits they go on (any visit, with client access)."
+        checked={canQuote}
+        onChange={(event) => setQuoteChoice(event.target.checked)}
       />
       <Alert tone="info">
         Share the username and temporary password with them. They can also log in with their email. They can change the password from Account.
         A calendar color is picked for them; you can change it after.
+        <span className="mt-1.5 block">{OWN_PASSWORD_NOTE}</span>
       </Alert>
       <ErrorMessage error={error} />
       <FormActions>
@@ -165,7 +188,15 @@ function CreateEmployeeForm({ onSubmit, onCancel }) {
   );
 }
 
-function EmployeeCard({ employee, onChange }) {
+// The note under the per-person direct messages switch.
+function directMessagesNote(employee, companyOn) {
+  if (companyOn === false) return "Direct messages are turned off for the whole company in Settings, so this has no effect now.";
+  if (employee.direct_messages === false) return "Off. They cannot send or get direct messages. Everyone and groups of three or more still work. A group with only two people in it counts as a direct message, so it stops too.";
+  if (employee.needs_own_password) return "On. They need to choose their own password before direct messages work for them.";
+  return "On. Their direct messages do not show in your account.";
+}
+
+function EmployeeCard({ employee, onChange, companyDirectMessages }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [resetting, setResetting] = useState(false);
@@ -177,8 +208,10 @@ function EmployeeCard({ employee, onChange }) {
     setError(null);
     setNotice(null);
     try {
-      onChange(await request());
-      if (message) setNotice(message);
+      const answer = await request();
+      onChange(answer);
+      // A message can depend on what the server said it did.
+      if (message) setNotice(typeof message === "function" ? message(answer) : message);
     } catch (err) {
       setError(err);
       throw err;
@@ -221,7 +254,10 @@ function EmployeeCard({ employee, onChange }) {
           variant="secondary"
           size="sm"
           disabled={busy}
-          onClick={() => patch({ can_manage_clients: !employee.can_manage_clients }).catch(() => {})}
+          onClick={() => {
+            const change = roleChange(employee);
+            patch(change.body, change.notice).catch(() => {});
+          }}
         >
           {employee.can_manage_clients ? "Make employee" : "Make manager"}
         </Button>
@@ -254,20 +290,35 @@ function EmployeeCard({ employee, onChange }) {
             Reset password
           </Button>
         )}
-        <Button
-          variant={employee.is_active ? "danger-outline" : "secondary"}
-          size="sm"
-          disabled={busy}
-          onClick={() =>
-            patch(
-              { is_active: !employee.is_active },
-              employee.is_active ? `${employee.name} was logged out and can no longer log in.` : null,
-            ).catch(() => {})
-          }
-        >
-          {employee.is_active ? "Deactivate" : "Reactivate"}
-        </Button>
+        {employee.is_active ? (
+          // Logs them out everywhere, so it asks first. The card shows any error itself.
+          <ConfirmButton
+            label="Deactivate"
+            confirmLabel={`Deactivate ${employee.name}`}
+            busyLabel="Deactivating…"
+            warning={deactivateWarning(employee.name, Boolean(employee.other_companies))}
+            variant="danger-outline"
+            className=""
+            disabled={busy}
+            row
+            onConfirm={() =>
+              patch({ is_active: false }, (answer) => deactivatedNotice(employee.name, answer, Boolean(employee.other_companies))).catch(() => {})
+            }
+          />
+        ) : (
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => patch({ is_active: true }).catch(() => {})}>
+            Reactivate
+          </Button>
+        )}
       </div>
+      <p className="text-xs text-muted">{ROLE_RULE}</p>
+      <Switch
+        label="Direct messages"
+        description={directMessagesNote(employee, companyDirectMessages)}
+        checked={employee.direct_messages !== false}
+        disabled={busy || companyDirectMessages === false}
+        onChange={(value) => patch({ direct_messages: value }).catch(() => {})}
+      />
       {renaming && (
         <NameForm
           person={employee}
@@ -346,6 +397,10 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
       onSubmit={(event) => handleSubmit(event, new FormData(event.target).get("password"))}
       className="flex flex-wrap items-end gap-2 rounded-lg bg-surface-2 p-3"
     >
+      <div role="note" className="w-full rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning-soft-fg">
+        <p className="font-medium">{RESET_REMOVES_NOTE}</p>
+        <p className="mt-1">{RESET_INSTEAD_NOTE}</p>
+      </div>
       <div className="min-w-48 flex-1">
         <Input
           label="New temporary password"
@@ -362,6 +417,7 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
       <Button type="submit" disabled={submitting}>
         Set password
       </Button>
+      <p className="w-full text-xs text-muted">{OWN_PASSWORD_NOTE}</p>
       <div className="w-full">
         <ErrorMessage error={error} />
       </div>
@@ -369,47 +425,3 @@ function ResetPasswordForm({ onSubmit, onCancel }) {
   );
 }
 
-function BusinessSettings() {
-  const { data: business, setData, error: loadError } = useAsync(api, "/api/business");
-  const [saved, setSaved] = useState(false);
-  const { error, submitting, handleSubmit } = useSubmit(async (body) => {
-    setSaved(false);
-    setData(await api("/api/business", { method: "PATCH", body }));
-    setSaved(true);
-  }, false);
-  const zones = timeZoneOptions();
-
-  if (loadError) return <ErrorMessage error={loadError} />;
-  if (!business) return null;
-
-  return (
-    <Card
-      title="Business time zone"
-      description="Job times are in this zone. Employee calendar feeds use it so jobs show at the right hour."
-    >
-      <form
-        onSubmit={(event) => handleSubmit(event, { timezone: new FormData(event.target).get("timezone") })}
-        className="flex flex-wrap items-end gap-3"
-      >
-        <div className="min-w-56 flex-1">
-          <Input
-            key={business.timezone}
-            label="Time zone"
-            name="timezone"
-            list="time-zones"
-            defaultValue={business.timezone}
-            required
-          />
-          <datalist id="time-zones">
-            {zones.map((zone) => <option key={zone} value={zone} />)}
-          </datalist>
-        </div>
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "Saving…" : "Save"}
-        </Button>
-      </form>
-      {saved && <Alert tone="success" className="mt-3">Saved.</Alert>}
-      <ErrorMessage error={error} className="mt-3" />
-    </Card>
-  );
-}

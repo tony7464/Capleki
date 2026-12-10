@@ -1,20 +1,20 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, fetchAll } from "../api";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { api } from "../api";
 import ConfirmDelete from "../components/ConfirmDelete";
 import CreateInvoiceButton from "../components/CreateInvoiceButton";
-import ErrorMessage from "../components/ErrorMessage";
 import JobForm from "../components/JobForm";
 import ChecklistCard from "../components/ChecklistCard";
 import MaterialsCard from "../components/MaterialsCard";
-import JobNotes from "../components/JobNotes";
 import JobPhotos from "../components/JobPhotos";
 import OnMyWayCard from "../components/OnMyWayCard";
 import JobTimeCard from "../components/time/JobTimeCard";
+import JobChatCard from "../chat/JobChatCard";
 import SeriesCard from "../components/SeriesCard";
 import SignatureCard from "../components/SignatureCard";
 import VisitCard from "../components/VisitCard";
 import Loading from "../components/Loading";
+import TryAgain from "../components/TryAgain";
 import { PersonChips } from "../components/ui/Avatar";
 import { Badge, InvoiceStatusBadge, PaidBadge, RepeatBadge, StatusBadge } from "../components/ui/Badge";
 import { ButtonLink } from "../components/ui/Button";
@@ -24,7 +24,9 @@ import { CalendarIcon, ClockIcon, DollarIcon, PhoneIcon } from "../components/ui
 import MapLink from "../components/MapLink";
 import { PageHeader } from "../components/ui/PageHeader";
 import { useAsync } from "../hooks";
+import { deleteJobCopy } from "../utils/deleteJob";
 import { DEFAULT_DURATION, formatDay, formatDuration, formatTimeRange } from "../utils/format";
+import { jobBack, jobFormKey } from "../utils/jobs";
 import { isEstimate } from "../utils/visits";
 
 // Bill the job, or open the invoice it already has. A paid job's invoice decides its paid flag.
@@ -56,10 +58,10 @@ function InvoiceCard({ job }) {
   );
 }
 
-// Where the visit is and how to reach the customer, for the owner planning or calling ahead.
+// Where the visit is and how to reach the client, for the owner planning or calling ahead.
 function CustomerCard({ job }) {
   return (
-    <Card title="Customer">
+    <Card title="Client">
       <div className="space-y-2 text-sm">
         <Link to={`/clients/${job.client_id}`} className="link font-medium">
           {job.client_name}
@@ -88,7 +90,10 @@ export default function JobDetail() {
 
 function JobDetailView({ id }) {
   const navigate = useNavigate();
-  const jobState = useAsync(api, `/api/jobs/${id}`);
+  const location = useLocation();
+  // Bumped by Try again, to ask for the job and the crew list again.
+  const [again, setAgain] = useState(0);
+  const jobState = useAsync(api, `/api/jobs/${id}`, again);
 
   // After a series change: reload this visit (the series may have updated it). Stopping a
   // series can remove this visit; then go back to the jobs list.
@@ -99,22 +104,21 @@ function JobDetailView({ id }) {
       if (stopped && err.status === 404) navigate("/jobs");
     }
   }
-  const clientsState = useAsync(fetchAll, "/api/clients");
-  const employeesState = useAsync(api, "/api/employees");
-  const error = jobState.error || clientsState.error || employeesState.error;
+  const employeesState = useAsync(api, "/api/employees", again);
+  const error = jobState.error || employeesState.error;
   const job = jobState.data;
-  const clients = clientsState.data;
   const employees = employeesState.data;
-  // Each card refreshes the other when it changes photos.
+  // The Photos card and the job chat each catch up when the other changes a photo; the
+  // chat also asks at once after anything else here writes a line into it.
   const [photosKey, setPhotosKey] = useState(0);
-  const [notesKey, setNotesKey] = useState(0);
-  const [photosEnabled, setPhotosEnabled] = useState(true);
+  const [chatKey, setChatKey] = useState(0);
 
   async function save(body) {
     jobState.setData(await api(`/api/jobs/${id}`, { method: "PATCH", body }));
   }
 
-  const back = { to: "/jobs", label: "Jobs" };
+  // Back goes where the person came from (the calendar, a client, the shopping list), or to Jobs.
+  const back = jobBack(location.state, { to: "/jobs", label: "Jobs" });
   if (error?.status === 404) {
     return (
       <>
@@ -123,11 +127,24 @@ function JobDetailView({ id }) {
       </>
     );
   }
-  if (error) return <ErrorMessage error={error} />;
-  if (!job || !clients || !employees) return <Loading />;
+  if (error) {
+    return (
+      <>
+        <PageHeader title="Job" back={back} />
+        <TryAgain
+          error={error}
+          onRetry={() => setAgain((count) => count + 1)}
+          retrying={jobState.retrying || employeesState.retrying}
+        />
+      </>
+    );
+  }
+  if (!job || !employees) return <Loading />;
   const crewKey = job.assignees.map((person) => person.id).join(",");
   const minutes = job.duration_minutes ?? DEFAULT_DURATION;
   const estimate = isEstimate(job);
+  // Saving the job can write a line into its chat (moved, crew changed, completed, cancelled).
+  const chatPoke = `${chatKey}-${job.status}-${job.date}-${job.time}-${crewKey}`;
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -176,8 +193,8 @@ function JobDetailView({ id }) {
         </div>
       </PageHeader>
       {estimate ? (
-        // An estimate visit: the customer and the visit's details and quote first, then what the
-        // crew found there (photos, materials, notes). The crew's tools sit beside.
+        // An estimate visit: the client and the visit's details and quote first, then what the
+        // crew found there (photos, materials, the job chat). The crew's tools sit beside.
         <div className="grid items-start gap-6 lg:grid-cols-5">
           <div className="space-y-6 lg:col-span-3">
             <CustomerCard job={job} />
@@ -186,19 +203,13 @@ function JobDetailView({ id }) {
               jobId={job.id}
               reloadKey={photosKey}
               defaultKind="before"
-              onChange={(_photos, enabled) => setPhotosEnabled(enabled)}
-              onPhotosChanged={() => setNotesKey((key) => key + 1)}
+              onPhotosChanged={() => setChatKey((key) => key + 1)}
             />
             <MaterialsCard key={`materials-${job.status}`} jobId={job.id} />
-            <JobNotes
-              jobId={job.id}
-              reloadKey={notesKey}
-              photosEnabled={photosEnabled}
-              onPhotosChanged={() => setPhotosKey((key) => key + 1)}
-            />
+            <JobChatCard jobId={job.id} pokeKey={chatPoke} onPhotosChanged={() => setPhotosKey((key) => key + 1)} />
           </div>
           <div className="space-y-6 lg:col-span-2">
-            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setNotesKey((key) => key + 1)} />
+            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setChatKey((key) => key + 1)} />
             <ChecklistCard key={`checklist-${job.service_type}`} jobId={job.id} hideEmpty />
             <JobTimeCard jobId={job.id} crew={job.assignees} reloadKey={`${job.status}-${minutes}`} />
           </div>
@@ -207,8 +218,7 @@ function JobDetailView({ id }) {
         <div className="grid items-start gap-6 lg:grid-cols-5">
           <Card title="Edit job" className="lg:col-span-3">
             <JobForm
-              key={`${job.id}-${job.status}-${job.paid}-${job.invoice?.status}-${job.date}-${job.time}-${minutes}-${crewKey}`}
-              clients={clients}
+              key={jobFormKey(job)}
               employees={employees}
               initial={job}
               onSubmit={save}
@@ -216,35 +226,25 @@ function JobDetailView({ id }) {
             />
           </Card>
           <div className="space-y-6 lg:col-span-2">
+            <CustomerCard job={job} />
             <InvoiceCard job={job} />
             <SeriesCard job={job} employees={employees} onChanged={seriesChanged} />
-            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setNotesKey((key) => key + 1)} />
+            <OnMyWayCard key={`on-my-way-${job.status}`} jobId={job.id} onSent={() => setChatKey((key) => key + 1)} />
             <ChecklistCard key={`checklist-${job.service_type}`} jobId={job.id} />
             <MaterialsCard key={`materials-${job.status}`} jobId={job.id} />
             <JobTimeCard jobId={job.id} crew={job.assignees} reloadKey={`${job.status}-${minutes}`} />
             <JobPhotos
               jobId={job.id}
               reloadKey={photosKey}
-              onChange={(_photos, enabled) => setPhotosEnabled(enabled)}
-              onPhotosChanged={() => setNotesKey((key) => key + 1)}
+              onPhotosChanged={() => setChatKey((key) => key + 1)}
             />
-            <SignatureCard jobId={job.id} onSigned={() => setNotesKey((key) => key + 1)} />
-            <JobNotes
-              jobId={job.id}
-              reloadKey={notesKey}
-              photosEnabled={photosEnabled}
-              onPhotosChanged={() => setPhotosKey((key) => key + 1)}
-            />
+            <SignatureCard jobId={job.id} onSigned={() => setChatKey((key) => key + 1)} />
+            <JobChatCard jobId={job.id} pokeKey={chatPoke} onPhotosChanged={() => setPhotosKey((key) => key + 1)} />
           </div>
         </div>
       )}
       <ConfirmDelete
-        label={estimate ? "Delete visit" : "Delete job"}
-        description={
-          estimate
-            ? "Removes this visit, its notes log, photos, and materials. Its quote stays as a draft. This cannot be undone."
-            : "Removes this job, its notes log, and its photos. This cannot be undone."
-        }
+        {...deleteJobCopy(job)}
         onConfirm={async () => {
           await api(`/api/jobs/${id}`, { method: "DELETE" });
           navigate("/jobs");

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api } from "../../api";
 import { useAuth } from "../../context/useAuth";
+import { useAsync } from "../../hooks";
 import { businessNow, wallDate } from "../../utils/time";
-import { toWallInput } from "../../utils/timeEntries";
+import { jobChoices, toWallInput, zoneHint } from "../../utils/timeEntries";
 import ConfirmButton from "../ConfirmButton";
 import ErrorMessage from "../ErrorMessage";
 import { FormActions, Input, Select, TextArea } from "../Field";
@@ -11,9 +12,17 @@ import { Modal } from "../ui/Modal";
 
 const MAX_NOTE = 500;
 
-// Add time for someone (entry is null: pass jobId and people), or fix an entry's times
-// and note. Times are wall-clock times in the business time zone. Owners only.
-// onSaved(entry) after a save; onDeleted(id) after a delete.
+// Stable, for useAsync when there is nothing to fetch.
+function nothing() {
+  return Promise.resolve(null);
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// Add time for someone (entry is null: pass people, and jobId when the job is known), or
+// fix an entry's times and note. With no entry and no jobId (Timesheets), the owner picks
+// the job from the ones on the clock-in day. Times are wall-clock times in the business
+// time zone. Owners only. onSaved(entry) after a save; onDeleted(id) after a delete.
 export default function EntryModal({ entry, jobId, people = [], onClose, onSaved, onDeleted }) {
   const { user } = useAuth();
   const zone = user.timezone;
@@ -31,6 +40,16 @@ export default function EntryModal({ entry, jobId, people = [], onClose, onSaved
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  // Adding time with no job given: the jobs on the day the work was done.
+  const pickJob = !entry && !jobId;
+  const day = values.clock_in.slice(0, 10);
+  const askJobs = pickJob && DAY.test(day);
+  const dayJobs = useAsync(askJobs ? api : nothing, askJobs ? `/api/schedule?start=${day}&end=${day}` : "");
+  const jobs = askJobs && dayJobs.current ? jobChoices(dayJobs.data, day) : [];
+  const [pickedJob, setPickedJob] = useState("");
+  // The job picked, while it is still one of that day's; otherwise the first one.
+  const chosenJob = jobs.some((job) => String(job.id) === pickedJob) ? Number(pickedJob) : jobs[0]?.id;
+  const jobsLoading = askJobs && !dayJobs.current && !dayJobs.error;
 
   function set(name) {
     return (event) => setValues((current) => ({ ...current, [name]: event.target.value }));
@@ -46,7 +65,7 @@ export default function EntryModal({ entry, jobId, people = [], onClose, onSaved
         ? await api(`/api/time_entries/${entry.id}`, { method: "PATCH", body })
         : await api("/api/time_entries", {
             method: "POST",
-            body: { ...body, user_id: Number(values.user_id), job_id: jobId },
+            body: { ...body, user_id: Number(values.user_id), job_id: jobId || chosenJob },
           });
       onSaved(saved);
       onClose();
@@ -99,6 +118,30 @@ export default function EntryModal({ entry, jobId, people = [], onClose, onSaved
             required
           />
         </div>
+        <p className="text-xs text-muted">{zoneHint(zone)}</p>
+        {pickJob && (
+          <div>
+            <Select
+              label="Job"
+              value={chosenJob ?? ""}
+              onChange={(event) => setPickedJob(event.target.value)}
+              error={first("job_id")}
+              disabled={!jobs.length}
+              required
+            >
+              {!jobs.length && <option value="">{jobsLoading ? "Loading jobs…" : "No jobs on that day"}</option>}
+              {jobs.map((job) => (
+                <option key={job.id} value={job.id}>
+                  {job.label}
+                </option>
+              ))}
+            </Select>
+            {!jobs.length && !jobsLoading && !dayJobs.error && (
+              <p className="mt-1.5 text-xs text-muted">Time goes on a job. Set Clock in to the day the job was on.</p>
+            )}
+            <ErrorMessage error={dayJobs.error} />
+          </div>
+        )}
         <TextArea
           label="Note"
           hint="Optional, such as why the time was changed."
@@ -112,7 +155,7 @@ export default function EntryModal({ entry, jobId, people = [], onClose, onSaved
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || (pickJob && !chosenJob)}>
             {saving ? "Saving…" : entry ? "Save changes" : "Add time"}
           </Button>
         </FormActions>

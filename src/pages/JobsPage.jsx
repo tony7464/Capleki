@@ -1,32 +1,58 @@
-import { useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { api, fetchAll } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
 import JobForm from "../components/JobForm";
 import JobList from "../components/JobList";
 import Loading from "../components/Loading";
 import Pagination from "../components/Pagination";
+import TryAgain from "../components/TryAgain";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { CartIcon, PlusIcon } from "../components/ui/Icons";
+import { Alert } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SearchInput } from "../components/ui/SearchInput";
+import { StatusFilter } from "../components/ui/StatusFilter";
 import { useAsync, usePaged } from "../hooks";
-import { STATUSES, statusLabel } from "../utils/format";
+import {
+  DEFAULT_WHEN,
+  JOB_STATUS_FILTERS,
+  WHEN_OPTIONS,
+  jobsEmptyNote,
+  jobsListFilter,
+  jobsOrderNote,
+  jobsQuery,
+  madeWithoutRepeat,
+  repeatFailedNote,
+  withParam,
+  withoutNewJob,
+} from "../utils/jobs";
 import { createJob as addJob } from "../utils/series";
 
+// Search a moment after typing stops, as on the other lists.
+const SEARCH_DELAY = 300;
+
 export default function JobsPage() {
-  // ?new=1 opens the new-job form; ?client=<id> also picks the client.
+  // ?new=1 opens the new-job form; ?client=<id> also picks the client, unless it is archived.
   const [searchParams, setSearchParams] = useSearchParams();
   const presetClient = searchParams.get("client");
   const [creating, setCreating] = useState(() => Boolean(presetClient || searchParams.get("new")));
-  const [status, setStatus] = useState("");
+  // The list opens on today's jobs and later; Past and All dates are one tap away.
+  const [when, setWhen] = useState(DEFAULT_WHEN);
   const [paid, setPaid] = useState("");
+  // ?status= and ?q= keep the status and search across reloads and Back (see jobsListFilter).
+  // search: what is in the box. q: what the list was last asked for.
+  const { status, q } = jobsListFilter(searchParams);
+  const [search, setSearch] = useState(q);
   const [actionError, setActionError] = useState(null);
+  // A job that was added but could not be set to repeat: { job, text }.
+  const [repeatProblem, setRepeatProblem] = useState(null);
+  const [again, setAgain] = useState(0);
   const [pending, setPending] = useState({});
   const pendingKeys = useRef(new Set());
-  const query = [status && `status=${status}`, paid && `paid=${paid}`].filter(Boolean).join("&");
-  const clientsState = useAsync(fetchAll, "/api/clients");
-  const employeesState = useAsync(api, "/api/employees");
+  const query = jobsQuery({ when, status, paid, q });
+  const employeesState = useAsync(api, "/api/employees", again);
   const jobsState = usePaged("/api/jobs", query);
 
   function pick(setter) {
@@ -36,15 +62,43 @@ export default function JobsPage() {
     };
   }
 
+  const { setPage } = jobsState;
+  useEffect(() => {
+    if (search.trim() === q) return undefined;
+    const id = setTimeout(() => {
+      setSearchParams(withParam(searchParams, "q", search.trim()), { replace: true });
+      setPage(1);
+    }, SEARCH_DELAY);
+    return () => clearTimeout(id);
+  }, [search, q, searchParams, setSearchParams, setPage]);
+
+  function setStatus(next) {
+    setSearchParams(withParam(searchParams, "status", next), { replace: true });
+  }
+
   function closeForm() {
     setCreating(false);
-    if (searchParams.size) setSearchParams({}, { replace: true });
+    // Only the form's own ?new and ?client go: the status and search stay.
+    if (searchParams.has("new") || searchParams.has("client")) setSearchParams(withoutNewJob(searchParams), { replace: true });
   }
 
   async function createJob(body) {
-    await addJob(body);
+    setRepeatProblem(null);
+    try {
+      await addJob(body);
+    } catch (err) {
+      const job = madeWithoutRepeat(err);
+      if (!job) throw err;
+      // The job is saved. Close the form so "Add job" cannot add it a second time.
+      setRepeatProblem({ job, text: repeatFailedNote(err) });
+    }
     jobsState.reset();
     closeForm();
+  }
+
+  function retry() {
+    setAgain((count) => count + 1);
+    jobsState.reload();
   }
 
   async function updateJob(id, patch) {
@@ -90,21 +144,18 @@ export default function JobsPage() {
     }
   }
 
-  const error = clientsState.error || employeesState.error || jobsState.error;
-  if (error) return <ErrorMessage error={error} />;
-  if (!clientsState.data || !employeesState.data || !jobsState.result) return <Loading />;
+  const error = employeesState.error || jobsState.error;
+  const ready = Boolean(employeesState.data && jobsState.result);
 
-  const statusOptions = [["", "All statuses"], ...STATUSES.map((item) => [item, statusLabel(item)])];
   const paidOptions = [["", "Paid and unpaid"], ["true", "Paid"], ["false", "Unpaid"]];
-  const total = jobsState.result.total;
-  // The client list leaves out archived clients, so a link for one opens a blank form.
-  const presetActive = presetClient && clientsState.data.some((client) => String(client.id) === presetClient);
+  const total = jobsState.result?.total;
+  const filtered = Boolean(status || paid || q);
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Jobs"
-        description="Every job in your business, soonest date first."
+        description={jobsOrderNote(when)}
         actions={
           <>
             <ButtonLink to="/shopping" variant="secondary">
@@ -118,37 +169,58 @@ export default function JobsPage() {
           </>
         }
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <Filter label="Status" value={status} onChange={pick(setStatus)} options={statusOptions} />
-        <Filter label="Paid" value={paid} onChange={pick(setPaid)} options={paidOptions} />
-        <span className="ml-auto text-sm text-muted">
-          {total} {total === 1 ? "job" : "jobs"}
-        </span>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <StatusFilter name="job-status" options={JOB_STATUS_FILTERS} value={status} onChange={pick(setStatus)} />
+        <SearchInput label="Search jobs" value={search} onChange={setSearch} placeholder="Search client, address, service, notes" />
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Filter label="When" value={when} onChange={pick(setWhen)} options={WHEN_OPTIONS} />
+        <Filter label="Paid" value={paid} onChange={pick(setPaid)} options={paidOptions} />
+        {ready && !error && (
+          <span className="ml-auto text-sm text-muted">
+            {total} {total === 1 ? "job" : "jobs"}
+          </span>
+        )}
+      </div>
+      {repeatProblem && (
+        <Alert tone="warning">
+          {repeatProblem.text}{" "}
+          <Link to={`/jobs/${repeatProblem.job.id}`} className="link">
+            Open the job
+          </Link>
+        </Alert>
+      )}
       <ErrorMessage error={actionError} />
-      <JobList
-        jobs={jobsState.result.items}
-        showClient
-        onUpdate={updateJob}
-        onDelete={deleteJob}
-        pending={pending}
-        empty={status || paid ? "No jobs match these filters." : "No jobs yet."}
-        emptyAction={
-          status || paid ? null : (
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon />
-              Schedule your first job
-            </Button>
-          )
-        }
-      />
-      <Pagination page={jobsState.result.page} pages={jobsState.result.pages} onPage={jobsState.setPage} />
-      {creating && (
+      {error ? (
+        <TryAgain error={error} onRetry={retry} retrying={employeesState.retrying || jobsState.retrying} />
+      ) : !ready ? (
+        <Loading />
+      ) : (
+        <>
+          <JobList
+            jobs={jobsState.result.items}
+            showClient
+            onUpdate={updateJob}
+            onDelete={deleteJob}
+            pending={pending}
+            empty={jobsEmptyNote(when, filtered)}
+            emptyAction={
+              filtered || when === "past" ? null : (
+                <Button onClick={() => setCreating(true)}>
+                  <PlusIcon />
+                  {when ? "New job" : "Schedule your first job"}
+                </Button>
+              )
+            }
+          />
+          <Pagination page={jobsState.result.page} pages={jobsState.result.pages} onPage={jobsState.setPage} />
+        </>
+      )}
+      {creating && employeesState.data && (
         <Modal title="New job" description="Times are in your business time zone." onClose={closeForm} size="lg">
           <JobForm
-            clients={clientsState.data}
             employees={employeesState.data}
-            initial={presetActive ? { client_id: presetClient } : null}
+            initial={presetClient ? { client_id: presetClient } : null}
             onSubmit={createJob}
             onCancel={closeForm}
             submitLabel="Add job"
@@ -163,7 +235,7 @@ function Filter({ label, value, onChange, options }) {
   return (
     <label>
       <span className="sr-only">{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className="field-sm h-9 pr-8">
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="field-sm h-9 pr-8 pointer-coarse:h-11">
         {options.map(([optionValue, optionLabel]) => (
           <option key={optionValue} value={optionValue}>{optionLabel}</option>
         ))}

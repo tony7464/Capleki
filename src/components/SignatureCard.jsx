@@ -8,6 +8,7 @@ import Loading from "./Loading";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Modal } from "./ui/Modal";
+import { formatDateTime } from "../utils/format";
 
 // The client's signature on a job. The crew hands the phone over; the client signs
 // with a finger and types their name. Signing again replaces it; the owner can delete it.
@@ -50,7 +51,7 @@ export default function SignatureCard({ jobId, onSigned }) {
             <span className="font-medium">{signature.signer_name}</span>
             <span className="text-muted">
               {" "}
-              · {new Date(signature.signed_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ·
+              · {formatDateTime(signature.signed_at)} ·
               taken by {signature.captured_by.name}
             </span>
           </p>

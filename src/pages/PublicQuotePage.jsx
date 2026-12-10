@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api";
-import { BusinessHeading, PublicShell, StatusCard } from "../components/PublicPage";
+import { Banner, BusinessHeading, CallBusiness, PublicShell, StatusCard } from "../components/PublicPage";
 import { QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import QuotePhotos from "../components/QuotePhotos";
 import { Button } from "../components/ui/Button";
@@ -9,44 +9,20 @@ import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon, InfoIcon, XIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
 import { cx } from "../components/ui/styles";
-import { formatMoney } from "../utils/format";
+import { formatMoney, sentence } from "../utils/format";
 import { MAX_DECLINE_REASON, formatDate, formatMoment } from "../utils/quotes";
+import { NO_CONNECTION } from "../utils/apiErrors";
 
 const FALLBACK_NAME = "Your quote";
-const FOOTER = "Quote by Crew Job Tracker";
+const FOOTER = "Quote by Capleki";
 
 function quotePath(token, action = "") {
   return `/api/public/quotes/${encodeURIComponent(token)}${action}`;
 }
 
-function sentence(text) {
-  return text.endsWith(".") ? text : `${text}.`;
-}
-
 export default function PublicQuotePage() {
   const { token } = useParams();
   return <PublicQuote key={token} token={token} />;
-}
-
-// A wide banner above the quote for every state where it cannot be answered.
-function Banner({ icon: Icon, tone, title, children }) {
-  const tones = {
-    success: "border-success/30 bg-success-soft text-success-soft-fg",
-    warning: "border-warning/30 bg-warning-soft text-warning-soft-fg",
-    neutral: "border-border bg-surface-2 text-fg",
-    info: "border-primary/25 bg-primary-soft text-primary-soft-fg",
-  };
-  return (
-    <div role="status" className={cx("mb-4 flex gap-3 rounded-2xl border p-4 sm:p-5", tones[tone])}>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface/70">
-        <Icon className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 text-sm">
-        <p className="text-base font-semibold">{title}</p>
-        <div className="mt-0.5 opacity-90">{children}</div>
-      </div>
-    </div>
-  );
 }
 
 function StateBanner({ quote }) {
@@ -66,6 +42,7 @@ function StateBanner({ quote }) {
           <p className="mb-1 whitespace-pre-wrap italic">“{quote.decline_reason}”</p>
         )}
         <p>Changed your mind? Contact {business} directly.</p>
+        <CallBusiness name={quote.business_name} phone={quote.business_phone} className="mt-2" />
       </Banner>
     );
   }
@@ -79,7 +56,8 @@ function StateBanner({ quote }) {
   if (quote.closed_reason === "expired") {
     return (
       <Banner icon={ClockIcon} tone="warning" title={`This quote expired on ${formatDate(quote.valid_until)}`}>
-        It can no longer be accepted. Contact {business} for an updated quote.
+        <p>It can no longer be accepted. Contact {business} for an updated quote.</p>
+        <CallBusiness name={quote.business_name} phone={quote.business_phone} className="mt-2" />
       </Banner>
     );
   }
@@ -207,7 +185,7 @@ function PublicQuote({ token }) {
     const name = quote?.business_name;
     document.title = name ? `${name} · Quote` : "Quote";
     return () => {
-      document.title = "Crew Job Tracker";
+      document.title = "Capleki";
     };
   }, [quote?.business_name]);
 
@@ -254,7 +232,7 @@ function PublicQuote({ token }) {
       } else if (err.status === 400) {
         setActionError(err.data?.errors?.reason?.[0] || err.message);
       } else {
-        setActionError(err.status ? err.message : "Could not reach the server. Check your connection and try again.");
+        setActionError(err.status ? err.message : NO_CONNECTION);
       }
     } finally {
       inFlight.current = false;

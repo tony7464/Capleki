@@ -2,20 +2,27 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import ConfirmButton from "../components/ConfirmButton";
+import CopyLink from "../components/CopyLink";
+import CardLoad from "../components/CardLoad";
 import ErrorMessage from "../components/ErrorMessage";
-import { FormActions, Input } from "../components/Field";
-import Loading from "../components/Loading";
+import { FormActions } from "../components/Field";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
-import { CheckIcon, CopyIcon, ExternalIcon, PlusIcon, XIcon } from "../components/ui/Icons";
+import { PlusIcon, XIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Switch } from "../components/ui/Switch";
-import { buttonClass } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
-import { useAsync } from "../hooks";
+import { useRetryAsync } from "../hooks";
+import { sameServices } from "../utils/settings";
+import SettingsBillingCard from "./SettingsBillingCard";
+import { BusinessNameCard, TimeZoneCard, YourDataCard } from "./SettingsBusinessCards";
+import SettingsChatCard from "./SettingsChatCard";
 import SettingsPaymentsCard from "./SettingsPaymentsCard";
 import SettingsQuickBooksCard from "./SettingsQuickBooksCard";
+import SettingsSupportCard from "./SettingsSupportCard";
+import SettingsTaxCard from "./SettingsTaxCard";
+import SettingsWebsiteDetailsCard from "./SettingsWebsiteDetailsCard";
 import SettingsChecklistsCard from "./SettingsChecklistsCard";
 import SettingsMessagesCard from "./SettingsMessagesCard";
 import SettingsRemindersCard from "./SettingsRemindersCard";
@@ -24,10 +31,7 @@ const PATH = "/api/business/request_form";
 // Same limits as the server.
 const MAX_SERVICES = 20;
 const MAX_SERVICE = 60;
-const MAX_BUSINESS_NAME = 80;
 const OTHER = "Other";
-
-const linkButton = buttonClass({ variant: "secondary", className: "w-full sm:w-auto" });
 
 // The services the editor starts with: the owner's own list, or the defaults without Other.
 function editableServices(settings) {
@@ -36,38 +40,9 @@ function editableServices(settings) {
 }
 
 function FormLink({ settings, onRegenerate }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(settings.url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard access can be blocked; the link is in the box to copy by hand.
-      setCopied(false);
-    }
-  }
-
   return (
     <div className="space-y-3">
-      <input
-        readOnly
-        value={settings.url}
-        aria-label="Request form link"
-        onFocus={(event) => event.target.select()}
-        className="field font-mono text-xs sm:text-xs"
-      />
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <button type="button" onClick={copy} className={linkButton}>
-          {copied ? <CheckIcon className="h-4 w-4 text-success" /> : <CopyIcon />}
-          {copied ? "Copied" : "Copy link"}
-        </button>
-        <a href={settings.url} target="_blank" rel="noopener noreferrer" className={linkButton}>
-          <ExternalIcon />
-          Open form
-        </a>
-      </div>
+      <CopyLink url={settings.url} label="Request form link" openLabel="Open form" />
       <ConfirmButton
         label="Make a new link"
         confirmLabel="Replace link"
@@ -110,7 +85,7 @@ function ServiceEditor({ services, onChange }) {
               type="button"
               onClick={() => onChange(services.filter((item) => item !== name))}
               aria-label={`Remove ${name}`}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-surface-3 hover:text-fg"
+              className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-surface-3 hover:text-fg"
             >
               <XIcon className="h-3.5 w-3.5" />
             </button>
@@ -154,18 +129,16 @@ function ServiceEditor({ services, onChange }) {
   );
 }
 
+// The services clients pick from on the request form. The business name has its own card.
 function FormDetails({ settings, onSave }) {
-  const [name, setName] = useState(settings.business_name || "");
   const [services, setServices] = useState(() => editableServices(settings));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
 
-  const original = editableServices(settings);
-  const changed =
-    name.trim() !== (settings.business_name || "") ||
-    services.length !== original.length ||
-    services.some((item, index) => item !== original[index]);
+  // Only a list that really changed is sent: sending the default list back would make it a
+  // custom list, which would then miss any change to the defaults.
+  const changed = !sameServices(services, editableServices(settings));
 
   async function save(body) {
     setSaving(true);
@@ -173,7 +146,6 @@ function FormDetails({ settings, onSave }) {
     setSaved(false);
     try {
       const next = await onSave(body);
-      setName(next.business_name || "");
       setServices(editableServices(next));
       setSaved(true);
     } catch (err) {
@@ -187,20 +159,10 @@ function FormDetails({ settings, onSave }) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        save({ business_name: name.trim() || null, service_types: services });
+        if (changed) save({ service_types: services });
       }}
       className="space-y-5"
     >
-      <Input
-        label="Business name"
-        value={name}
-        onChange={(event) => {
-          setName(event.target.value);
-          setSaved(false);
-        }}
-        maxLength={MAX_BUSINESS_NAME}
-        hint="Shown at the top of the form. Without one, the form says “Request a service”."
-      />
       <ServiceEditor
         services={services}
         onChange={(next) => {
@@ -215,11 +177,7 @@ function FormDetails({ settings, onSave }) {
       {saved && !changed && <Alert tone="success">Saved.</Alert>}
       <FormActions>
         {!settings.uses_default_service_types && (
-          <Button
-            variant="ghost"
-            disabled={saving}
-            onClick={() => save({ business_name: name.trim() || null, service_types: [] })}
-          >
+          <Button variant="ghost" disabled={saving} onClick={() => save({ service_types: [] })}>
             Use the default services
           </Button>
         )}
@@ -234,17 +192,12 @@ function FormDetails({ settings, onSave }) {
   );
 }
 
-function RequestFormCard() {
+// form: /api/business/request_form, loaded once by the page (useRetryAsync). patch: saves to it.
+function RequestFormCard({ form, patch }) {
   const { user } = useAuth();
-  const { data: settings, setData, error: loadError } = useAsync(api, PATH);
+  const { data: settings, setData } = form;
   const [toggleError, setToggleError] = useState(null);
   const [toggling, setToggling] = useState(false);
-
-  async function patch(body) {
-    const next = await api(PATH, { method: "PATCH", body });
-    setData(next);
-    return next;
-  }
 
   async function toggle(enabled) {
     setToggling(true);
@@ -258,12 +211,9 @@ function RequestFormCard() {
     }
   }
 
-  if (loadError) return <ErrorMessage error={loadError} />;
-  if (!settings) return <Loading variant="list" label="Loading the request form…" />;
-
   return (
     <div className="space-y-6">
-      {!user.email && (
+      {settings && !user.email && (
         <Alert tone="warning" title="No email for new requests">
           Add your email on the <Link to="/account" className="link">Account</Link> page to get an email for each new
           request.
@@ -273,49 +223,77 @@ function RequestFormCard() {
         title="Request form"
         description="A public page where clients ask for work, with photos. No account needed. New requests show up in Requests."
       >
-        <div className="space-y-5">
-          <Switch
-            label="Accepting requests"
-            description={
-              settings.enabled
-                ? "The form is open."
-                : "The form is off. The link shows “not accepting requests right now”."
-            }
-            checked={settings.enabled}
-            onChange={toggle}
-            disabled={toggling}
-          />
-          <ErrorMessage error={toggleError} />
-          <div className="border-t border-border pt-5">
-            <p className="mb-1.5 text-sm font-medium text-fg">Form link</p>
-            <p className="mb-3 text-xs text-muted">
-              Share it on your website, in your email signature, or by text.
-            </p>
-            <FormLink
-              settings={settings}
-              onRegenerate={async () => setData(await api(`${PATH}/regenerate`, { method: "POST" }))}
+        {!settings ? (
+          <CardLoad load={form} label="Loading the request form…" />
+        ) : (
+          <div className="space-y-5">
+            <Switch
+              label="Accepting requests"
+              description={
+                settings.enabled
+                  ? "The form is open."
+                  : "The form is off. The link shows “not accepting requests right now”."
+              }
+              checked={settings.enabled}
+              onChange={toggle}
+              disabled={toggling}
             />
+            <ErrorMessage error={toggleError} />
+            <div className="border-t border-border pt-5">
+              <p className="mb-1.5 text-sm font-medium text-fg">Form link</p>
+              <p className="mb-3 text-xs text-muted">
+                Share it on your website, in your email signature, or by text.
+              </p>
+              <FormLink
+                settings={settings}
+                onRegenerate={async () => setData(await api(`${PATH}/regenerate`, { method: "POST" }))}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </Card>
-      <Card title="What the form shows">
-        <FormDetails settings={settings} onSave={patch} />
-      </Card>
+      {settings && (
+        <Card title="Services on the form">
+          <FormDetails settings={settings} onSave={patch} />
+        </Card>
+      )}
     </div>
   );
 }
 
 export default function SettingsPage() {
+  // Loaded once here and shared, so the cards that need them do not each ask again.
+  const form = useRetryAsync(api, PATH);
+  const business = useRetryAsync(api, "/api/business");
+  const setForm = form.setData;
+
+  async function patchForm(body) {
+    const next = await api(PATH, { method: "PATCH", body });
+    setForm(next);
+    return next;
+  }
+
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Settings" description="Your business's request form, job checklists, customer messages, reminders, and payments." />
+      <PageHeader
+        title="Settings"
+        description="Your business name and time zone, business details for your website, request form, job checklists, client messages, team chat, reminders, sales tax, your plan, payments, your data, and support access."
+      />
       <div className="space-y-6">
-        <RequestFormCard />
-        <SettingsChecklistsCard />
-        <SettingsMessagesCard />
-        <SettingsRemindersCard />
+        <BusinessNameCard form={form} onSave={patchForm} />
+        <TimeZoneCard business={business} />
+        <SettingsWebsiteDetailsCard business={business} />
+        <RequestFormCard form={form} patch={patchForm} />
+        <SettingsChecklistsCard offered={form.data?.offered_service_types} />
+        <SettingsMessagesCard business={business} />
+        <SettingsChatCard business={business} />
+        <SettingsRemindersCard business={business} />
+        <SettingsTaxCard />
+        <SettingsBillingCard />
         <SettingsPaymentsCard />
         <SettingsQuickBooksCard />
+        <YourDataCard />
+        <SettingsSupportCard />
       </div>
     </div>
   );

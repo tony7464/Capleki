@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import ClientForm from "../components/ClientForm";
 import ConfirmDelete from "../components/ConfirmDelete";
@@ -7,7 +7,7 @@ import ErrorMessage from "../components/ErrorMessage";
 import JobList from "../components/JobList";
 import Loading from "../components/Loading";
 import MapLink from "../components/MapLink";
-import { Badge } from "../components/ui/Badge";
+import { Badge, InvoiceStatusBadge, QuoteStatusBadge, RequestStatusBadge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert, EmptyState } from "../components/ui/Feedback";
@@ -15,7 +15,11 @@ import { CalendarIcon, DollarIcon, MailIcon, MapPinIcon, PhoneIcon, PlusIcon } f
 import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
 import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
+import { formatDate, formatMoney } from "../utils/format";
+import { backState } from "../utils/jobs";
+import { formatReceived } from "../utils/requests";
 import { isOwner } from "../utils/roles";
+import { consentSummary } from "../utils/smsConsent";
 
 export default function ClientDetail() {
   const { id } = useParams();
@@ -106,6 +110,62 @@ function ArchiveCard({ client, onArchive }) {
   );
 }
 
+// One short list on the client's page: a title, then rows that each open their page.
+function PaperList({ title, rows, empty }) {
+  return (
+    <Card title={title}>
+      {rows.length ? (
+        <ul className="divide-y divide-border">
+          {rows.map((row) => (
+            <li key={row.key} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+              <div className="min-w-0 text-sm">
+                <Link to={row.to} className="link block truncate font-medium">{row.title}</Link>
+                <span className="text-xs text-subtle">{row.detail}</span>
+              </div>
+              {row.badge}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">{empty}</p>
+      )}
+    </Card>
+  );
+}
+
+// The requests the client sent (everyone who can open the client), and their quotes and
+// invoices (the owner only: the API sends them to no one else).
+function ClientPaperwork({ client, owner, timeZone }) {
+  const requests = (client.requests || []).map((sent) => ({
+    key: sent.id,
+    to: `/requests/${sent.id}`,
+    title: sent.service_type,
+    detail: `Received ${formatReceived(sent.created_at, timeZone)}`,
+    badge: <RequestStatusBadge status={sent.status} />,
+  }));
+  const quotes = (client.quotes || []).map((quote) => ({
+    key: quote.id,
+    to: `/quotes/${quote.id}`,
+    title: quote.title,
+    detail: `Quote #${quote.id} · ${formatMoney(quote.total_cents)}`,
+    badge: <QuoteStatusBadge quote={quote} />,
+  }));
+  const invoices = (client.invoices || []).map((invoice) => ({
+    key: invoice.id,
+    to: `/invoices/${invoice.id}`,
+    title: invoice.title,
+    detail: `${invoice.label} · ${formatMoney(invoice.total_cents)}`,
+    badge: <InvoiceStatusBadge invoice={invoice} />,
+  }));
+  return (
+    <div className={owner ? "grid gap-6 lg:grid-cols-3" : "grid gap-6"}>
+      <PaperList title="Requests" rows={requests} empty="No requests from this client." />
+      {owner && <PaperList title="Quotes" rows={quotes} empty="No quotes for this client yet." />}
+      {owner && <PaperList title="Invoices" rows={invoices} empty="No invoices for this client yet." />}
+    </div>
+  );
+}
+
 function ClientDetailView({ id }) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -129,7 +189,7 @@ function ClientDetailView({ id }) {
   }
   if (error) return <ErrorMessage error={error} />;
   if (!client) return <Loading />;
-  const archivedOn = client.archived_at ? new Date(client.archived_at).toLocaleDateString() : null;
+  const archivedOn = client.archived_at ? formatDate(client.archived_at) : null;
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -184,7 +244,10 @@ function ClientDetailView({ id }) {
             </Detail>
             <Detail icon={PhoneIcon} label="Phone">
               {client.phone ? (
-                <a href={`tel:${client.phone}`} className="link">{client.phone}</a>
+                <>
+                  <a href={`tel:${client.phone}`} className="link">{client.phone}</a>
+                  <span className="mt-0.5 block text-xs text-muted">{consentSummary(client)}</span>
+                </>
               ) : (
                 <span className="text-muted">No phone</span>
               )}
@@ -209,11 +272,16 @@ function ClientDetailView({ id }) {
       <section>
         <SectionHeader title={owner ? "Job history" : "Your jobs here"} />
         {owner ? (
-          <JobList jobs={client.jobs} empty="No jobs for this client yet." />
+          <JobList jobs={client.jobs} linkState={backState(`/clients/${client.id}`, client.name)} empty="No jobs for this client yet." />
         ) : (
-          <JobList jobs={client.jobs} linkBase="/my-jobs" showMoney={false} empty="No jobs assigned to you here." />
+          <JobList
+            jobs={client.jobs}
+            linkBase="/my-jobs"
+            linkState={backState(`/clients/${client.id}`, client.name)}
+            showMoney={false} empty="No jobs assigned to you here." />
         )}
       </section>
+      <ClientPaperwork client={client} owner={owner} timeZone={user.timezone} />
       <ArchiveCard client={client} onArchive={(archived) => save({ archived })} />
       {owner && (
         <ConfirmDelete

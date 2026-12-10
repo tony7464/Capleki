@@ -9,6 +9,8 @@ import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/Feedback";
 import { BriefcaseIcon, DollarIcon, SearchIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SearchInput } from "../components/ui/SearchInput";
+import { StatusFilter } from "../components/ui/StatusFilter";
 import { usePaged } from "../hooks";
 import { formatMoney, statusLabel } from "../utils/format";
 import { INVOICE_STATUSES } from "../utils/invoices";
@@ -41,7 +43,7 @@ const COLUMNS = [
   { key: "number", header: "Invoice", cell: (invoice) => <InvoiceNumber invoice={invoice} /> },
   {
     key: "customer",
-    header: "Customer",
+    header: "Client",
     cell: (invoice) => <span className="text-fg [overflow-wrap:anywhere]">{invoice.customer_name}</span>,
   },
   { key: "status", header: "Status", cell: (invoice) => <InvoiceStatusBadge invoice={invoice} /> },
@@ -84,33 +86,6 @@ function MobileCard({ invoice }) {
   );
 }
 
-function StatusFilter({ value, onChange }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Status"
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-      data-noswipe
-    >
-      {FILTERS.map(([status, label]) => (
-        <label
-          key={status || "all"}
-          className="shrink-0 cursor-pointer rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
-        >
-          <input
-            type="radio"
-            name="invoice-status"
-            value={status}
-            checked={value === status}
-            onChange={() => onChange(status)}
-            className="sr-only"
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 export default function InvoicesPage() {
   // ?status= (or attention) and ?q= keep the filter across reloads and shared links.
@@ -157,19 +132,8 @@ export default function InvoicesPage() {
         }
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <StatusFilter value={status} onChange={setStatus} />
-        <label className="relative block md:w-72 lg:shrink-0">
-          <span className="sr-only">Search invoices</span>
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search number, name, email, title"
-            maxLength={100}
-            className="field pl-9"
-          />
-        </label>
+        <StatusFilter name="invoice-status" options={FILTERS} value={status} onChange={setStatus} />
+        <SearchInput label="Search invoices" value={search} onChange={setSearch} placeholder="Search number, name, email, title" className="md:w-72 lg:shrink-0" />
       </div>
       {error ? (
         <ErrorMessage error={error} />
@@ -194,7 +158,7 @@ export default function InvoicesPage() {
         <EmptyState
           icon={DollarIcon}
           title="No invoices yet"
-          description="Bill finished work: open a job, or an accepted quote, and choose Create invoice. The client gets a link to pay online."
+          description="Bill finished work: open a job, or an accepted quote, and choose Create invoice. The client gets a link to the invoice, and can pay online once Stripe is connected in Settings."
           action={
             <ButtonLink to="/jobs" variant="secondary">
               <BriefcaseIcon />

@@ -3,7 +3,8 @@ import ErrorMessage from "./ErrorMessage";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 
-// A "danger zone" card with a two-step delete.
+// A "danger zone" card with a two-step delete. Every delete in the app asks the same way:
+// Cancel first, then a solid red button that names the thing ("Delete job").
 export default function ConfirmDelete({ label, description, onConfirm }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -33,7 +34,7 @@ export default function ConfirmDelete({ label, description, onConfirm }) {
               Cancel
             </Button>
             <Button variant="danger" onClick={confirm} disabled={deleting}>
-              {deleting ? "Deleting…" : "Confirm delete"}
+              {deleting ? "Deleting…" : label}
             </Button>
           </div>
         ) : (

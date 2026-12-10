@@ -6,12 +6,15 @@
 // - total = subtotal + tax
 // BigInt keeps the products exact even near the limits.
 
+import { normalizePhone } from "./smsConsent.js";
+
 export const QUOTE_STATUSES = ["draft", "sent", "accepted", "declined"];
 
 // Same limits as the server.
 export const MAX_ITEMS = 50;
 export const MAX_TITLE = 120;
-export const MAX_DESCRIPTION = 200;
+// Room for a service's scope and exclusions under its name; most lines are a few words.
+export const MAX_DESCRIPTION = 2000;
 export const MAX_NOTES = 2000;
 export const MAX_DECLINE_REASON = 500;
 const MAX_QUANTITY = 999_999; // 9,999.99 in hundredths
@@ -25,10 +28,24 @@ export function blankItem() {
   return { key: `new-${nextKey}`, description: "", quantity: "1", unit_price: "" };
 }
 
+// A price book item's name and detail as a line's description. A short detail follows the
+// name on the same line; a long one (scope, exclusions) goes on its own lines under it.
+export function lineDescription(item) {
+  const detail = (item.description || "").trim();
+  if (!detail) return String(item.name).slice(0, MAX_DESCRIPTION);
+  const separator = detail.includes("\n") || detail.length > 80 ? "\n" : " - ";
+  return `${item.name}${separator}${detail}`.slice(0, MAX_DESCRIPTION);
+}
+
+// A line's description as [its first line, everything under it].
+export function splitDescription(text) {
+  const [first, ...rest] = String(text || "").split("\n");
+  return [first, rest.join("\n").trim()];
+}
+
 // A price book item as a new editor line: its name (and detail) and price, quantity 1.
 export function priceBookLine(item) {
-  const description = [item.name, item.description].filter(Boolean).join(" - ").slice(0, MAX_DESCRIPTION);
-  return { ...blankItem(), description, unit_price: item.unit_price };
+  return { ...blankItem(), description: lineDescription(item), unit_price: item.unit_price };
 }
 
 // A line nobody has typed in yet.
@@ -176,4 +193,72 @@ export function itemErrorsFrom(error) {
       ),
     ]),
   );
+}
+
+// "Save and send" on a draft quote or invoice. save() runs only when there are unsaved
+// edits; send() runs after it. Returns { saved, sent, sendError }:
+// - sent: what send() answered. The page shows it once, when everything is done.
+// - sendError: the save worked but the send did not. The page keeps the saved draft
+//   (saved) and says so at page level, so the owner knows it was not sent.
+// A failed save, or a failed send with nothing saved first, is thrown for the form to show.
+// The page must not redraw the draft between the two steps: that would put the Send
+// button back while the send is still going, and a second tap would send twice.
+export async function saveThenSend({ dirty, save, send }) {
+  const saved = dirty ? await save() : null;
+  try {
+    return { saved, sent: await send(), sendError: null };
+  } catch (error) {
+    if (!saved) throw error;
+    return { saved, sent: null, sendError: error };
+  }
+}
+
+// --- Words and rules shared by the owner's quote page and the visit page ----------------
+
+// Asked before a sent quote goes back to draft, on both pages: the client's link stops
+// working, so it is never one tap.
+export const REVISE_WARNING =
+  "The link stops working until you send the quote again, so the client cannot accept it while you edit.";
+// Shown once the quote is a draft again.
+export const REVISED_NOTICE = "Moved back to draft. The link works again once you send it.";
+
+// Whether "Send it again" is offered on a sent quote: sending emails the link and also
+// texts it, so an email or a phone number that can get texts is enough. Whether the text
+// really goes (they agreed to texts, the day's limit) is the server's call, and the page
+// says what happened after.
+export function canSendAgain(quote) {
+  if (!quote || quote.closed_reason) return false;
+  return Boolean(quote.customer_email) || normalizePhone(quote.customer_phone) !== null;
+}
+
+// The line under "Send it again": what it really does for this quote. With no email on
+// file nothing is emailed, so it does not say so.
+export function sendAgainHint(quote) {
+  return quote.customer_email
+    ? "Send it again emails the link, and texts it too if they agreed to job texts."
+    : "Send it again texts the link if they agreed to job texts. There is no email on this quote.";
+}
+
+// What a new quote starts with, from the client or request it is made for. The phone
+// number comes along so the link can be texted (the server copies the same fields).
+// A client's number is free text ("call after 5"): one the quote would refuse (the rule
+// of phoneLooksValid in utils/requests.js) is left out, as the server does.
+export function newQuoteStart(kind, source) {
+  const phone = (source.phone || "").trim();
+  const digits = phone.replace(/\D/g, "").length;
+  const usable = phone.length <= 40 && /^\+?[0-9().\-\s]{7,30}$/.test(phone) && digits >= 7 && digits <= 15;
+  return {
+    title: kind === "request" ? source.service_type : "",
+    customer_name: source.name,
+    customer_email: source.email,
+    customer_phone: usable ? phone : "",
+    customer_address: source.address,
+  };
+}
+
+// After "Someone else changed this quote": what the visit page's editor starts again
+// from. The server sends the quote as it is now with the refusal, so nothing is fetched
+// and the next save carries the right version. null when the refusal has no quote.
+export function quoteFromConflict(error) {
+  return error?.status === 409 && error.data?.quote ? error.data.quote : null;
 }

@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
-import Loading from "../components/Loading";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
 import { CheckIcon, XIcon } from "../components/ui/Icons";
-import { useAsync } from "../hooks";
+import { useAuth } from "../context/useAuth";
+import { usePageRestored, useRetryAsync, useScrollToCard } from "../hooks";
+import { inSupportView } from "../utils/roles";
+import { PAYMENT_STATUS as STATUS } from "../utils/settings";
+import { formatDateTime } from "../utils/format";
 
 const PATH = "/api/business/stripe";
-
-const STATUS = {
-  not_connected: { tone: "neutral", label: "Not connected" },
-  onboarding_incomplete: { tone: "warning", label: "Onboarding incomplete" },
-  charges_enabled: { tone: "primary", label: "Charges enabled" },
-  payouts_enabled: { tone: "success", label: "Payouts enabled" },
-};
+const TITLE = "Payments";
+const DESCRIPTION =
+  "Clients pay your invoices by card, straight into your own Stripe account. Stripe holds your bank details and pays out to you.";
 
 // Where Stripe's return and refresh links send the owner back to, as ?stripe=…
 const RETURN_MESSAGES = {
@@ -28,12 +28,12 @@ const RETURN_MESSAGES = {
   linked: ["success", "Your Stripe account is linked. The status below is what Stripe reports now."],
   link_cancelled: ["info", "Linking was cancelled. Nothing changed."],
   link_error: ["danger", "Your Stripe account could not be linked. Start again from this page."],
-  link_in_use: ["danger", "That Stripe account is already linked to another business on Crew Job Tracker."],
+  link_in_use: ["danger", "That Stripe account is already linked to another business on Capleki."],
 };
 
 function formatChecked(iso) {
   if (!iso) return null;
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(iso);
 }
 
 function Check({ done, children }) {
@@ -70,7 +70,7 @@ function hint(stripe) {
   }
   if (stripe.status === "onboarding_incomplete") {
     return stripe.details_submitted
-      ? "Your details are in. Stripe is reviewing them, or needs a little more. Continue onboarding to check."
+      ? "Your details are in. Stripe is reviewing them, or needs a little more. Finish setting up to check."
       : "Finish Stripe's form to turn on payments.";
   }
   if (stripe.status === "charges_enabled") return "You can take payments. Stripe has not turned on payouts yet.";
@@ -79,13 +79,22 @@ function hint(stripe) {
 }
 
 export default function SettingsPaymentsCard() {
-  const { data: stripe, setData, error: loadError } = useAsync(api, PATH);
+  const load = useRetryAsync(api, PATH);
+  const { data: stripe, setData } = load;
+  // Support looking at the account cannot change anything, so Stripe is not asked on load
+  // and the buttons are off.
+  const { user } = useAuth();
+  const lookOnly = inSupportView(user);
+  // Back from Stripe (?stripe=…): bring this card into view once it has loaded.
+  useScrollToCard("payments", Boolean(stripe));
   const [searchParams, setSearchParams] = useSearchParams();
   const [returned] = useState(() => searchParams.get("stripe"));
   const [connecting, setConnecting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const refreshedOnLoad = useRef(false);
+  // Back from Stripe with the Back button: the Connect button works again.
+  usePageRestored(() => setConnecting(false));
 
   // Drop ?stripe=… from the address so a reload does not show the message again.
   useEffect(() => {
@@ -112,7 +121,7 @@ export default function SettingsPaymentsCard() {
   // The page shows the saved status right away, then asks Stripe for the latest
   // once. Coming back from Stripe already refreshed on the server.
   const autoRefresh = Boolean(
-    stripe?.configured && stripe?.account_usable && !["returned", "linked"].includes(returned),
+    !lookOnly && stripe?.configured && stripe?.account_usable && !["returned", "linked"].includes(returned),
   );
   const [autoDone, setAutoDone] = useState(false);
   useEffect(() => {
@@ -159,8 +168,13 @@ export default function SettingsPaymentsCard() {
     setData(await api(PATH));
   }
 
-  if (loadError) return <ErrorMessage error={loadError} />;
-  if (!stripe) return <Loading variant="list" label="Loading payments…" />;
+  if (!stripe) {
+    return (
+      <Card id="payments" className="scroll-mt-20" title={TITLE} description={DESCRIPTION}>
+        <CardLoad load={load} label="Loading payments…" />
+      </Card>
+    );
+  }
 
   // An account saved in another mode (say test, now that payments are live) does not count.
   const usable = stripe.connected && stripe.account_usable;
@@ -180,16 +194,13 @@ export default function SettingsPaymentsCard() {
     ));
 
   return (
-    <Card
-      title="Payments"
-      description="Clients pay your invoices by card, straight into your own Stripe account. Stripe holds your bank details and pays out to you."
-      actions={modeBadge}
-    >
+    <Card id="payments" className="scroll-mt-20" title={TITLE} description={DESCRIPTION} actions={modeBadge}>
       <div className="space-y-5">
         {returnMessage && <Alert tone={returnMessage[0]}>{returnMessage[1]}</Alert>}
+        {lookOnly && <p className="text-sm text-muted">Support view: payments can be read here, not changed.</p>}
 
         {!stripe.configured && (
-          <Alert tone={/live/i.test(stripe.message || "") ? "danger" : "info"} title="Stripe not configured">
+          <Alert tone={stripe.refused ? "danger" : "info"} title="Card payments are not available yet">
             {stripe.message}
           </Alert>
         )}
@@ -202,20 +213,26 @@ export default function SettingsPaymentsCard() {
           </Alert>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="space-y-2">
           <Badge tone={status.tone}>{status.label}</Badge>
+          {/* Stripe's own id for the account, for when Stripe support asks for it. */}
           {stripe.account_id && (
-            <span className="min-w-0 break-all font-mono text-xs text-muted">{stripe.account_id}</span>
+            <details className="text-xs text-muted">
+              <summary className="tap-target cursor-pointer py-1">Details</summary>
+              <p className="break-all">
+                Stripe account <span className="font-mono">{stripe.account_id}</span>
+              </p>
+            </details>
           )}
         </div>
 
         {usable && (
           <>
-            {linked && <p className="text-sm">Your own Stripe account is linked to Crew Job Tracker.</p>}
+            {linked && <p className="text-sm">Your own Stripe account is linked to Capleki.</p>}
             <ul className="space-y-1.5" aria-label="Stripe account status">
-              <Check done={stripe.details_submitted}>Details submitted</Check>
-              <Check done={stripe.charges_enabled}>Charges enabled</Check>
-              <Check done={stripe.payouts_enabled}>Payouts enabled</Check>
+              <Check done={stripe.details_submitted}>Your details sent to Stripe</Check>
+              <Check done={stripe.charges_enabled}>Clients can pay by card</Check>
+              <Check done={stripe.payouts_enabled}>Stripe pays out to your bank</Check>
             </ul>
             {hint(stripe) && <p className="text-sm text-muted">{hint(stripe)}</p>}
             <p className="text-xs text-muted">
@@ -233,17 +250,17 @@ export default function SettingsPaymentsCard() {
         {stripe.configured && !usable && (
           <div className="space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button onClick={connect} disabled={connecting} className="w-full sm:w-auto">
+              <Button onClick={connect} disabled={connecting || lookOnly} className="w-full sm:w-auto">
                 {connecting ? "Opening Stripe…" : "Create a Stripe account"}
               </Button>
               {stripe.link_available && (
-                <Button variant="secondary" onClick={link} disabled={connecting} className="w-full sm:w-auto">
+                <Button variant="secondary" onClick={link} disabled={connecting || lookOnly} className="w-full sm:w-auto">
                   I already have a Stripe account
                 </Button>
               )}
             </div>
             <p className="text-xs text-muted">
-              Either way the money goes to your Stripe account and your bank. Crew Job Tracker never holds it and takes no fee.
+              Either way the money goes to your Stripe account and your bank. Capleki never holds it and takes no fee.
             </p>
           </div>
         )}
@@ -251,11 +268,11 @@ export default function SettingsPaymentsCard() {
         {stripe.configured && usable && (
           <div className="flex flex-col gap-2 sm:flex-row">
             {!linked && stripe.status !== "payouts_enabled" && (
-              <Button onClick={connect} disabled={connecting} className="w-full sm:w-auto">
-                {connecting ? "Opening Stripe…" : "Continue onboarding"}
+              <Button onClick={connect} disabled={connecting || lookOnly} className="w-full sm:w-auto">
+                {connecting ? "Opening Stripe…" : "Finish setting up"}
               </Button>
             )}
-            <Button variant="secondary" onClick={refresh} disabled={checking} className="w-full sm:w-auto">
+            <Button variant="secondary" onClick={refresh} disabled={checking || lookOnly} className="w-full sm:w-auto">
               {checking ? "Refreshing…" : "Refresh status"}
             </Button>
           </div>
@@ -267,9 +284,10 @@ export default function SettingsPaymentsCard() {
               label="Disconnect Stripe"
               confirmLabel="Disconnect"
               busyLabel="Disconnecting…"
+              disabled={lookOnly}
               warning={
                 stripe.account_source === "linked"
-                  ? "Crew Job Tracker is unlinked from your Stripe account. The account and its money stay yours; clients cannot pay online until you connect again."
+                  ? "Capleki is unlinked from your Stripe account. The account and its money stay yours; clients cannot pay online until you connect again."
                   : "This app forgets the Stripe account. The account itself stays in Stripe, and connecting again makes a new one."
               }
               onConfirm={disconnect}

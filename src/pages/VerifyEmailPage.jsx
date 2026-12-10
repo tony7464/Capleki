@@ -7,9 +7,10 @@ import { ButtonLink } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon } from "../components/ui/Icons";
 import { useAuth } from "../context/useAuth";
-import { homePath, isOwner } from "../utils/roles";
+import { EXPIRED_LINK_HELP, canResendHere, verifiedText } from "../utils/authFlow";
+import { homePath } from "../utils/roles";
 
-const FOOTER = "Crew Job Tracker";
+const FOOTER = "Capleki";
 
 // One request per token, even when React runs effects twice in development:
 // the first answer is "verified", and a second request would say "already verified".
@@ -63,7 +64,7 @@ export default function VerifyEmailPage() {
   );
 
   return (
-    <PublicShell title={<BusinessHeading fallback="Verify your email" subtitle="Crew Job Tracker" />} footer={FOOTER}>
+    <PublicShell title={<BusinessHeading fallback="Verify your email" subtitle="Capleki" />} footer={FOOTER}>
       {!state && (
         <div className="flex items-center justify-center gap-3 py-10 text-sm text-muted" role="status">
           <Spinner /> Checking your link…
@@ -71,7 +72,7 @@ export default function VerifyEmailPage() {
       )}
       {state === "verified" && (
         <StatusCard icon={CheckIcon} tone="success" title="Your email is verified">
-          <p>{result.email ? `${result.email} is confirmed.` : "Thanks for confirming."} You can now add clients, jobs, quotes, and invoices.</p>
+          <p>{verifiedText(user, result.email)}</p>
           {next}
         </StatusCard>
       )}
@@ -84,13 +85,13 @@ export default function VerifyEmailPage() {
       {state === "expired" && (
         <StatusCard icon={ClockIcon} tone="warning" title="This link has expired">
           <p>Verification links work for 48 hours.</p>
-          {isOwner(user) && !user.email_verified && user.email ? (
+          {canResendHere(user) ? (
             <div className="mt-4 flex justify-center text-left">
               <ResendVerification size="md" />
             </div>
           ) : (
             <>
-              <p className="mt-1">Log in and use Resend on the banner to get a new one.</p>
+              <p className="mt-1">{user ? "Log in to the account this link was for to send a new one." : EXPIRED_LINK_HELP}</p>
               {next}
             </>
           )}

@@ -13,15 +13,20 @@ function parseDay(value) {
   return new Date(year, month - 1, day);
 }
 
-export function formatDay(value, weekday = "short") {
-  return parseDay(value).toLocaleDateString(undefined, {
+// "Mon, Dec 8". A day in another year also says the year ("Mon, Dec 8, 2025"), so last
+// year's job never reads like this year's.
+export function formatDay(value, weekday = "short", now = new Date(), locale = undefined) {
+  const day = parseDay(value);
+  return day.toLocaleDateString(locale, {
     weekday,
     month: "short",
     day: "numeric",
+    ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
   });
 }
 
-function minutesOf(value) {
+// "13:30" as minutes after midnight (810).
+export function minutesOf(value) {
   const [hours, minutes] = value.split(":").map(Number);
   return hours * 60 + minutes;
 }
@@ -107,4 +112,74 @@ export function overdueLabel(days) {
 
 export function prettyTimeZone(zone) {
   return (zone || "").replace(/_/g, " ");
+}
+
+// ---- Dates and times from the API --------------------------------------------------
+// One way to show a date, and a date with a time, everywhere in the app. Times are shown
+// in the business time zone (set once the signed-in person is known, see AuthContext), so
+// an owner away from home reads the same times as their crew. A date in another year
+// says the year ("Dec 8, 2025"); this year's does not ("Dec 8").
+
+let businessZone;
+
+// Called with the signed-in person's business time zone (or nothing when signed out).
+export function setBusinessTimeZone(zone) {
+  businessZone = zone || undefined;
+}
+
+function zoned(options, timeZone, locale) {
+  const zone = timeZone === undefined ? businessZone : timeZone;
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, ...(zone ? { timeZone: zone } : {}) });
+  } catch {
+    // An unknown zone name: fall back to this device's zone rather than failing.
+    return new Intl.DateTimeFormat(locale, options);
+  }
+}
+
+function asMoment(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function sameYear(date, now, timeZone, locale) {
+  const year = zoned({ year: "numeric" }, timeZone, locale);
+  return year.format(date) === year.format(now);
+}
+
+// "Dec 8", or "Dec 8, 2025" in another year. Takes a timestamp ("2026-12-08T15:30:00Z")
+// or a calendar day ("2026-12-08", read as that day, with no time zone shift). "" for none.
+export function formatDate(value, { timeZone, now = new Date(), locale } = {}) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) {
+    const [year, month, day] = value.split("-").map(Number);
+    const calendar = new Date(Date.UTC(year, month - 1, day, 12));
+    const shape = { month: "short", day: "numeric", timeZone: "UTC" };
+    if (year !== Number(zoned({ year: "numeric" }, timeZone, "en-US").format(now))) shape.year = "numeric";
+    return new Intl.DateTimeFormat(locale, shape).format(calendar);
+  }
+  const date = asMoment(value);
+  if (!date) return "";
+  const shape = { month: "short", day: "numeric" };
+  if (!sameYear(date, now, timeZone, locale)) shape.year = "numeric";
+  return zoned(shape, timeZone, locale).format(date);
+}
+
+// "Dec 8, 9:30 AM", or "Dec 8, 2025, 9:30 AM" in another year. "" for none.
+export function formatDateTime(value, { timeZone, now = new Date(), locale } = {}) {
+  const date = asMoment(value);
+  if (!date) return "";
+  const shape = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  if (!sameYear(date, now, timeZone, locale)) shape.year = "numeric";
+  return zoned(shape, timeZone, locale).format(date);
+}
+
+// "1 day", "3 days".
+export function dayCount(days) {
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+// Ends with one period, even when the text already ends with one (business names like "Co.").
+export function sentence(text) {
+  return text.endsWith(".") ? text : `${text}.`;
 }

@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "common": {
+    "id": { "kind": "text" }
+  },
+  "root": {
+    "seo_title": { "kind": "text" },
+    "seo_description": { "kind": "text" },
+    "share_image": { "kind": "image" }
+  },
+  "blocks": {
+    "Hero": {
+      "title": { "kind": "text" },
+      "text": { "kind": "text" },
+      "buttonLabel": { "kind": "text" },
+      "action": { "kind": "choice", "values": ["request", "call", "email", "page", "link"] },
+      "page": { "kind": "text" },
+      "href": { "kind": "link" },
+      "align": { "kind": "choice", "values": ["left", "center"] },
+      "tone": { "kind": "choice", "values": ["brand", "plain"] },
+      "image": { "kind": "image" }
+    },
+    "Heading": {
+      "text": { "kind": "text" },
+      "level": { "kind": "choice", "values": [2, 3] },
+      "align": { "kind": "choice", "values": ["left", "center"] }
+    },
+    "Text": {
+      "html": { "kind": "richtext" },
+      "align": { "kind": "choice", "values": ["left", "center"] },
+      "size": { "kind": "choice", "values": ["normal", "large"] }
+    },
+    "Image": {
+      "image": { "kind": "image" },
+      "alt": { "kind": "text" },
+      "caption": { "kind": "text" },
+      "size": { "kind": "choice", "values": ["wide", "medium", "small"] },
+      "shape": { "kind": "choice", "values": ["natural", "landscape", "square"] },
+      "align": { "kind": "choice", "values": ["left", "center"] }
+    },
+    "PhotoText": {
+      "image": { "kind": "image" },
+      "alt": { "kind": "text" },
+      "side": { "kind": "choice", "values": ["left", "right"] },
+      "title": { "kind": "text" },
+      "html": { "kind": "richtext" },
+      "buttonLabel": { "kind": "text" },
+      "action": { "kind": "choice", "values": ["request", "call", "email", "page", "link"] },
+      "page": { "kind": "text" },
+      "href": { "kind": "link" }
+    },
+    "Gallery": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "images",
+        "item": {
+          "image": { "kind": "image" },
+          "caption": { "kind": "text" }
+        }
+      },
+      "columns": { "kind": "choice", "values": [2, 3, 4] }
+    },
+    "BeforeAfter": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "max": 6,
+        "item": {
+          "before": { "kind": "image" },
+          "after": { "kind": "image" },
+          "caption": { "kind": "text" }
+        }
+      }
+    },
+    "Services": {
+      "title": { "kind": "text" },
+      "intro": { "kind": "text" },
+      "source": { "kind": "choice", "values": ["pricebook", "custom"] },
+      "items": {
+        "kind": "list",
+        "item": {
+          "name": { "kind": "text" },
+          "description": { "kind": "text" }
+        }
+      },
+      "columns": { "kind": "choice", "values": [2, 3] }
+    },
+    "Features": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "item": {
+          "title": { "kind": "text" },
+          "text": { "kind": "text" }
+        }
+      }
+    },
+    "Reviews": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "item": {
+          "quote": { "kind": "text" },
+          "name": { "kind": "text" },
+          "place": { "kind": "text" }
+        }
+      }
+    },
+    "Faq": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "item": {
+          "question": { "kind": "text" },
+          "answer": { "kind": "text" }
+        }
+      }
+    },
+    "RequestQuote": {
+      "title": { "kind": "text" },
+      "text": { "kind": "text" },
+      "buttonLabel": { "kind": "text" },
+      "mode": { "kind": "choice", "values": ["link", "form"] }
+    },
+    "Contact": {
+      "title": { "kind": "text" },
+      "text": { "kind": "text" },
+      "hours": { "kind": "text" },
+      "area": { "kind": "text" }
+    },
+    "Hours": {
+      "title": { "kind": "text" },
+      "source": { "kind": "choice", "values": ["business", "custom"] },
+      "custom": { "kind": "text" },
+      "show_open_now": { "kind": "choice", "values": ["yes", "no"] },
+      "emergency_note": { "kind": "text" }
+    },
+    "ServiceArea": {
+      "title": { "kind": "text" },
+      "intro": { "kind": "text" },
+      "source": { "kind": "choice", "values": ["business", "custom"] },
+      "towns": {
+        "kind": "list",
+        "item": {
+          "name": { "kind": "text" }
+        }
+      },
+      "maps_link": { "kind": "choice", "values": ["yes", "no"] }
+    },
+    "Team": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "max": 12,
+        "item": {
+          "name": { "kind": "text" },
+          "role": { "kind": "text" },
+          "photo": { "kind": "image" },
+          "text": { "kind": "text" }
+        }
+      }
+    },
+    "Credentials": {
+      "title": { "kind": "text" },
+      "items": {
+        "kind": "list",
+        "max": 8,
+        "item": {
+          "label": { "kind": "text" },
+          "text": { "kind": "text" }
+        }
+      }
+    },
+    "Button": {
+      "label": { "kind": "text" },
+      "action": { "kind": "choice", "values": ["request", "call", "email", "page", "link"] },
+      "page": { "kind": "text" },
+      "href": { "kind": "link" },
+      "align": { "kind": "choice", "values": ["left", "center"] },
+      "variant": { "kind": "choice", "values": ["solid", "outline"] }
+    },
+    "Columns": {
+      "count": { "kind": "choice", "values": [2, 3] },
+      "first": { "kind": "slot", "disallow": ["Columns", "Hero"] },
+      "second": { "kind": "slot", "disallow": ["Columns", "Hero"] },
+      "third": { "kind": "slot", "disallow": ["Columns", "Hero"] }
+    },
+    "Spacer": {
+      "size": { "kind": "choice", "values": ["small", "medium", "large"] }
+    },
+    "Divider": {}
+  }
+}

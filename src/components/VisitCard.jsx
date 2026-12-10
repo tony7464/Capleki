@@ -1,28 +1,49 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAsync } from "../hooks";
-import { DURATION_PRESETS, formatDuration, inputTime } from "../utils/format";
+import { DURATION_PRESETS, formatDateTime, formatDuration, inputTime } from "../utils/format";
 import { fieldErrors } from "../utils/requests";
+import { deliveryBadge } from "../utils/texting";
+import { cancelQuestion, cancelVisitBody, cancelledNotice, tellWays, visitQuoteTotal } from "../utils/visits";
 import ErrorMessage from "./ErrorMessage";
 import { Checkbox, Input, Select, TextArea } from "./Field";
 import { Avatar } from "./ui/Avatar";
-import { Badge } from "./ui/Badge";
+import { Badge, QuoteStatusBadge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Alert } from "./ui/Feedback";
 import { CheckIcon } from "./ui/Icons";
 import { cx } from "./ui/styles";
 
-const QUOTE_LABELS = {
-  draft: ["Draft: not sent yet", "warning"],
-  sent: ["Sent to the customer", "primary"],
-  accepted: ["Accepted", "success"],
-  declined: ["Declined", "danger"],
-};
-
-function QuoteStatus({ quote }) {
-  const [label, tone] = QUOTE_LABELS[quote.status] || [quote.status, "neutral"];
-  return <Badge tone={tone}>{label}</Badge>;
+// The second step of "Cancel visit": cancelling tells the client, so it is never one tap.
+// onConfirm(tell): tell is whether the client gets the cancellation text and email.
+// channels: how this client can be reached ({ sms, email }), so the words only promise
+// what can be sent. With no way to reach them there is nothing to tick.
+export function CancelVisitConfirm({ busy, channels, onKeep, onConfirm }) {
+  const [ticked, setTicked] = useState(true);
+  const reachable = tellWays(channels) !== null;
+  const tell = ticked && reachable;
+  return (
+    <div role="group" aria-label="Cancel this visit?" className="w-full space-y-3 rounded-lg border border-danger/30 p-3">
+      <div>
+        <p className="font-medium text-fg">Cancel this visit?</p>
+        <p className="mt-0.5 text-sm text-muted">
+          {cancelQuestion(channels, tell)}
+        </p>
+      </div>
+      {reachable && (
+        <Checkbox label="Tell the client" checked={ticked} disabled={busy} onChange={(event) => setTicked(event.target.checked)} />
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="ghost" className="min-h-11" onClick={onKeep} disabled={busy}>
+          Keep the visit
+        </Button>
+        <Button variant="danger" className="min-h-11" onClick={() => onConfirm(tell)} disabled={busy}>
+          {busy ? "Cancelling…" : tell ? "Cancel and tell the client" : "Cancel the visit"}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 // An estimate visit: its quote, and (for the owner and leads, canEdit) rescheduling,
@@ -31,9 +52,12 @@ function QuoteStatus({ quote }) {
 export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quotingHere = false }) {
   const [messagesKey, setMessagesKey] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(null);
+  // How the client can be reached, as the messages list below last loaded it.
+  const [channels, setChannels] = useState(null);
   const quote = job.visit_quote;
 
   async function patch(body) {
@@ -42,8 +66,9 @@ export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quoti
     try {
       const result = await api(`/api/visits/${job.id}`, { method: "PATCH", body });
       onChanged(result.visit);
-      setSaved(result.confirmation);
+      setSaved({ ...result.confirmation, messages: result.messages });
       setEditing(false);
+      setCancelling(false);
       setMessagesKey((key) => key + 1);
       return true;
     } catch (err) {
@@ -74,8 +99,8 @@ export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quoti
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-sm">
               <span className="font-medium text-fg">Quote</span>
-              {quote ? <QuoteStatus quote={quote} /> : <span className="text-muted">None yet</span>}
-              {quote?.total && quote.status !== "draft" && <span className="tabular-nums text-muted">${quote.total}</span>}
+              {quote ? <QuoteStatusBadge quote={quote} /> : <span className="text-muted">None yet</span>}
+              {visitQuoteTotal(quote) && <span className="tabular-nums text-muted">{visitQuoteTotal(quote)}</span>}
             </span>
             {canOpenQuote &&
               (quote ? (
@@ -94,20 +119,28 @@ export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quoti
         )}
         {saved && (
           <Alert tone="success">
-            {saved.cancelled ? "The visit is cancelled." : saved.headline}
+            {saved.cancelled ? cancelledNotice(saved.messages) : saved.headline}
           </Alert>
         )}
         {canEdit && !editing && (
           <div className={cx("flex flex-wrap gap-2", !quotingHere && "border-t border-border pt-3")}>
-            {job.status === "scheduled" && (
+            {job.status === "scheduled" && !cancelling && (
               <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
                 Reschedule or change crew
               </Button>
             )}
-            {job.status === "scheduled" && (
-              <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => patch({ status: "cancelled" })}>
+            {job.status === "scheduled" && !cancelling && (
+              <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => setCancelling(true)}>
                 Cancel visit
               </Button>
+            )}
+            {job.status === "scheduled" && cancelling && (
+              <CancelVisitConfirm
+                busy={busy}
+                channels={channels}
+                onKeep={() => setCancelling(false)}
+                onConfirm={(tell) => patch(cancelVisitBody(tell))}
+              />
             )}
             {job.status === "cancelled" && (
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => patch({ status: "scheduled" })}>
@@ -120,7 +153,7 @@ export default function VisitCard({ job, onChanged, canEdit, canOpenQuote, quoti
           <VisitForm job={job} busy={busy} error={error} onCancel={() => setEditing(false)} onSave={patch} />
         )}
         {!editing && <ErrorMessage error={error} />}
-        <VisitMessages jobId={job.id} canSend={canEdit} reloadKey={`${messagesKey}-${job.status}`} />
+        <VisitMessages jobId={job.id} canSend={canEdit} reloadKey={`${messagesKey}-${job.status}`} onChannels={setChannels} />
       </div>
     </Card>
   );
@@ -135,15 +168,35 @@ const MESSAGE_LABELS = {
 };
 
 function when(iso) {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
-// What the customer was sent about this visit, and (canSend) sending the details again.
-function VisitMessages({ jobId, canSend, reloadKey }) {
+// What the client was sent about this visit, and (canSend) sending the details again.
+function VisitMessages({ jobId, canSend, reloadKey, onChannels }) {
   const [resent, setResent] = useState(0);
-  const { data, error } = useAsync(api, `/api/visits/${jobId}/messages`, `${reloadKey}-${resent}`);
+  const [looks, setLooks] = useState(0);
+  const { data, error } = useAsync(api, `/api/visits/${jobId}/messages`, `${reloadKey}-${resent}-${looks}`);
+  // Twilio says what became of a text a moment after it goes: while a text sent from this page
+  // (or one Twilio has not answered for yet) is on its way, look again a few times.
+  const [firstKey] = useState(reloadKey);
+  const sentHere = resent > 0 || reloadKey !== firstKey;
+  const onItsWay = Boolean(
+    data?.messages.some(
+      (message) => message.channel === "sms" && (message.delivery?.state === "sending" || (sentHere && !message.delivery)),
+    ),
+  );
+  useEffect(() => {
+    if (!onItsWay || looks >= 4) return undefined;
+    const timer = setTimeout(() => setLooks((count) => count + 1), 6000);
+    return () => clearTimeout(timer);
+  }, [onItsWay, looks]);
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState(null);
+  // The card's "Cancel visit" question words itself by how the client can be reached.
+  const channels = data?.channels;
+  useEffect(() => {
+    if (channels) onChannels?.(channels);
+  }, [channels, onChannels]);
 
   async function resend() {
     setBusy(true);
@@ -162,11 +215,19 @@ function VisitMessages({ jobId, canSend, reloadKey }) {
   if (!data) return null;
   const reachable = data.channels.sms === "ok" || data.channels.email === "ok";
   const notSetUp = data.delivery.sms === "log" && data.delivery.email === "log";
+  // Texts that were only logged (texting was off then): by each text, or, for a text from
+  // before statuses were kept, by how texts go now.
+  const textsOnlyLogged =
+    !notSetUp &&
+    data.messages.some(
+      (message) =>
+        message.channel === "sms" && (message.delivery?.state === "logged" || (!message.delivery && data.delivery.sms === "log")),
+    );
 
   return (
     <div className="border-t border-border pt-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium text-fg">Sent to the customer</p>
+        <p className="text-sm font-medium text-fg">Sent to the client</p>
         {canSend && data.can_send && reachable && (
           <Button size="sm" variant="ghost" disabled={busy} onClick={resend}>
             {busy ? "Sending…" : "Send the details again"}
@@ -175,30 +236,51 @@ function VisitMessages({ jobId, canSend, reloadKey }) {
       </div>
       {data.messages.length === 0 ? (
         <p className="text-sm text-muted">
-          {reachable ? "Nothing yet." : "Nothing: there's no phone number or email for them."}
+          {reachable
+            ? "Nothing yet."
+            : data.channels.sms === "no_phone"
+              ? "Nothing: there's no phone number or email for them."
+              : "Nothing: they can't be texted, and there's no email for them."}
         </p>
       ) : (
         <ul className="space-y-1.5 text-sm">
-          {data.messages.slice(0, 6).map((message) => (
-            <li key={message.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="text-fg">
-                {MESSAGE_LABELS[message.kind] || message.kind}{" "}
-                <span className="text-muted">
-                  · {message.channel === "sms" ? "text to" : "email to"} {message.sent_to}
-                </span>
-              </span>
-              <span className="text-xs text-muted">
-                {message.automatic ? "Automatic · " : ""}
-                {when(message.sent_at)}
-              </span>
-            </li>
-          ))}
+          {data.messages.slice(0, 6).map((message) => {
+            const badge = deliveryBadge(message.delivery);
+            return (
+              <li key={message.id}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="text-fg">
+                    {MESSAGE_LABELS[message.kind] || message.kind}{" "}
+                    <span className="text-muted">
+                      · {message.channel === "sms" ? "text to" : "email to"} {message.sent_to}
+                    </span>{" "}
+                    {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {message.automatic ? "Automatic · " : ""}
+                    {when(message.sent_at)}
+                  </span>
+                </div>
+                {badge?.reason && (
+                  <p className={cx("mt-0.5 text-xs", badge.tone === "danger" ? "text-danger" : "text-muted")}>{badge.reason}</p>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {notSetUp && data.messages.length > 0 && (
         <p className="mt-2 text-xs text-muted">Texting and email aren't set up yet, so these were only logged, not delivered.</p>
       )}
-      {data.channels.sms === "opted_out" && <p className="mt-2 text-xs text-muted">They asked not to get texts.</p>}
+      {textsOnlyLogged && (
+        <p className="mt-2 text-xs text-muted">Some texts here were only logged, not delivered, because texting was not set up.</p>
+      )}
+      {data.channels.sms === "opted_out" && <p className="mt-2 text-xs text-muted">They are marked not to be texted.</p>}
+      {data.channels.sms === "no_consent" && (
+        <p className="mt-2 text-xs text-muted">
+          They have not agreed to job texts, so they are not texted.{data.channels.email === "ok" && " Email still goes."}
+        </p>
+      )}
       <ErrorMessage error={sendError} />
     </div>
   );
@@ -289,7 +371,7 @@ function VisitForm({ job, busy, error, onCancel, onSave }) {
       )}
       <TextArea label="Notes for the crew" value={form.notes} onChange={set("notes")} error={errors.notes} maxLength={2000} />
       <Checkbox
-        label="Tell the customer if the date or time changes"
+        label="Tell the client if the date or time changes"
         checked={form.notify}
         onChange={(event) => setForm((current) => ({ ...current, notify: event.target.checked }))}
       />

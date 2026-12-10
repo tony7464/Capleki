@@ -1,17 +1,22 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import CardLoad from "../components/CardLoad";
 import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
-import Loading from "../components/Loading";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
 import { RefreshIcon } from "../components/ui/Icons";
-import { useAsync } from "../hooks";
+import { usePageRestored, useRetryAsync, useScrollToCard } from "../hooks";
+import { quickBooksProblemName } from "../utils/invoices";
+import { formatDateTime } from "../utils/format";
 
 const PATH = "/api/business/quickbooks";
+const TITLE = "QuickBooks";
+const DESCRIPTION =
+  "Copy your sent invoices, clients, and payments to QuickBooks Online, so your books match without typing anything twice.";
 
 // Where Intuit sends the owner back to, as ?quickbooks=…
 const RETURN_MESSAGES = {
@@ -23,7 +28,7 @@ const RETURN_MESSAGES = {
 
 function when(iso) {
   if (!iso) return null;
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(iso);
 }
 
 function plural(count, word) {
@@ -42,12 +47,17 @@ function syncSummary(result) {
 }
 
 export default function SettingsQuickBooksCard() {
-  const { data: books, setData, error: loadError } = useAsync(api, PATH);
+  const load = useRetryAsync(api, PATH);
+  const { data: books, setData } = load;
+  // Back from QuickBooks (?quickbooks=…): bring this card into view once it has loaded.
+  useScrollToCard("quickbooks", Boolean(books));
   const [searchParams, setSearchParams] = useSearchParams();
   const [returned] = useState(() => searchParams.get("quickbooks"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  // Back from QuickBooks with the Back button: the Connect button works again.
+  usePageRestored(() => setBusy(false));
 
   useEffect(() => {
     if (!searchParams.has("quickbooks")) return;
@@ -89,8 +99,13 @@ export default function SettingsQuickBooksCard() {
     setData(await api(PATH));
   }
 
-  if (loadError) return <ErrorMessage error={loadError} />;
-  if (!books) return <Loading variant="list" label="Loading QuickBooks…" />;
+  if (!books) {
+    return (
+      <Card id="quickbooks" className="scroll-mt-20" title={TITLE} description={DESCRIPTION}>
+        <CardLoad load={load} label="Loading QuickBooks…" />
+      </Card>
+    );
+  }
 
   const returnMessage = RETURN_MESSAGES[returned];
   const summary = syncSummary(result);
@@ -102,11 +117,7 @@ export default function SettingsQuickBooksCard() {
 
   return (
     <div id="quickbooks" className="scroll-mt-20">
-      <Card
-        title="QuickBooks"
-        description="Copy your sent invoices, customers, and payments to QuickBooks Online, so your books match without typing anything twice."
-        actions={badge}
-      >
+      <Card title={TITLE} description={DESCRIPTION} actions={badge}>
         <div className="space-y-4">
           {returnMessage && <Alert tone={returnMessage[0]}>{returnMessage[1]}</Alert>}
           {!books.configured && <Alert tone="info" title="QuickBooks isn't set up yet">{books.message}</Alert>}
@@ -142,12 +153,14 @@ export default function SettingsQuickBooksCard() {
                 <details className="rounded-lg border border-border p-3 text-sm">
                   <summary className="cursor-pointer font-medium">What could not be copied</summary>
                   <ul className="mt-2 space-y-1 text-muted">
-                    {books.problems.map((problem) => (
-                      <li key={`${problem.kind}-${problem.id}`}>
-                        {problem.kind === "invoice" ? "Invoice" : problem.kind === "payment" ? "Payment" : "Customer"}{" "}
-                        #{problem.id}: {problem.error}
-                      </li>
-                    ))}
+                    {books.problems.map((problem) => {
+                      const name = quickBooksProblemName(problem);
+                      return (
+                        <li key={`${problem.kind}-${problem.id}`}>
+                          {name.to ? <Link to={name.to} className="link">{name.text}</Link> : name.text}: {problem.error}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </details>
               )}

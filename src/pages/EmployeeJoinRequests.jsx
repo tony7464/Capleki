@@ -10,6 +10,7 @@ import { CheckIcon, CopyIcon } from "../components/ui/Icons";
 import { SectionHeader } from "../components/ui/PageHeader";
 import { useAsync } from "../hooks";
 import { formatMoment } from "../utils/quotes";
+import { declineWarning, whileSending } from "../utils/team";
 
 function joinLink(code) {
   return `${window.location.origin}/signup?code=${encodeURIComponent(code)}`;
@@ -170,7 +171,7 @@ function JoinRequestCard({ request, onDone }) {
         ].map(([value, label, hint]) => (
           <label
             key={label}
-            className={`flex flex-1 cursor-pointer flex-col rounded-lg border px-3 py-2 ${
+            className={`flex flex-1 cursor-pointer flex-col rounded-lg border px-3 py-2 has-focus-visible:ring-4 has-focus-visible:ring-ring ${
               manager === value ? "border-primary bg-primary-soft" : "border-border"
             }`}
           >
@@ -202,18 +203,24 @@ function JoinRequestCard({ request, onDone }) {
           <CheckIcon className="h-4 w-4" />
           Approve
         </Button>
-        <Button
+        {/* Declining deletes the person's account, so it asks first. It shows its own error. */}
+        <ConfirmButton
+          label="Decline"
+          confirmLabel="Decline and remove"
+          busyLabel="Declining…"
+          warning={declineWarning(request.name)}
           variant="danger-outline"
+          className=""
           disabled={busy}
-          onClick={() =>
-            act(async () => {
+          row
+          onConfirm={() =>
+            // Approve and the role choice wait while the decline is sending.
+            whileSending(setBusy, async () => {
               await api(`/api/join_requests/${request.id}`, { method: "DELETE" });
-              return null;
+              onDone(null);
             })
           }
-        >
-          Decline
-        </Button>
+        />
       </div>
       <ErrorMessage error={error} />
     </li>

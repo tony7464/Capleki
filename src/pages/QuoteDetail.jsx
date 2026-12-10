@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, fetchAll } from "../api";
+import { api } from "../api";
+import ClientSearchPicker from "../components/ClientSearchPicker";
 import ConfirmDelete from "../components/ConfirmDelete";
 import ErrorMessage from "../components/ErrorMessage";
-import { Input, Select, TextArea } from "../components/Field";
+import LeaveGuard from "../components/LeaveGuard";
+import TaxRateHelper from "../components/tax/TaxRateHelper";
+import { Input, TextArea } from "../components/Field";
 import CopyLink from "../components/CopyLink";
 import CreateInvoiceButton from "../components/CreateInvoiceButton";
 import EmailSendResult from "../components/EmailSendResult";
@@ -12,13 +15,14 @@ import { ItemsEditor, QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import { Badge, QuoteStatusBadge, RequestStatusBadge, StatusBadge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
 import QuotePhotos from "../components/QuotePhotos";
+import TextSendResult from "../components/quotes/TextSendResult";
 import VisitPhotoPicker from "../components/quotes/VisitPhotoPicker";
 import { Card } from "../components/ui/Card";
 import { Alert, EmptyState, Spinner } from "../components/ui/Feedback";
 import { BriefcaseIcon, CalendarIcon, InboxIcon, MailIcon, MapPinIcon, PhoneIcon, UsersIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
-import { useAsync } from "../hooks";
+import { useAsync, useHasClients } from "../hooks";
 import { formatDay, formatMoney } from "../utils/format";
 import {
   MAX_NOTES,
@@ -30,7 +34,13 @@ import {
   formatMoment,
   formatQuantity,
   itemErrorsFrom,
+  REVISED_NOTICE,
+  REVISE_WARNING,
+  canSendAgain,
+  sendAgainHint,
   itemsBody,
+  newQuoteStart,
+  saveThenSend,
   totalTooLarge,
   validateItems,
   validateTaxRate,
@@ -96,7 +106,7 @@ function snapshot(values, items) {
 function validate(values, items, { sending }) {
   const errors = {};
   if (!values.title.trim()) errors.title = "Give the quote a title.";
-  if (!values.customer_name.trim()) errors.customer_name = "Enter the customer's name.";
+  if (!values.customer_name.trim()) errors.customer_name = "Enter the client's name.";
   const email = values.customer_email.trim();
   if (email && !emailLooksValid(email)) errors.customer_email = "Enter an email address like name@example.com.";
   const phone = values.customer_phone.trim();
@@ -111,20 +121,25 @@ function validate(values, items, { sending }) {
   return { errors, itemErrors };
 }
 
-function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children }) {
+// isNew: a quote that has not been saved yet, which starts with the saved tax rate for its ZIP code.
+function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, isNew = false, children }) {
   const [values, setValues] = useState(initial.values);
+  const fillTaxRate = useCallback((rate) => setValues((current) => ({ ...current, tax_rate: rate })), []);
   const [items, setItems] = useState(initial.items);
   const [saved, setSaved] = useState(() => snapshot(initial.values, initial.items));
   const [errors, setErrors] = useState({});
   const [itemErrors, setItemErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(null);
+  // Whether the owner has typed anything here. A tax rate filled in for them does not count.
+  const [touched, setTouched] = useState(false);
 
   const totals = computeTotals(items, values.tax_rate);
   const dirty = snapshot(values, items) !== saved;
   const tooLarge = totalTooLarge(totals.total);
   const set = (field) => (event) => {
     const value = event.target.value;
+    setTouched(true);
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
   };
@@ -174,6 +189,8 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children
       }}
       className="grid items-start gap-6 lg:grid-cols-3"
     >
+      {/* Unsaved edits: ask before a tap on a tab or link throws them away. */}
+      <LeaveGuard when={dirty && touched} what="quote changes" />
       <div className="space-y-6 lg:col-span-2">
         {children}
         <Card title="Line items" description="Quantities can have decimals, like 1.5 hours.">
@@ -181,6 +198,7 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children
             items={items}
             setItems={(next) => {
               setItems(next);
+              setTouched(true);
               setErrors((current) => (current.items ? { ...current, items: undefined } : current));
             }}
             itemErrors={itemErrors}
@@ -223,7 +241,7 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children
             />
           </div>
         </Card>
-        <Card title="Customer" description="Shown on the quote and used for the email.">
+        <Card title="Client" description="Shown on the quote and used for the email.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Name"
@@ -287,6 +305,13 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children
             </span>
           </label>
           {errors.tax_rate && <p className="-mt-3 mb-3 text-right text-xs font-medium text-danger">{errors.tax_rate}</p>}
+          <TaxRateHelper
+            address={values.customer_address}
+            value={values.tax_rate}
+            onUse={fillTaxRate}
+            disabled={disabled}
+            autoFill={isNew}
+          />
           <QuoteTotals
             subtotal={totals.subtotal}
             tax={totals.tax}
@@ -314,8 +339,8 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted">
-            Sending makes the quote's link work and emails it to the customer. Sent quotes cannot be edited; revise one to
-            change it.
+            Sending makes the quote's link work and emails it to the client. It is texted too if they agreed to job
+            texts. Sent quotes cannot be edited; revise one to change it.
           </p>
         </Card>
       </div>
@@ -325,17 +350,18 @@ function QuoteEditor({ initial, onSave, onSend, saveLabel, sendBlocked, children
 
 // --- New quote ------------------------------------------------------------------
 
+// Who a new quote is for, found by searching. Only the first client is loaded up front, to
+// know whether there is anyone to quote.
 function ClientPicker() {
   const navigate = useNavigate();
-  const { data: clients, error } = useAsync(fetchAll, "/api/clients");
-  const [clientId, setClientId] = useState("");
+  const hasClients = useHasClients();
+  const [client, setClient] = useState(null);
 
   return (
     <div className="space-y-6">
       <PageHeader title="New quote" back={BACK} description="Pick who the quote is for." />
-      <ErrorMessage error={error} />
-      {!clients && !error && <Loading />}
-      {clients && !clients.length && (
+      {hasClients === null && <Loading />}
+      {hasClients === false && (
         <EmptyState
           icon={UsersIcon}
           title="No clients yet"
@@ -343,29 +369,22 @@ function ClientPicker() {
           action={<ButtonLink to="/clients">Add a client</ButtonLink>}
         />
       )}
-      {clients?.length > 0 && (
+      {hasClients && (
         <Card className="max-w-xl">
           <form
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (clientId) navigate(`/quotes/new?client_id=${clientId}`, { replace: true });
+              if (client) navigate(`/quotes/new?client_id=${client.id}`, { replace: true });
             }}
           >
-            <Select label="Client" value={clientId} onChange={(event) => setClientId(event.target.value)}>
-              <option value="" disabled>
-                Pick a client
-              </option>
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>{client.name}</option>
-              ))}
-            </Select>
+            <ClientSearchPicker autoFocus onChange={setClient} />
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-muted">
                 To quote a request, open it in{" "}
                 <Link to="/requests" className="link">Requests</Link> and choose Create quote.
               </p>
-              <Button type="submit" disabled={!clientId}>Continue</Button>
+              <Button type="submit" disabled={!client}>Continue</Button>
             </div>
           </form>
         </Card>
@@ -395,12 +414,7 @@ function NewQuoteFrom({ kind, sourceId }) {
   if (error) return <ErrorMessage error={error} />;
   if (!source) return <Loading />;
 
-  const initial = formFromQuote({
-    title: kind === "request" ? source.service_type : "",
-    customer_name: source.name,
-    customer_email: source.email,
-    customer_address: source.address,
-  });
+  const initial = formFromQuote(newQuoteStart(kind, source));
   const sourceKey = kind === "request" ? { request_id: source.id } : { client_id: source.id };
   const archived = kind === "client" && source.archived;
 
@@ -421,6 +435,7 @@ function NewQuoteFrom({ kind, sourceId }) {
         </Alert>
       )}
       <QuoteEditor
+        isNew
         initial={initial}
         saveLabel="Save draft"
         sendBlocked={archived ? "This client is archived." : null}
@@ -542,24 +557,6 @@ function Linked({ quote }) {
   return <ul className="space-y-2.5 text-sm">{rows}</ul>;
 }
 
-// Whether the quote link also went out by text.
-function TextSendResult({ result, phone }) {
-  if (!result?.sms) return null;
-  if (result.sms === "queued") {
-    return result.sms_delivery === "twilio" ? (
-      <Alert tone="success">The link was also texted to {phone}.</Alert>
-    ) : (
-      <Alert tone="info">Texting isn't set up yet, so the link was not texted to {phone}.</Alert>
-    );
-  }
-  const reasons = {
-    skipped_opted_out: "Not texted: they asked not to get texts.",
-    recently_texted: "Not texted again: the link was texted to them a few minutes ago.",
-    limit: "Not texted: today's text limit for your business is used up.",
-  };
-  return reasons[result.sms] ? <Alert tone="info">{reasons[result.sms]}</Alert> : null;
-}
-
 function CustomerDetails({ quote }) {
   return (
     <dl className="space-y-2.5 text-sm">
@@ -607,14 +604,12 @@ function SentActions({ quote, onResend, onRevise }) {
     }
   }
 
-  const canResend = quote.customer_email && !quote.closed_reason;
+  const canResend = canSendAgain(quote);
   return (
     <div className="space-y-3">
       {confirmRevise ? (
         <>
-          <Alert tone="warning">
-            The link stops working until you send the quote again, so the client cannot accept it while you edit.
-          </Alert>
+          <Alert tone="warning">{REVISE_WARNING}</Alert>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => run("revise", onRevise)} disabled={Boolean(busy)}>
               {busy === "revise" ? "Moving to draft…" : "Revise quote"}
@@ -629,7 +624,7 @@ function SentActions({ quote, onResend, onRevise }) {
           {canResend && (
             <Button variant="secondary" onClick={() => run("resend", onResend)} disabled={Boolean(busy)}>
               <MailIcon />
-              {busy === "resend" ? "Sending…" : "Email it again"}
+              {busy === "resend" ? "Sending…" : "Send it again"}
             </Button>
           )}
           <Button variant="secondary" onClick={() => setConfirmRevise(true)} disabled={Boolean(busy)}>
@@ -637,6 +632,8 @@ function SentActions({ quote, onResend, onRevise }) {
           </Button>
         </div>
       )}
+      {/* Under the buttons at every width, not a third column beside them. */}
+      {!confirmRevise && canResend && <p className="text-xs text-muted">{sendAgainHint(quote)}</p>}
       <ErrorMessage error={error} />
     </div>
   );
@@ -700,7 +697,7 @@ function QuoteSummary({ quote, sendResult, onResend, onRevise }) {
               </div>
             )}
           </Card>
-          <Card title="Customer">
+          <Card title="Client">
             <CustomerDetails quote={quote} />
           </Card>
           <Card title="Linked">
@@ -719,7 +716,7 @@ function QuoteView({ id }) {
   // Messages carried over from the new-quote page, shown once.
   const [sendResult, setSendResult] = useState(location.state?.sendResult || null);
   const [notice, setNotice] = useState(location.state?.notice || null);
-  const [sendError] = useState(location.state?.sendError || null);
+  const [sendError, setSendError] = useState(location.state?.sendError || null);
 
   // Drop them from the history entry, so a reload does not show them again.
   const hasState = Boolean(location.state);
@@ -744,14 +741,22 @@ function QuoteView({ id }) {
     setData(updated);
     setNotice("Draft saved.");
     setSendResult(null);
+    setSendError(null);
   }
 
+  // The page is redrawn once, when both steps are done: redrawing after the save would
+  // bring the Send button back while the send is still going.
   async function send(body, dirty) {
-    if (dirty) setData(await api(`/api/quotes/${id}`, { method: "PATCH", body: { ...body, version: quote.version } }));
-    const result = await api(`/api/quotes/${id}/send`, { method: "POST" });
+    const { saved, sent, sendError: failed } = await saveThenSend({
+      dirty,
+      save: () => api(`/api/quotes/${id}`, { method: "PATCH", body: { ...body, version: quote.version } }),
+      send: () => api(`/api/quotes/${id}/send`, { method: "POST" }),
+    });
     setNotice(null);
-    setSendResult(result);
-    setData(result.quote);
+    setSendResult(sent);
+    // Saved but not sent: keep the saved draft and say why at the top of the page.
+    setSendError(failed ? failed.message : null);
+    setData(sent ? sent.quote : saved);
     window.scrollTo({ top: 0 });
   }
 
@@ -764,7 +769,7 @@ function QuoteView({ id }) {
   async function revise() {
     setData(await api(`/api/quotes/${id}/revise`, { method: "POST" }));
     setSendResult(null);
-    setNotice("Moved back to draft. The link works again once you send it.");
+    setNotice(REVISED_NOTICE);
   }
 
   const draft = quote.status === "draft";

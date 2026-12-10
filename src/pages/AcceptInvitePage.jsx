@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { FormActions, Input } from "../components/Field";
 import { BusinessHeading, PublicShell, StatusCard } from "../components/PublicPage";
@@ -8,11 +8,12 @@ import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon, XIcon } from "../components/ui/Icons";
 import { useAuth } from "../context/useAuth";
+import { PASSWORD_MISMATCH, passwordsMatch, pendingInviteHelp } from "../utils/authFlow";
 import { formatMoment } from "../utils/quotes";
 import { homePath } from "../utils/roles";
 
 const MIN_PASSWORD = 8;
-const FOOTER = "Invite by Crew Job Tracker";
+const FOOTER = "Invite by Capleki";
 
 // The states the server reports with a code, and what to tell the invitee.
 const STATES = {
@@ -51,7 +52,7 @@ function AcceptInvite({ token }) {
         <BusinessHeading
           name={invite?.business_name}
           fallback="Join your crew"
-          subtitle={invite ? "invited you to join their crew" : "Crew Job Tracker"}
+          subtitle={invite ? "invited you to join their crew" : "Capleki"}
         />
       }
       footer={FOOTER}
@@ -100,6 +101,28 @@ function InviteSummary({ invite }) {
   );
 }
 
+// Why joining was refused. Someone still on a password their employer chose is sent to
+// where they can choose their own, since nothing on this page can fix that.
+// An account still waiting for another company's approval cannot log in at all, so it
+// is told what to do instead.
+export function JoinError({ error, business }) {
+  if (!error) return null;
+  return (
+    <Alert tone="danger">
+      {error.message}
+      {error.data?.code === "pending_approval" && ` ${pendingInviteHelp(business)}`}
+      {error.data?.code === "needs_own_password" && (
+        <>
+          {" "}
+          <Link to="/account#change-password" className="link font-medium">
+            Change password
+          </Link>
+        </>
+      )}
+    </Alert>
+  );
+}
+
 // The invited email already has an account (maybe at another company): log in, then add this one.
 function JoinExisting({ token, invite }) {
   const { user, login, logout, joinWithInvite } = useAuth();
@@ -134,7 +157,7 @@ function JoinExisting({ token, invite }) {
       </p>
       {sameAccount ? (
         <div className="space-y-3">
-          {error && <Alert tone="danger">{error.message}</Alert>}
+          <JoinError error={error} business={invite.business_name} />
           <Button onClick={() => join()} disabled={submitting}>{joinLabel}</Button>
         </div>
       ) : user ? (
@@ -153,7 +176,12 @@ function JoinExisting({ token, invite }) {
             autoComplete="current-password"
             required
           />
-          {error && <Alert tone="danger">{error.message}</Alert>}
+          <p className="text-right text-sm">
+            <Link to="/forgot-password" className="link tap-target">
+              Forgot your password?
+            </Link>
+          </p>
+          <JoinError error={error} business={invite.business_name} />
           <FormActions>
             <Button type="submit" disabled={submitting}>{joinLabel}</Button>
           </FormActions>
@@ -172,8 +200,8 @@ function AcceptForm({ token, invite }) {
   async function onSubmit(event) {
     event.preventDefault();
     const form = new FormData(event.target);
-    if (form.get("password") !== form.get("confirm")) {
-      setError({ message: "The passwords do not match." });
+    if (!passwordsMatch(form.get("password"), form.get("confirm"))) {
+      setError({ message: PASSWORD_MISMATCH });
       return;
     }
     setSubmitting(true);

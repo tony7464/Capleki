@@ -6,26 +6,52 @@
 /* ---- Theme tokens ----------------------------------------------------------
    Every color in the app comes from these variables, so light and dark mode only
    swap values here. Tailwind reads them through @theme inline below, which gives
-   utilities like bg-surface, text-muted, border-border, and bg-primary. */
+   utilities like bg-surface, text-muted, border-border, and bg-primary.
+   The look: electric violet on lilac paper (light) or indigo night (dark), with a
+   hi-vis lime accent for the moments that should pop. */
+/* .editor-light: the website editor (Puck) is drawn in light colours only, so in the dark
+   theme its area keeps the light values here; otherwise its text inherits the dark theme's
+   pale text on Puck's white panels and can hardly be read.
+   .site-light: the same for the request form on a light business website (site/QuoteForm.jsx),
+   which follows the website's own light or dark look, not the app's theme. */
+.dark .site-light,
+.dark .editor-light,
 :root {
   color-scheme: light;
-  --bg: #f5f6f8;
+  --bg: #f4f2fb;
   --surface: #ffffff;
-  --surface-2: #f2f4f7;
-  --surface-3: #e8ebf0;
-  --border: #e3e6eb;
-  --border-strong: #cbd1da;
-  --text: #111827;
-  --muted: #576072;
-  --subtle: #8a92a1;
+  --surface-2: #f3f1fa;
+  --surface-3: #e7e3f5;
+  --border: #e3dff0;
+  --border-strong: #c9c3de;
+  /* Text box borders and the off switch: 3:1 or better on cards and the page, so a box
+     can be found outdoors and by low-vision users. --border-strong is too faint for that. */
+  --field-border: #8a84a8;
+  --text: #15122b;
+  --muted: #5a5575;
+  /* The faintest text. Still 4.5:1 or better on --bg, --surface and --surface-2. */
+  --subtle: #6b6688;
 
-  --primary: #0b6aa2;
+  --primary: #5b3df5;
   /* Chart bars: checked for contrast and lightness on this surface (dataviz validator). */
-  --chart-bar: #0b6aa2;
-  --primary-hover: #095885;
+  --chart-bar: #5b3df5;
+  --primary-hover: #4a2ee0;
   --primary-fg: #ffffff;
-  --primary-soft: #e6f2fa;
-  --primary-soft-fg: #0a5480;
+  --primary-soft: #ece8ff;
+  --primary-soft-fg: #4326c9;
+  /* The second stop of the brand gradient. */
+  --primary-2: #9a3df5;
+
+  /* Hi-vis lime: badges, the "done" state, and calls to action on dark panels. */
+  --accent: #c6f432;
+  --accent-hover: #d4f95e;
+  --accent-fg: #1a2400;
+
+  /* The logo (components/ui/Logo.jsx): a hi-vis badge, ink with a lime pin. On dark pages
+     the two swap. The name is always ink on lime. */
+  --logo-ink: #15122b;
+  --logo-badge: var(--logo-ink);
+  --logo-pin: var(--accent);
 
   --danger: #c0262d;
   --danger-hover: #a11f25;
@@ -33,37 +59,72 @@
   --danger-soft: #fdecec;
   --danger-soft-fg: #9b1c22;
   --success: #0f7a55;
+  --success-fg: #ffffff;
   --success-soft: #e5f6ee;
   --success-soft-fg: #0b5e41;
   --warning: #b45309;
   --warning-soft: #fdf3e2;
   --warning-soft-fg: #8a3f07;
-  --neutral-soft: #eceff3;
-  --neutral-soft-fg: #4b5463;
+  --neutral-soft: #ece9f5;
+  --neutral-soft-fg: #4d4866;
 
-  --ring: color-mix(in oklab, var(--primary) 35%, transparent);
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
-  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.22), 0 2px 6px rgb(16 24 40 / 0.08);
+  --ring: color-mix(in oklab, var(--primary) 32%, transparent);
+  --shadow-card: 0 1px 2px rgb(38 24 110 / 0.05), 0 10px 28px -18px rgb(70 44 190 / 0.28);
+  --shadow-pop: 0 24px 48px -16px rgb(48 28 140 / 0.32), 0 4px 10px rgb(38 24 110 / 0.08);
+  --shadow-glow: 0 8px 22px -8px color-mix(in oklab, var(--primary) 70%, transparent);
+
+  /* The soft colored light behind every page. */
+  --aurora-1: rgb(124 92 255 / 0.2);
+  --aurora-2: rgb(198 244 50 / 0.2);
+  --aurora-3: rgb(255 120 200 / 0.12);
+  --glass: rgb(255 255 255 / 0.72);
+  --grad-a: #5b3df5;
+  --grad-b: #c23df5;
+}
+
+/* ---- Phone tab bar ---------------------------------------------------------
+   components/BottomTabs.jsx is fixed to the bottom of the screen below the md width.
+   --tabbar-h is its height, set here once. --tabbar-space is the room it takes up
+   (its height plus the phone's home-bar inset), and 0 from md up where there is no
+   bar: page padding, the floating button, toasts, and the team grid all use it. */
+:root {
+  --tabbar-h: 3.5rem;
+  --tabbar-space: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --tabbar-space: 0px;
+  }
 }
 
 .dark {
   color-scheme: dark;
-  --bg: #0c1018;
-  --surface: #131925;
-  --surface-2: #1a2130;
-  --surface-3: #232b3c;
-  --border: #252e40;
-  --border-strong: #354057;
-  --text: #e7eaf0;
-  --muted: #a1abbc;
-  --subtle: #737e92;
+  --bg: #0b0a14;
+  --surface: #141224;
+  --surface-2: #1c1931;
+  --surface-3: #272342;
+  --border: #272341;
+  --border-strong: #3b3661;
+  --field-border: #6a6493;
+  --text: #edebf8;
+  --muted: #a9a5c3;
+  --subtle: #8e89aa;
 
-  --primary: #4cb8f0;
-  --chart-bar: #2f9bd6;
-  --primary-hover: #7ccbf5;
-  --primary-fg: #04263b;
-  --primary-soft: rgb(76 184 240 / 0.14);
-  --primary-soft-fg: #8fd3f7;
+  --primary: #8f7bff;
+  --chart-bar: #7c66f5;
+  --primary-hover: #a999ff;
+  --primary-fg: #0e0930;
+  --primary-soft: rgb(143 123 255 / 0.16);
+  --primary-soft-fg: #c3b8ff;
+  --primary-2: #c77bff;
+
+  --accent: #c6f432;
+  --accent-hover: #d4f95e;
+  --accent-fg: #1a2400;
+
+  --logo-badge: var(--accent);
+  --logo-pin: var(--logo-ink);
 
   --danger: #f2777a;
   --danger-hover: #f69a9c;
@@ -71,17 +132,27 @@
   --danger-soft: rgb(242 119 122 / 0.13);
   --danger-soft-fg: #f8a9ab;
   --success: #3ccf98;
+  /* Dark text on the bright dark-mode green: white on it is under 2:1. */
+  --success-fg: #0b2a1e;
   --success-soft: rgb(60 207 152 / 0.13);
   --success-soft-fg: #7ee2bc;
   --warning: #f3b545;
   --warning-soft: rgb(243 181 69 / 0.13);
   --warning-soft-fg: #f7cd7c;
-  --neutral-soft: rgb(161 171 188 / 0.14);
-  --neutral-soft-fg: #c3cad6;
+  --neutral-soft: rgb(169 165 195 / 0.14);
+  --neutral-soft-fg: #c8c4dc;
 
   --ring: color-mix(in oklab, var(--primary) 45%, transparent);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 30px -18px rgb(0 0 0 / 0.8);
+  --shadow-pop: 0 28px 56px -16px rgb(0 0 0 / 0.75), 0 4px 10px rgb(0 0 0 / 0.45);
+  --shadow-glow: 0 8px 26px -8px color-mix(in oklab, var(--primary) 75%, transparent);
+
+  --aurora-1: rgb(110 80 255 / 0.26);
+  --aurora-2: rgb(198 244 50 / 0.09);
+  --aurora-3: rgb(255 80 190 / 0.1);
+  --glass: rgb(20 18 36 / 0.7);
+  --grad-a: #a999ff;
+  --grad-b: #c6f432;
 }
 
 @theme inline {
@@ -91,6 +162,7 @@
   --color-surface-3: var(--surface-3);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-field-border: var(--field-border);
   --color-fg: var(--text);
   --color-muted: var(--muted);
   --color-subtle: var(--subtle);
@@ -99,12 +171,20 @@
   --color-primary-fg: var(--primary-fg);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-fg: var(--primary-soft-fg);
+  --color-primary-2: var(--primary-2);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-logo-ink: var(--logo-ink);
+  --color-logo-badge: var(--logo-badge);
+  --color-logo-pin: var(--logo-pin);
   --color-danger: var(--danger);
   --color-danger-hover: var(--danger-hover);
   --color-danger-fg: var(--danger-fg);
   --color-danger-soft: var(--danger-soft);
   --color-danger-soft-fg: var(--danger-soft-fg);
   --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
   --color-success-soft: var(--success-soft);
   --color-success-soft-fg: var(--success-soft-fg);
   --color-warning: var(--warning);
@@ -115,11 +195,52 @@
   --color-ring: var(--ring);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
+  --shadow-glow: var(--shadow-glow);
 }
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
+  /* Both fonts are bundled (see main.jsx), so nothing loads from another site. */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Rounder corners everywhere. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.7rem;
+  --radius-xl: 1.05rem;
+  --radius-2xl: 1.4rem;
+  --radius-3xl: 2rem;
+
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-pop: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
 }
 
 @layer base {
@@ -130,12 +251,35 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* The body is see-through so the aurora (below) shows behind every page. */
   body {
-    @apply min-h-screen bg-bg font-sans text-fg antialiased;
+    @apply min-h-screen font-sans text-fg antialiased;
+    font-feature-settings: "cv11", "ss03";
+  }
+
+  /* Aurora: three soft lights fixed behind the page. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60vw 50vh at 8% -10%, var(--aurora-1), transparent 70%),
+      radial-gradient(50vw 45vh at 100% 0%, var(--aurora-2), transparent 70%),
+      radial-gradient(55vw 50vh at 60% 110%, var(--aurora-3), transparent 70%);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
   }
 
   ::selection {
-    background-color: color-mix(in oklab, var(--primary) 28%, transparent);
+    background-color: color-mix(in oklab, var(--accent) 70%, transparent);
+    color: var(--accent-fg);
   }
 
   input[type="checkbox"],
@@ -152,20 +296,52 @@
   html:has(dialog[open]) {
     overflow: hidden;
   }
+
+  @media print {
+    body::before {
+      display: none;
+    }
+  }
 }
 
-/* Text inputs, selects, and textareas. Used by components/Field.jsx. */
+/* Text inputs, selects, and textareas. Used by components/Field.jsx.
+   The text is 16px below the md width: an iPhone zooms the page in when a box with
+   smaller text is tapped, also when the phone is held sideways. */
 @utility field {
-  @apply block w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-base text-fg shadow-card transition-colors placeholder:text-subtle sm:text-sm;
+  @apply block w-full rounded-lg border border-field-border bg-surface px-3 py-2 text-base text-fg shadow-card transition-[border-color,box-shadow] placeholder:text-subtle md:text-sm;
   @apply focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none;
   @apply disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-muted;
 }
 
-/* A smaller control for toolbars and table cells. */
+/* A smaller control for toolbars and table cells. 16px text on phones, like field. */
 @utility field-sm {
-  @apply rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-fg;
+  @apply rounded-md border border-field-border bg-surface px-2 py-1 text-base text-fg md:text-sm;
   @apply focus:border-primary focus:ring-4 focus:ring-ring focus:outline-none;
   @apply disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+/* A 44px place to tap on touch screens, without changing how the control looks: an
+   unseen area, centered on the control, at least 44px each way. Every Button has it
+   (components/ui/styles.js). With a mouse nothing changes. It sits in the components
+   layer so a control that is placed with absolute, fixed or sticky keeps that. */
+@layer components {
+  @media (pointer: coarse) {
+    .tap-target {
+      position: relative;
+    }
+
+    .tap-target::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 /* Inline text links. */
@@ -173,10 +349,143 @@
   @apply font-medium text-primary underline-offset-2 hover:text-primary-hover hover:underline;
 }
 
+/* Frosted glass: the top bar, menus, and labels over the 3D scene. */
+@utility glass {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+
+/* The brand gradient, as a fill and as text. */
+@utility bg-brand {
+  background-image: linear-gradient(135deg, var(--primary), var(--primary-2));
+}
+
+@utility text-gradient {
+  background-image: linear-gradient(100deg, var(--grad-a), var(--grad-b));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* A faint dot grid, for panels. */
+@utility bg-dots {
+  background-image: radial-gradient(color-mix(in oklab, var(--text) 14%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* ---- Motion ------------------------------------------------------------------
+   Tilt: a card that leans toward the pointer. components/ui/Motion.jsx sets
+   --rx/--ry (degrees) and --mx/--my (the pointer, in percent) as it moves. */
+.tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s;
+  will-change: transform;
+}
+
+.tilt.is-tilting {
+  transition:
+    transform 0.08s linear,
+    box-shadow 0.3s;
+  box-shadow: var(--shadow-pop);
+}
+
+/* The glare that follows the pointer. */
+.tilt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: radial-gradient(
+    240px circle at var(--mx) var(--my),
+    color-mix(in oklab, var(--primary) 22%, transparent),
+    transparent 65%
+  );
+}
+
+.tilt.is-tilting::after {
+  opacity: 1;
+}
+
+/* Children with .tilt-lift float above the card as it leans. */
+.tilt-lift {
+  transform: translateZ(28px);
+}
+
+/* Reveal: fades and rises in the first time it scrolls into view (Motion.jsx adds .is-in). */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--reveal-delay, 0ms),
+    transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--reveal-delay, 0ms);
+}
+
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* A gradient hairline around a panel (the popular plan, the hero stage). */
+.ring-brand {
+  position: relative;
+}
+
+.ring-brand::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(135deg, var(--primary), var(--accent), var(--primary-2));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+/* Anyone who asks for less motion gets none of the above. */
+@media (prefers-reduced-motion: reduce) {
+  .tilt,
+  .tilt.is-tilting {
+    transform: none;
+    transition: none;
+  }
+  .tilt-lift {
+    transform: none;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .animate-marquee,
+  .animate-float,
+  .animate-pop,
+  .animate-rise {
+    animation: none;
+  }
+}
+
 /* ---- Schedule calendar (FullCalendar) -----------------------------------------
    FullCalendar reads its colors from --fc-* variables; these map them onto the
    theme tokens so the grid follows light and dark mode. */
-.cjt-calendar .fc {
+.capleki-calendar .fc {
   --fc-border-color: var(--border);
   --fc-page-bg-color: var(--surface);
   --fc-neutral-bg-color: var(--surface-2);
@@ -197,123 +506,123 @@
   color: var(--text);
 }
 
-.cjt-calendar .fc a {
+.capleki-calendar .fc a {
   color: inherit;
   text-decoration: none;
 }
 
-.cjt-calendar .fc .fc-scrollgrid {
+.capleki-calendar .fc .fc-scrollgrid {
   border-radius: 0.75rem;
   overflow: hidden;
 }
 
-.cjt-calendar .fc .fc-col-header-cell {
+.capleki-calendar .fc .fc-col-header-cell {
   background: var(--surface-2);
 }
 
-.cjt-calendar .fc .fc-col-header-cell-cushion {
+.capleki-calendar .fc .fc-col-header-cell-cushion {
   padding: 0.5rem 0.25rem;
   font-weight: 600;
   color: var(--muted);
 }
 
-.cjt-calendar .fc .fc-day-today .fc-col-header-cell-cushion,
-.cjt-calendar .fc .fc-day-today .fc-daygrid-day-number {
+.capleki-calendar .fc .fc-day-today .fc-col-header-cell-cushion,
+.capleki-calendar .fc .fc-day-today .fc-daygrid-day-number {
   color: var(--primary);
 }
 
-.cjt-calendar .fc .fc-daygrid-day-number {
+.capleki-calendar .fc .fc-daygrid-day-number {
   padding: 0.375rem 0.5rem;
   font-weight: 500;
   color: var(--muted);
 }
 
-.cjt-calendar .fc .fc-timegrid-slot {
+.capleki-calendar .fc .fc-timegrid-slot {
   height: 2.25rem;
 }
 
-.cjt-calendar .fc .fc-timegrid-slot-minor {
+.capleki-calendar .fc .fc-timegrid-slot-minor {
   border-top-color: color-mix(in oklab, var(--border) 55%, transparent);
 }
 
-.cjt-calendar .fc .fc-timegrid-slot-label-cushion,
-.cjt-calendar .fc .fc-timegrid-axis-cushion {
+.capleki-calendar .fc .fc-timegrid-slot-label-cushion,
+.capleki-calendar .fc .fc-timegrid-axis-cushion {
   font-size: 0.6875rem;
   color: var(--subtle);
   text-transform: lowercase;
 }
 
-.cjt-calendar .fc .fc-timegrid-now-indicator-line {
+.capleki-calendar .fc .fc-timegrid-now-indicator-line {
   border-width: 2px 0 0;
 }
 
-.cjt-calendar .fc .fc-highlight {
+.capleki-calendar .fc .fc-highlight {
   border-radius: 0.375rem;
 }
 
-.cjt-calendar .fc .fc-list {
+.capleki-calendar .fc .fc-list {
   border-radius: 0.75rem;
   overflow: hidden;
 }
 
-.cjt-calendar .fc .fc-list-day-cushion {
+.capleki-calendar .fc .fc-list-day-cushion {
   background: var(--surface-2);
 }
 
-.cjt-calendar .fc .fc-list-day-text,
-.cjt-calendar .fc .fc-list-event-time {
+.capleki-calendar .fc .fc-list-day-text,
+.capleki-calendar .fc .fc-list-event-time {
   color: var(--muted);
 }
 
-.cjt-calendar .fc .fc-list-empty {
+.capleki-calendar .fc .fc-list-empty {
   background: var(--surface);
   color: var(--muted);
 }
 
 /* Event blocks: a tinted background with a solid left edge in the person's color. */
-.cjt-calendar .fc .cjt-job {
+.capleki-calendar .fc .capleki-job {
   border-width: 0 0 0 3px;
   border-radius: 0.375rem;
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--surface) 70%, transparent);
   cursor: pointer;
 }
 
-.cjt-calendar .fc .cjt-job.fc-list-event,
-.cjt-calendar .fc .cjt-lunch.fc-list-event {
+.capleki-calendar .fc .capleki-job.fc-list-event,
+.capleki-calendar .fc .capleki-lunch.fc-list-event {
   border-width: 0;
   box-shadow: none;
   background: transparent;
 }
 
-.cjt-calendar .fc .cjt-cancelled {
+.capleki-calendar .fc .capleki-cancelled {
   opacity: 0.6;
 }
 
-.cjt-calendar .fc .cjt-cancelled .cjt-ev-title {
+.capleki-calendar .fc .capleki-cancelled .capleki-ev-title {
   text-decoration: line-through;
 }
 
-.cjt-calendar .fc .cjt-completed .cjt-ev-title {
+.capleki-calendar .fc .capleki-completed .capleki-ev-title {
   color: var(--muted);
 }
 
-.cjt-calendar .fc .cjt-lunch {
+.capleki-calendar .fc .capleki-lunch {
   border-style: dashed;
   border-width: 1px;
   border-radius: 0.375rem;
   cursor: pointer;
 }
 
-.cjt-calendar .fc .cjt-lunch .fc-event-main {
+.capleki-calendar .fc .capleki-lunch .fc-event-main {
   padding: 0;
 }
 
-.cjt-calendar .fc .fc-timegrid-event .fc-event-main {
+.capleki-calendar .fc .fc-timegrid-event .fc-event-main {
   padding: 0.125rem 0.3125rem;
 }
 
-.cjt-ev,
-.cjt-hatch {
+.capleki-ev,
+.capleki-hatch {
   display: flex;
   height: 100%;
   min-width: 0;
@@ -323,7 +632,7 @@
 }
 
 /* Lunch breaks: muted diagonal stripes in the employee's color (set as --ev). */
-.cjt-hatch {
+.capleki-hatch {
   padding: 0.125rem 0.3125rem;
   border-radius: inherit;
   background-image: repeating-linear-gradient(
@@ -334,20 +643,20 @@
   color: var(--muted);
 }
 
-.cjt-ev-head {
+.capleki-ev-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.25rem;
 }
 
-.cjt-ev-time {
+.capleki-ev-time {
   font-size: 0.6875rem;
   color: var(--muted);
   white-space: nowrap;
 }
 
-.cjt-ev-title {
+.capleki-ev-title {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
@@ -357,11 +666,11 @@
   text-overflow: ellipsis;
 }
 
-.cjt-hatch .cjt-ev-title {
+.capleki-hatch .capleki-ev-title {
   font-weight: 500;
 }
 
-.cjt-ev-sub {
+.capleki-ev-sub {
   font-size: 0.75rem;
   color: var(--muted);
   overflow: hidden;
@@ -369,19 +678,19 @@
   white-space: nowrap;
 }
 
-.cjt-check {
+.capleki-check {
   width: 0.75rem;
   height: 0.75rem;
   flex-shrink: 0;
   color: var(--success);
 }
 
-.cjt-dots {
+.capleki-dots {
   display: inline-flex;
   flex-shrink: 0;
 }
 
-.cjt-dots > span {
+.capleki-dots > span {
   display: inline-flex;
   width: 1rem;
   height: 1rem;
@@ -393,18 +702,18 @@
   box-shadow: 0 0 0 1.5px var(--surface);
 }
 
-.cjt-dots > span + span {
+.capleki-dots > span + span {
   margin-left: -0.2rem;
 }
 
-.cjt-dots > .cjt-dots-more {
+.capleki-dots > .capleki-dots-more {
   width: auto;
   padding: 0 0.25rem;
   background: var(--surface-3);
   color: var(--muted);
 }
 
-.cjt-month-row {
+.capleki-month-row {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -414,7 +723,7 @@
   white-space: nowrap;
 }
 
-.cjt-list-row {
+.capleki-list-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -422,12 +731,12 @@
 }
 
 /* Toolbar buttons beside the calendar. */
-@utility cjt-tool {
+@utility capleki-tool {
   @apply inline-flex items-center justify-center rounded-lg border border-border-strong bg-surface text-fg shadow-card transition-colors hover:bg-surface-2;
 }
 
 /* The selection placeholder while picking a time for something new. */
-.cjt-calendar .fc .fc-event-mirror:not(.cjt-job):not(.cjt-lunch) {
+.capleki-calendar .fc .fc-event-mirror:not(.capleki-job):not(.capleki-lunch) {
   border: 1px dashed var(--primary);
   border-radius: 0.375rem;
   background: var(--primary-soft);
@@ -435,7 +744,7 @@
 }
 
 /* Month view: plain single lines with a colored dot instead of tinted blocks. */
-.cjt-calendar .fc .fc-daygrid-dot-event.cjt-job {
+.capleki-calendar .fc .fc-daygrid-dot-event.capleki-job {
   border-width: 0;
   border-radius: 0.25rem;
   box-shadow: none;
@@ -443,22 +752,22 @@
   padding: 0.0625rem 0.125rem;
 }
 
-.cjt-calendar .fc .fc-daygrid-dot-event.cjt-job:hover {
+.capleki-calendar .fc .fc-daygrid-dot-event.capleki-job:hover {
   background: var(--surface-2);
 }
 
-.cjt-month-dot {
+.capleki-month-dot {
   width: 0.5rem;
   height: 0.5rem;
   flex-shrink: 0;
   border-radius: 9999px;
 }
 
-.cjt-month-row .cjt-ev-title {
+.capleki-month-row .capleki-ev-title {
   font-weight: 500;
 }
 
-.cjt-calendar .fc .fc-daygrid-more-link {
+.capleki-calendar .fc .fc-daygrid-more-link {
   margin-left: 0.25rem;
   font-size: 0.75rem;
   font-weight: 500;
@@ -466,14 +775,14 @@
 }
 
 /* The list view when nothing is scheduled. */
-.cjt-empty {
+.capleki-empty {
   padding: 2rem 1rem;
   text-align: center;
   font-size: 0.875rem;
   color: var(--muted);
 }
 
-.cjt-empty-title {
+.capleki-empty-title {
   margin-bottom: 0.25rem;
   font-weight: 600;
   color: var(--text);
@@ -482,9 +791,10 @@
 /* ---- Team day ----------------------------------------------------------------
    One column per person for a single day. The header row and the time gutter stay
    in place while the grid scrolls. Hour lines come from a background gradient. */
-.cjt-team {
+.capleki-team {
   position: relative;
-  max-height: min(75vh, 52rem);
+  /* The last term keeps the whole grid on screen between the top bar and the phone tab bar. */
+  max-height: min(75vh, 52rem, max(16rem, calc(100dvh - 5rem - var(--tabbar-space))));
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border);
@@ -492,13 +802,13 @@
   background: var(--surface);
 }
 
-.cjt-team-grid {
+.capleki-team-grid {
   display: grid;
   min-width: max-content;
 }
 
-.cjt-team-corner,
-.cjt-team-head {
+.capleki-team-corner,
+.capleki-team-head {
   position: sticky;
   top: 0;
   z-index: 20;
@@ -506,13 +816,13 @@
   background: var(--surface-2);
 }
 
-.cjt-team-corner {
+.capleki-team-corner {
   left: 0;
   z-index: 30;
   border-right: 1px solid var(--border);
 }
 
-.cjt-team-head {
+.capleki-team-head {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -521,7 +831,7 @@
   border-left: 1px solid var(--border);
 }
 
-.cjt-team-gutter {
+.capleki-team-gutter {
   position: sticky;
   left: 0;
   z-index: 10;
@@ -529,7 +839,7 @@
   background: var(--surface);
 }
 
-.cjt-team-hour {
+.capleki-team-hour {
   position: absolute;
   right: 0.375rem;
   transform: translateY(-50%);
@@ -538,7 +848,7 @@
   white-space: nowrap;
 }
 
-.cjt-team-col {
+.capleki-team-col {
   position: relative;
   border-left: 1px solid var(--border);
   background-image:
@@ -549,11 +859,11 @@
   background-position: 0 var(--pad, 0), 0 var(--pad, 0);
 }
 
-.cjt-team-col:hover {
+.capleki-team-col:hover {
   background-color: color-mix(in oklab, var(--surface-2) 45%, transparent);
 }
 
-.cjt-team-ev {
+.capleki-team-ev {
   position: absolute;
   z-index: 1;
   overflow: hidden;
@@ -569,47 +879,47 @@
   transition: filter 120ms;
 }
 
-.cjt-team-ev:hover {
+.capleki-team-ev:hover {
   filter: brightness(0.97);
   z-index: 2;
 }
 
-.dark .cjt-team-ev:hover {
+.dark .capleki-team-ev:hover {
   filter: brightness(1.15);
 }
 
-.cjt-team-ev:focus-visible {
+.capleki-team-ev:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
   z-index: 3;
 }
 
-.cjt-team-open {
+.capleki-team-open {
   border-left-style: dashed;
 }
 
-.cjt-team-ev.cjt-cancelled,
-.cjt-team-row.cjt-cancelled {
+.capleki-team-ev.capleki-cancelled,
+.capleki-team-row.capleki-cancelled {
   opacity: 0.6;
 }
 
 /* Estimate visits: a dashed edge, so they read apart from paid work at a glance. */
-.cjt-calendar .fc .cjt-estimate,
-.cjt-team-ev.cjt-estimate {
+.capleki-calendar .fc .capleki-estimate,
+.capleki-team-ev.capleki-estimate {
   border-style: dashed;
 }
 
-.cjt-team-ev.cjt-cancelled .cjt-ev-title,
-.cjt-team-row.cjt-cancelled .cjt-ev-title {
+.capleki-team-ev.capleki-cancelled .capleki-ev-title,
+.capleki-team-row.capleki-cancelled .capleki-ev-title {
   text-decoration: line-through;
 }
 
-.cjt-team-ev.cjt-completed .cjt-ev-title,
-.cjt-team-row.cjt-completed .cjt-ev-title {
+.capleki-team-ev.capleki-completed .capleki-ev-title,
+.capleki-team-row.capleki-completed .capleki-ev-title {
   color: var(--muted);
 }
 
-.cjt-team-lunch {
+.capleki-team-lunch {
   padding: 0;
   border: 1px dashed;
   background: var(--surface);
@@ -617,19 +927,19 @@
 }
 
 /* Lunches are often 30 minutes: name and times on one line, wrapping if there is room. */
-.cjt-team-lunch-text {
+.capleki-team-lunch-text {
   flex-flow: row wrap;
   align-content: flex-start;
   column-gap: 0.375rem;
 }
 
-.cjt-team-ev .cjt-ev-time {
+.capleki-team-ev .capleki-ev-time {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.cjt-team-now {
+.capleki-team-now {
   position: absolute;
   inset-inline: 0;
   z-index: 4;
@@ -638,7 +948,7 @@
   pointer-events: none;
 }
 
-.cjt-team-now-dot {
+.capleki-team-now-dot {
   position: absolute;
   right: -5px;
   z-index: 4;
@@ -651,7 +961,7 @@
 }
 
 /* Phones: one card per person, one row per job or lunch. */
-.cjt-team-row {
+.capleki-team-row {
   display: flex;
   width: 100%;
   min-height: 3.25rem;
@@ -663,12 +973,12 @@
   transition: background-color 120ms;
 }
 
-.cjt-team-row:hover,
-.cjt-team-row:active {
+.capleki-team-row:hover,
+.capleki-team-row:active {
   background: var(--surface-2);
 }
 
-.cjt-team-row-time {
+.capleki-team-row-time {
   width: 4.25rem;
   flex-shrink: 0;
   font-size: 0.8125rem;
@@ -677,14 +987,14 @@
   line-height: 1.2;
 }
 
-.cjt-team-row-bar {
+.capleki-team-row-bar {
   width: 3px;
   align-self: stretch;
   flex-shrink: 0;
   border-radius: 9999px;
 }
 
-.cjt-team-row-lunch {
+.capleki-team-row-lunch {
   min-height: 2.5rem;
   background-image: repeating-linear-gradient(
     135deg,
@@ -693,7 +1003,7 @@
   );
 }
 
-.cjt-team-row-now {
+.capleki-team-row-now {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -703,7 +1013,7 @@
   color: var(--danger);
 }
 
-.cjt-team-row-now::after {
+.capleki-team-row-now::after {
   content: "";
   height: 2px;
   flex: 1;
@@ -714,24 +1024,50 @@
 /* Legend: the "Only" half of a person chip shows on hover or focus with a mouse,
    all the time on touch screens (no hover there), and while it is active. The chip's
    border and rounding are on the wrapper, so it is one pill either way. */
-.cjt-only {
+.capleki-only {
   display: none;
 }
 
-.cjt-chip-group:hover .cjt-only,
-.cjt-chip-group:focus-within .cjt-only,
-.cjt-chip-group[data-only] .cjt-only {
+.capleki-chip-group:hover .capleki-only,
+.capleki-chip-group:focus-within .capleki-only,
+.capleki-chip-group[data-only] .capleki-only {
   display: inline-flex;
 }
 
 @media (hover: none) {
-  .cjt-only {
+  .capleki-only {
     display: inline-flex;
   }
 }
 
 /* The halves sit inside a clipped pill, so focus is drawn inside them. */
-.cjt-chip-half:focus-visible {
+.capleki-chip-half:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
+}
+
+/* The bar that fills while a "how it works" step is showing. The duration is set inline. */
+.step-timer {
+  transform-origin: left;
+  animation: step-fill linear forwards;
+}
+@keyframes step-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-timer {
+    animation: none;
+  }
+}
+
+/* The website editor's formatting tools (bold, lists, link) above a block's text in the
+   side panel. In a narrow panel they wrap to a second row instead of scrolling out of sight. */
+[data-puck-rte-menu][class*="RichTextMenu--form"] {
+  flex-wrap: wrap;
+  row-gap: 2px;
 }

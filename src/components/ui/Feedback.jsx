@@ -8,7 +8,25 @@ const ALERT_TONES = {
   info: ["border-primary/25 bg-primary-soft text-primary-soft-fg", InfoIcon],
 };
 
-export function Alert({ tone = "info", title, children, className }) {
+const INLINE_TONES = {
+  danger: "text-danger",
+  success: "text-success",
+  warning: "text-warning",
+  info: "text-muted",
+};
+
+// inline: one short line of coloured text under a form, with no box, as chat uses (for
+// "Could not save" next to the button it is about). Read out the same as the boxed one.
+export function Alert({ tone = "info", title, children, className, inline = false }) {
+  if (inline) {
+    return (
+      <p role={tone === "danger" ? "alert" : "status"} className={cx("text-sm font-medium", INLINE_TONES[tone], className)}>
+        {title}
+        {title && children ? " " : null}
+        {children}
+      </p>
+    );
+  }
   const [classes, Icon] = ALERT_TONES[tone];
   return (
     <div
@@ -41,11 +59,11 @@ export function EmptyState({ icon: Icon = InboxIcon, title, description, action,
   return (
     <div
       className={cx(
-        "flex flex-col items-center rounded-xl border border-dashed border-border-strong px-6 py-10 text-center",
+        "flex flex-col items-center rounded-2xl border border-dashed border-border-strong bg-surface/50 px-6 py-10 text-center",
         className,
       )}
     >
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-2 text-muted">
+      <span className="flex h-12 w-12 animate-float items-center justify-center rounded-2xl bg-primary-soft text-primary-soft-fg">
         <Icon className="h-5 w-5" />
       </span>
       <p className="mt-3 font-medium text-fg">{title}</p>
@@ -57,10 +75,11 @@ export function EmptyState({ icon: Icon = InboxIcon, title, description, action,
 
 // A small message pinned to the bottom of the screen, for errors that should not
 // block the page (such as a setting that did not save). action: a button element.
+// On phones it sits above the tab bar (--tabbar-space in index.css).
 export function Toast({ tone = "danger", children, action, onClose }) {
   const [classes, Icon] = ALERT_TONES[tone];
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom),calc(var(--tabbar-space)+1rem))]">
       <div
         role={tone === "danger" ? "alert" : "status"}
         className={cx(
@@ -76,7 +95,7 @@ export function Toast({ tone = "danger", children, action, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Dismiss"
-            className="-mr-1 rounded-md p-1 opacity-75 hover:opacity-100"
+            className="tap-target -mr-1 rounded-md p-1 opacity-75 hover:opacity-100"
           >
             <XIcon className="h-4 w-4" />
           </button>

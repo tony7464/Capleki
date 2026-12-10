@@ -1,51 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { BusinessHeading, PublicShell, StatusCard } from "../components/PublicPage";
+import { Banner, BusinessHeading, CallBusiness, PublicShell, StatusCard } from "../components/PublicPage";
 import { QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon, ClockIcon, DollarIcon, InfoIcon, XIcon } from "../components/ui/Icons";
 import { cx } from "../components/ui/styles";
-import { formatMoney } from "../utils/format";
-import { publicInvoicePath } from "../utils/invoices";
+import { formatMoney, sentence } from "../utils/format";
+import { usePageRestored } from "../hooks";
+import { amountHeading, bankPaymentFailed, bankPaymentOnItsWay, keepChecking, publicInvoicePath } from "../utils/invoices";
 import { formatDate, formatMoment } from "../utils/quotes";
+import { NO_CONNECTION } from "../utils/apiErrors";
 
 const FALLBACK_NAME = "Your invoice";
-const FOOTER = "Invoice by Crew Job Tracker · Payments by Stripe";
+const FOOTER = "Invoice by Capleki · Payments by Stripe";
 // After Stripe sends the client back, check every 2 seconds for up to a minute.
 const POLL_MS = 2000;
 const POLL_TRIES = 30;
 
-// Adds a period unless the text already ends with one (business names like "Co.").
-function sentence(text) {
-  return text.endsWith(".") ? text : `${text}.`;
-}
-
 export default function PublicInvoicePage() {
   const { token } = useParams();
   return <PublicInvoice key={token} token={token} />;
-}
-
-// A wide banner above the invoice, for every state other than "ready to pay".
-function Banner({ icon: Icon, tone, title, children }) {
-  const tones = {
-    success: "border-success/30 bg-success-soft text-success-soft-fg",
-    warning: "border-warning/30 bg-warning-soft text-warning-soft-fg",
-    neutral: "border-border bg-surface-2 text-fg",
-    info: "border-primary/25 bg-primary-soft text-primary-soft-fg",
-  };
-  return (
-    <div role="status" className={cx("mb-4 flex gap-3 rounded-2xl border p-4 sm:p-5", tones[tone])}>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface/70">
-        <Icon className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 text-sm">
-        <p className="text-base font-semibold">{title}</p>
-        {children && <div className="mt-0.5 opacity-90">{children}</div>}
-      </div>
-    </div>
-  );
 }
 
 function InvoiceCard({ invoice, children }) {
@@ -61,7 +37,7 @@ function InvoiceCard({ invoice, children }) {
           </div>
           <div className="shrink-0 text-right">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-              {invoice.status === "paid" ? "Paid" : "Amount due"}
+              {amountHeading(invoice.status)}
             </p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-fg sm:text-xl">{formatMoney(invoice.total_cents)}</p>
           </div>
@@ -174,6 +150,9 @@ function PublicInvoice({ token }) {
   const [unavailable, setUnavailable] = useState(null);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const inFlight = useRef(false);
+  // Back from Stripe with the Back button, the page can come back as it was left, with the
+  // Pay button still disabled on "Opening secure checkout…". Make it work again.
+  usePageRestored(() => setPaying(null));
 
   const fetchInvoice = useCallback(
     (sessionId) => api(publicInvoicePath(token, sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""), { skipAuth: true }),
@@ -222,9 +201,10 @@ function PublicInvoice({ token }) {
   }, [returned.checkout, navigate, token]);
 
   // Back from Stripe, the webhook may land a moment after the client does: check again for a while.
-  const status = invoice?.status;
+  // A bank payment that is still clearing takes days: no need to keep asking.
+  const waiting = keepChecking(invoice);
   useEffect(() => {
-    if (checking !== "checking" || status !== "sent") return undefined;
+    if (checking !== "checking" || !waiting) return undefined;
     let tries = 0;
     let cancelled = false;
     let timer;
@@ -234,7 +214,7 @@ function PublicInvoice({ token }) {
         const data = await fetchInvoice(returned.sessionId);
         if (cancelled) return;
         setInvoice(data);
-        if (data.status !== "sent") return;
+        if (!keepChecking(data)) return;
       } catch {
         // A dropped request is fine: try again on the next tick.
       }
@@ -247,13 +227,13 @@ function PublicInvoice({ token }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [checking, status, fetchInvoice, returned.sessionId]);
+  }, [checking, waiting, fetchInvoice, returned.sessionId]);
 
   useEffect(() => {
     const name = invoice?.business_name;
     document.title = name ? `${name} · Invoice ${invoice.number}` : "Invoice";
     return () => {
-      document.title = "Crew Job Tracker";
+      document.title = "Capleki";
     };
   }, [invoice?.business_name, invoice?.number]);
 
@@ -293,7 +273,7 @@ function PublicInvoice({ token }) {
         setBlockedUntil(Date.now() + (err.retryAfter || 60) * 1000);
         setPayError(err.message);
       } else {
-        setPayError(err.status ? err.message : "Could not reach the server. Check your connection and try again.");
+        setPayError(err.status ? err.message : NO_CONNECTION);
       }
     } finally {
       inFlight.current = false;
@@ -340,9 +320,20 @@ function PublicInvoice({ token }) {
   }
 
   const business = invoice.business_name || "the business";
+  // A link to call, wherever the page says to contact the business. Nothing without a number.
+  const call = invoice.business_phone ? (
+    <div>
+      <CallBusiness name={invoice.business_name} phone={invoice.business_phone} className="mt-2" />
+    </div>
+  ) : null;
+  // A bank payment that is still clearing: shown instead of the Pay button.
+  const onItsWay = bankPaymentOnItsWay(invoice);
+  // A bank payment that did not go through: said above the Pay button.
+  const bankFailed = bankPaymentFailed(invoice);
   // Only while the invoice is still unpaid; once paid (or voided) the receipt or banner shows instead.
-  const confirming = invoice.status === "sent" ? checking : null;
-  const unavailableMessage = invoice.status === "sent" && !invoice.can_pay ? invoice.payment_unavailable || unavailable : null;
+  const confirming = keepChecking(invoice) ? checking : null;
+  const unavailableMessage =
+    invoice.status === "sent" && !invoice.can_pay && !onItsWay ? invoice.payment_unavailable || unavailable : null;
   const blocked = blockedUntil > 0;
 
   return (
@@ -356,6 +347,7 @@ function PublicInvoice({ token }) {
       {invoice.status === "void" && (
         <Banner icon={XIcon} tone="neutral" title="This invoice was voided">
           There is nothing to pay. Contact {business} if you think this is a mistake.
+          {call}
         </Banner>
       )}
       {confirming === "checking" && (
@@ -369,9 +361,22 @@ function PublicInvoice({ token }) {
       {confirming === "slow" && (
         <Banner icon={ClockIcon} tone="warning" title="Your payment is still processing">
           Stripe has not confirmed it yet. Do not pay again: refresh this page in a minute, or contact {business}.
+          {call}
         </Banner>
       )}
-      {invoice.status === "sent" && !confirming && returned.checkout === "cancelled" && (
+      {onItsWay && (
+        <Banner icon={ClockIcon} tone="info" title={onItsWay.title}>
+          {onItsWay.message} {onItsWay.note}
+          {call}
+        </Banner>
+      )}
+      {bankFailed && !confirming && (
+        <Banner icon={InfoIcon} tone="warning" title={bankFailed.title}>
+          {bankFailed.message}
+          {call}
+        </Banner>
+      )}
+      {invoice.status === "sent" && !confirming && !onItsWay && returned.checkout === "cancelled" && (
         <Banner icon={InfoIcon} tone="info" title="Payment cancelled">
           You have not been charged. You can pay whenever you are ready.
         </Banner>
@@ -379,8 +384,15 @@ function PublicInvoice({ token }) {
       <InvoiceCard invoice={invoice}>
         {invoice.status === "sent" && !confirming && (
           <div className="border-t border-border bg-surface-2/60 p-4 print:hidden sm:p-6">
-            {unavailableMessage ? (
-              <Alert tone="warning">{unavailableMessage}</Alert>
+            {onItsWay ? (
+              <p className="text-center text-sm text-muted">
+                Nothing to pay right now. If the bank payment does not go through, you can pay again here.
+              </p>
+            ) : unavailableMessage ? (
+              <Alert tone="warning">
+                {unavailableMessage}
+                {call}
+              </Alert>
             ) : (
               <>
                 {payError && <Alert tone="danger" className="mb-3">{payError}</Alert>}

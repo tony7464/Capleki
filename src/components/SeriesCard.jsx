@@ -14,6 +14,7 @@ import { Card } from "./ui/Card";
 import { Alert } from "./ui/Feedback";
 import { RepeatIcon } from "./ui/Icons";
 import { Modal } from "./ui/Modal";
+import { SERIES_RULE } from "../utils/jobs";
 
 // On the owner's job page: how the job repeats, its next visits, editing the series,
 // and stopping it. A one-off job gets "Make this repeat". onChanged() after any change,
@@ -139,9 +140,7 @@ function SeriesDetails({ seriesId, jobId, employees, onChanged }) {
       ) : (
         <p className="text-sm text-muted">No upcoming visits.</p>
       )}
-      <p className="mt-3 text-xs text-muted">
-        Changes to one visit stay with that visit. Edit the series to change every upcoming visit that has not started.
-      </p>
+      <p className="mt-3 text-xs text-muted">{SERIES_RULE}</p>
       <div className="mt-3 border-t border-border pt-3">
         <ConfirmButton
           label="Stop repeating"

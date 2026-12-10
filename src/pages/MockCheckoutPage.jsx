@@ -7,6 +7,7 @@ import { Alert, Spinner } from "../components/ui/Feedback";
 import { AlertIcon, CheckIcon } from "../components/ui/Icons";
 import { formatMoney } from "../utils/format";
 import { publicInvoicePath } from "../utils/invoices";
+import { NO_CONNECTION } from "../utils/apiErrors";
 
 const FOOTER = "Test payment page · STRIPE_MOCK=1 · No card is charged";
 
@@ -40,7 +41,7 @@ function MockCheckout({ token, sessionId }) {
   useEffect(() => {
     document.title = "Test payment (mock mode)";
     return () => {
-      document.title = "Crew Job Tracker";
+      document.title = "Capleki";
     };
   }, []);
 
@@ -55,7 +56,7 @@ function MockCheckout({ token, sessionId }) {
     } catch (err) {
       setBusy(false);
       if (err.status === 404) setError("Mock checkout is turned off on this server. Go back and pay with Stripe instead.");
-      else setError(err.status ? err.message : "Could not reach the server. Check your connection and try again.");
+      else setError(err.status ? err.message : NO_CONNECTION);
     } finally {
       inFlight.current = false;
     }

@@ -36,14 +36,6 @@ export function MoonIcon(props) {
   );
 }
 
-export function MenuIcon(props) {
-  return (
-    <Icon {...props}>
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </Icon>
-  );
-}
-
 export function XIcon(props) {
   return (
     <Icon {...props}>
@@ -190,6 +182,14 @@ export function CopyIcon(props) {
   );
 }
 
+export function DownloadIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+    </Icon>
+  );
+}
+
 export function ExternalIcon(props) {
   return (
     <Icon {...props}>
@@ -304,6 +304,77 @@ export function PencilIcon(props) {
   return (
     <Icon {...props}>
       <path d="M17 3a2.83 2.83 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+    </Icon>
+  );
+}
+
+// A house: the Today tab.
+export function HomeIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9.5V20a1 1 0 0 0 1 1h3.5v-6h5v6H18a1 1 0 0 0 1-1V9.5" />
+    </Icon>
+  );
+}
+
+// Three dots: the More tab.
+export function MoreIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="5" cy="12" r="1.25" />
+      <circle cx="12" cy="12" r="1.25" />
+      <circle cx="19" cy="12" r="1.25" />
+    </Icon>
+  );
+}
+
+// A speech bubble: the Chat tab and the chat button.
+export function ChatIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 12a8 8 0 0 1-11.6 7.15L4 20.5l1.4-4.6A8 8 0 1 1 21 12z" />
+    </Icon>
+  );
+}
+
+// A paper plane: send a message.
+export function SendIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 3 10.5 13.5" />
+      <path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3z" />
+    </Icon>
+  );
+}
+
+// A line: fold the chat window down to its title bar.
+export function MinusIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12h14" />
+    </Icon>
+  );
+}
+
+// A bell: notifications.
+export function BellIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </Icon>
+  );
+}
+
+// A bell with a line through it: a muted conversation.
+export function BellOffIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M8.2 4.6A6 6 0 0 1 18 9c0 2.4.4 4.1.9 5.3" />
+      <path d="M6.1 7.9A6 6 0 0 0 6 9c0 6-2.5 7.5-2.5 7.5H15" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+      <path d="M3 3l18 18" />
     </Icon>
   );
 }
