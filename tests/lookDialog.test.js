@@ -1,6 +1,6 @@
 // Run with: npm test. The website's ready-made looks and the Look dialog (piece 2b).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createElement as h } from "react";
 import { code, startVite, words } from "./ssr.js";
@@ -51,7 +51,9 @@ test("the five looks are as planned, and each only sets the look's own settings"
   }
 });
 
-test("every look and every fine-tune choice is one the server accepts", () => {
+test("every look and every fine-tune choice is one the server accepts", (t) => {
+  // The website-only copy of this repo has no server folder to compare with.
+  if (!existsSync(new URL("../../server/site_content.py", import.meta.url))) return t.skip("no server folder here");
   assert.deepEqual(PRESETS.map((preset) => preset.id), serverChoices("STYLES"));
   const server = { font: "FONTS", shape: "SHAPES", spacing: "SPACINGS", header: "HEADERS" };
   for (const [key, name] of Object.entries(server)) {
