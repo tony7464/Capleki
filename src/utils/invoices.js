@@ -26,6 +26,76 @@ export function amountHeading(status) {
   return "Amount due";
 }
 
+// A bank payment (ACH) for this invoice that is still clearing, as the pay page should say it,
+// or null. While one is clearing the page shows it instead of the Pay button, so nobody pays
+// twice; the server refuses a second checkout anyway.
+export function bankPaymentOnItsWay(invoice) {
+  const clearing = invoice?.status === "sent" ? invoice.payment_processing : null;
+  if (!clearing) return null;
+  return {
+    title: "Bank payment on its way",
+    message:
+      clearing.message ||
+      `A bank payment of $${clearing.amount} is on its way. It can take a few business days to clear.`,
+    note: "You do not need to pay again. This page shows your receipt once it clears.",
+  };
+}
+
+// A bank payment for this invoice that did not go through, as the pay page should say it, or
+// null. The Pay button shows again under it.
+export function bankPaymentFailed(invoice) {
+  const failed = invoice?.status === "sent" && !invoice.payment_processing ? invoice.payment_failed : null;
+  if (!failed) return null;
+  return {
+    title: "Your bank payment did not go through",
+    message: failed.message || `Your bank payment of $${failed.amount} did not go through. You can pay again below.`,
+  };
+}
+
+// What the owner's invoice says about the client's bank payment: on its way (clearing) or
+// failed, or null. tone is the Alert's.
+export function ownerBankPayment(invoice) {
+  if (invoice?.status !== "sent") return null;
+  const clearing = invoice.payment_processing;
+  if (clearing) {
+    const since = clearing.since ? ` on ${new Date(clearing.since).toLocaleDateString()}` : "";
+    return {
+      tone: "info",
+      title: "Bank payment on its way",
+      text:
+        `The client paid $${clearing.amount} by bank${since}. It can take a few business days to clear, and the ` +
+        "invoice shows as paid then. Until it does, the pay link tells them it is on its way, and no reminders go out.",
+    };
+  }
+  const failed = invoice.payment_failed;
+  if (failed) {
+    return {
+      tone: "warning",
+      title: "Bank payment did not go through",
+      text:
+        failed.message ||
+        `The client's bank payment of $${failed.amount} did not go through. The pay link asks for the money again.`,
+    };
+  }
+  return null;
+}
+
+// What "Mark paid" warns first while the client's bank payment is clearing, or null.
+export function markPaidWarning(invoice) {
+  const clearing = invoice?.status === "sent" ? invoice.payment_processing : null;
+  if (!clearing) return null;
+  return (
+    `A bank payment of $${clearing.amount} from the client is still clearing. If you record this payment and the ` +
+    "bank payment also clears, the client will have paid twice and you will need to refund one."
+  );
+}
+
+// Back from Stripe, whether to keep checking for the payment: only while the invoice is
+// still unpaid and no bank payment is known to be clearing (that one takes days, not seconds).
+export function keepChecking(invoice) {
+  return invoice?.status === "sent" && !invoice.payment_processing;
+}
+
 // What the owner is told after "Send reminder", from the server's answer and the address it
 // went to. tone "danger": nothing was sent, so they can try again.
 export function reminderResult(result, email) {
@@ -47,8 +117,10 @@ const REMINDER_GAP_MS = 20 * 60 * 60 * 1000;
 // "Email it again" both email the client, and two buttons side by side read as the same thing.
 // Once a reminder went out today the server would refuse another, so the button is
 // "Email it again" until tomorrow: there is always one email button that works.
+// While the client's bank payment is clearing there is none: they already paid, and the
+// server refuses both emails.
 export function sentEmailActions(invoice, now = Date.now()) {
-  if (!invoice.customer_email) return [];
+  if (!invoice.customer_email || invoice.payment_processing) return [];
   if (!invoice.overdue) return ["resend"];
   const last = invoice.last_reminder_at ? new Date(invoice.last_reminder_at).getTime() : NaN;
   return now - last < REMINDER_GAP_MS ? ["resend"] : ["remind"];

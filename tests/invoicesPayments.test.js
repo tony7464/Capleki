@@ -124,10 +124,11 @@ test("R-078: the pay page gives a link to call the business, when it has a numbe
   assert.match(html, /tap-target/);
   assert.equal(words(await app.render(h(CallBusiness, { name: "Acme", phone: null }))), "");
   assert.equal(words(await app.render(h(CallBusiness, { name: null, phone: "555" }))), "Call the business: 555");
-  // Shown by every line that says to contact the business: cannot pay online, voided, still processing.
+  // Shown by every line that says to contact the business: cannot pay online, voided, still
+  // processing, a bank payment on its way, and one that did not go through.
   const page = code("src/pages/PublicInvoicePage.jsx");
   assert.match(page, /phone=\{invoice\.business_phone\}/);
-  assert.equal(page.match(/\{call\}/g).length, 3);
+  assert.equal(page.match(/\{call\}/g).length, 5);
 });
 
 test("R-085: a voided invoice does not say Amount due", () => {

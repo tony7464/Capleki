@@ -9,7 +9,7 @@ import { AlertIcon, CheckIcon, ClockIcon, DollarIcon, InfoIcon, XIcon } from "..
 import { cx } from "../components/ui/styles";
 import { formatMoney, sentence } from "../utils/format";
 import { usePageRestored } from "../hooks";
-import { amountHeading, publicInvoicePath } from "../utils/invoices";
+import { amountHeading, bankPaymentFailed, bankPaymentOnItsWay, keepChecking, publicInvoicePath } from "../utils/invoices";
 import { formatDate, formatMoment } from "../utils/quotes";
 import { NO_CONNECTION } from "../utils/apiErrors";
 
@@ -201,9 +201,10 @@ function PublicInvoice({ token }) {
   }, [returned.checkout, navigate, token]);
 
   // Back from Stripe, the webhook may land a moment after the client does: check again for a while.
-  const status = invoice?.status;
+  // A bank payment that is still clearing takes days: no need to keep asking.
+  const waiting = keepChecking(invoice);
   useEffect(() => {
-    if (checking !== "checking" || status !== "sent") return undefined;
+    if (checking !== "checking" || !waiting) return undefined;
     let tries = 0;
     let cancelled = false;
     let timer;
@@ -213,7 +214,7 @@ function PublicInvoice({ token }) {
         const data = await fetchInvoice(returned.sessionId);
         if (cancelled) return;
         setInvoice(data);
-        if (data.status !== "sent") return;
+        if (!keepChecking(data)) return;
       } catch {
         // A dropped request is fine: try again on the next tick.
       }
@@ -226,7 +227,7 @@ function PublicInvoice({ token }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [checking, status, fetchInvoice, returned.sessionId]);
+  }, [checking, waiting, fetchInvoice, returned.sessionId]);
 
   useEffect(() => {
     const name = invoice?.business_name;
@@ -325,9 +326,14 @@ function PublicInvoice({ token }) {
       <CallBusiness name={invoice.business_name} phone={invoice.business_phone} className="mt-2" />
     </div>
   ) : null;
+  // A bank payment that is still clearing: shown instead of the Pay button.
+  const onItsWay = bankPaymentOnItsWay(invoice);
+  // A bank payment that did not go through: said above the Pay button.
+  const bankFailed = bankPaymentFailed(invoice);
   // Only while the invoice is still unpaid; once paid (or voided) the receipt or banner shows instead.
-  const confirming = invoice.status === "sent" ? checking : null;
-  const unavailableMessage = invoice.status === "sent" && !invoice.can_pay ? invoice.payment_unavailable || unavailable : null;
+  const confirming = keepChecking(invoice) ? checking : null;
+  const unavailableMessage =
+    invoice.status === "sent" && !invoice.can_pay && !onItsWay ? invoice.payment_unavailable || unavailable : null;
   const blocked = blockedUntil > 0;
 
   return (
@@ -358,7 +364,19 @@ function PublicInvoice({ token }) {
           {call}
         </Banner>
       )}
-      {invoice.status === "sent" && !confirming && returned.checkout === "cancelled" && (
+      {onItsWay && (
+        <Banner icon={ClockIcon} tone="info" title={onItsWay.title}>
+          {onItsWay.message} {onItsWay.note}
+          {call}
+        </Banner>
+      )}
+      {bankFailed && !confirming && (
+        <Banner icon={InfoIcon} tone="warning" title={bankFailed.title}>
+          {bankFailed.message}
+          {call}
+        </Banner>
+      )}
+      {invoice.status === "sent" && !confirming && !onItsWay && returned.checkout === "cancelled" && (
         <Banner icon={InfoIcon} tone="info" title="Payment cancelled">
           You have not been charged. You can pay whenever you are ready.
         </Banner>
@@ -366,7 +384,11 @@ function PublicInvoice({ token }) {
       <InvoiceCard invoice={invoice}>
         {invoice.status === "sent" && !confirming && (
           <div className="border-t border-border bg-surface-2/60 p-4 print:hidden sm:p-6">
-            {unavailableMessage ? (
+            {onItsWay ? (
+              <p className="text-center text-sm text-muted">
+                Nothing to pay right now. If the bank payment does not go through, you can pay again here.
+              </p>
+            ) : unavailableMessage ? (
               <Alert tone="warning">
                 {unavailableMessage}
                 {call}

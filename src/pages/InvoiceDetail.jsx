@@ -27,7 +27,9 @@ import {
   MIN_INVOICE_CENTS,
   PROVIDER_LABELS,
   invoicePath,
+  markPaidWarning,
   needsServerMode,
+  ownerBankPayment,
   opensInStripe,
   reminderResult,
   overdueAdvice,
@@ -387,6 +389,14 @@ function StatusAlert({ invoice }) {
       </Alert>
     );
   }
+  const bank = ownerBankPayment(invoice);
+  if (bank) {
+    return (
+      <Alert tone={bank.tone} title={bank.title}>
+        {bank.text}
+      </Alert>
+    );
+  }
   if (invoice.overdue) {
     return (
       <Alert tone="warning" title={`Overdue since ${formatDate(invoice.due_date)}`}>
@@ -585,6 +595,8 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
 
   const emails = sentEmailActions(invoice);
   const told = reminderResult(reminded, invoice.customer_email);
+  // While the client's bank payment clears, revising would reopen payment, so the server refuses it.
+  const clearing = Boolean(invoice.payment_processing);
 
   if (confirm) {
     const voiding = confirm === "void";
@@ -619,6 +631,11 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
           <DollarIcon />
           Mark paid
         </Button>
+        {clearing && (
+          <p className="text-xs text-muted">
+            The client&apos;s bank payment is already on its way. Mark paid only if they also paid you another way.
+          </p>
+        )}
         {emails.includes("resend") && (
           <Button variant="secondary" onClick={() => run("resend", onResend)} disabled={Boolean(busy)}>
             <MailIcon />
@@ -635,9 +652,11 @@ function SentActions({ invoice, onResend, onRevise, onVoid, onMarkPaid, onRemind
             {busy === "remind" ? "Sending…" : "Send reminder"}
           </Button>
         )}
-        <Button variant="secondary" onClick={() => setConfirm("revise")} disabled={Boolean(busy)}>
-          Revise
-        </Button>
+        {!clearing && (
+          <Button variant="secondary" onClick={() => setConfirm("revise")} disabled={Boolean(busy)}>
+            Revise
+          </Button>
+        )}
         {/* Void is final, so it sits apart from Revise: a thumb aiming at one does not hit the other. */}
         <div className="mt-2 border-t border-border pt-4">
           <Button variant="danger-outline" block onClick={() => setConfirm("void")} disabled={Boolean(busy)}>
@@ -663,15 +682,24 @@ function MarkPaidDialog({ invoice, onClose, onConfirm }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The client's bank payment is clearing: say so, and the button then confirms it anyway.
+  const [clearing, setClearing] = useState(() => markPaidWarning(invoice));
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await onConfirm({ method, note: note.trim() || null });
+      const body = { method, note: note.trim() || null };
+      if (clearing) body.confirm_clearing = true;
+      await onConfirm(body);
     } catch (err) {
-      setError(err);
+      if (err.status === 409 && err.data?.reason === "clearing") {
+        // A bank payment started clearing since the page loaded: warn, and let them confirm.
+        setClearing(err.message);
+      } else {
+        setError(err);
+      }
       setBusy(false);
     }
   }
@@ -689,6 +717,7 @@ function MarkPaidDialog({ invoice, onClose, onConfirm }) {
           total, and marks the invoice{invoice.job ? " and its job" : ""} paid. If it is a mistake, you can undo it on the invoice.
           {invoice.customer_email && ` ${invoice.customer_name} gets a receipt by email.`}
         </p>
+        {clearing && <Alert tone="warning">{clearing}</Alert>}
         <Select label="Method" value={method} onChange={(event) => setMethod(event.target.value)} disabled={busy}>
           {MANUAL_METHODS.map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
@@ -707,7 +736,7 @@ function MarkPaidDialog({ invoice, onClose, onConfirm }) {
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" disabled={busy}>
             {busy ? <Spinner className="h-4 w-4 text-current" /> : <CheckIcon />}
-            {busy ? "Recording…" : `Record ${formatMoney(invoice.total_cents)}`}
+            {busy ? "Recording…" : `Record ${formatMoney(invoice.total_cents)}${clearing ? " anyway" : ""}`}
           </Button>
         </div>
       </form>
