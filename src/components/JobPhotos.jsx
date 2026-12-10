@@ -99,12 +99,12 @@ export default function JobPhotos({ jobId, reloadKey = 0, defaultKind = "progres
         <div className="space-y-3">
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-fg">New photos are</legend>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-2">
               {PHOTO_KINDS.map(([value, label]) => (
                 <label
                   key={value}
                   className={cx(
-                    "cursor-pointer rounded-full border px-3 py-1 text-sm font-medium transition-colors has-focus-visible:ring-4 has-focus-visible:ring-ring",
+                    "inline-flex cursor-pointer items-center rounded-full border px-3 py-1 text-sm font-medium transition-colors has-focus-visible:ring-4 has-focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-4",
                     kind === value
                       ? "border-primary bg-primary-soft text-primary-soft-fg"
                       : "border-border text-muted hover:bg-surface-2 hover:text-fg",
@@ -149,7 +149,7 @@ export default function JobPhotos({ jobId, reloadKey = 0, defaultKind = "progres
       <FailedPhotos tiles={failed} onRetry={uploads.retry} onRemove={uploads.remove} />
 
       {!offlineCopy && photos.length > 0 && (
-        <div className="mt-5 flex flex-wrap gap-1.5" role="group" aria-label="Show photos">
+        <div className="mt-5 flex flex-wrap gap-1.5 pointer-coarse:gap-2" role="group" aria-label="Show photos">
           {FILTERS.map(([value, label]) => {
             const count = value === "all" ? photos.length : counts[value];
             if (value !== "all" && !count) return null;
@@ -160,7 +160,7 @@ export default function JobPhotos({ jobId, reloadKey = 0, defaultKind = "progres
                 aria-pressed={filter === value}
                 onClick={() => setFilter(value)}
                 className={cx(
-                  "rounded-lg px-2.5 py-1 text-xs font-medium",
+                  "rounded-lg px-2.5 py-1 text-xs font-medium pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm",
                   filter === value ? "bg-surface-3 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg",
                 )}
               >

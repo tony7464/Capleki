@@ -190,6 +190,14 @@ export function CopyIcon(props) {
   );
 }
 
+export function DownloadIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+    </Icon>
+  );
+}
+
 export function ExternalIcon(props) {
   return (
     <Icon {...props}>

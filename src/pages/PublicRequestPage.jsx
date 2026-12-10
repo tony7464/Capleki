@@ -8,7 +8,7 @@ import RequestContactFields from "../components/RequestContactFields";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { CheckIcon, PlusIcon, XIcon } from "../components/ui/Icons";
-import { EMPTY_REQUEST, fieldValue, requestBody, validateRequest } from "../utils/requestForm";
+import { EMPTY_REQUEST, TRAP_FIELD, fieldValue, loadFailedWords, requestBody, validateRequest } from "../utils/requestForm";
 import { MAX_NOTES, MAX_PREFERRED_WINDOWS, TIME_WINDOWS, fieldErrors, localToday } from "../utils/requests";
 
 const FALLBACK_TITLE = "Request a service";
@@ -61,6 +61,16 @@ function Section({ title, children }) {
       <legend className="float-left mb-1 w-full text-xs font-semibold uppercase tracking-wide text-muted">{title}</legend>
       {children}
     </fieldset>
+  );
+}
+
+// A field's label with "(optional)" after it, as Photos and Preferred days have. Name,
+// Address and Service carry no mark: every field without one is needed.
+function Optional({ label }) {
+  return (
+    <>
+      {label} <span className="font-normal text-muted">(optional)</span>
+    </>
   );
 }
 
@@ -152,6 +162,8 @@ function PublicRequest({ token }) {
   const [notice, setNotice] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [blockedUntil, setBlockedUntil] = useState(0);
+  // Why the form could not load, when the server said (a wait after too many tries).
+  const [loadError, setLoadError] = useState(null);
   const loadedAt = useRef(0);
   const formRef = useRef(null);
 
@@ -161,6 +173,7 @@ function PublicRequest({ token }) {
     setStatus(data.accepting ? "open" : "closed");
   }, []);
   const applyLoadError = useCallback((err) => {
+    setLoadError(loadFailedWords(err));
     setStatus(err.status === 404 ? "missing" : "failed");
   }, []);
 
@@ -334,7 +347,7 @@ function PublicRequest({ token }) {
     return (
       <Shell title={<BusinessHeading name={null} />}>
         <StatusCard title="The form could not load">
-          <p>Check your connection and try again.</p>
+          <p>{loadError}</p>
           <Button className="mt-4" variant="secondary" onClick={() => { setStatus("loading"); load(); }}>
             Try again
           </Button>
@@ -440,7 +453,7 @@ function PublicRequest({ token }) {
             disabled={submitting}
           />
           <Input
-            label="Other timing"
+            label={<Optional label="Other timing" />}
             name="preferred_text"
             value={values.preferred_text}
             onChange={setValue("preferred_text")}
@@ -451,7 +464,7 @@ function PublicRequest({ token }) {
 
         <Section title="Anything else">
           <TextArea
-            label="Notes"
+            label={<Optional label="Notes" />}
             name="notes"
             rows="4"
             value={values.notes}
@@ -471,13 +484,15 @@ function PublicRequest({ token }) {
           />
         </Section>
 
-        {/* A trap for bots: hidden from people and screen readers, never focused. */}
+        {/* A trap for bots: hidden from people and screen readers, never focused. Its name and
+            label are made up, so autofill and password managers leave it alone (TRAP_FIELD). */}
         <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
           <label>
-            Website
+            {TRAP_FIELD.label}
             <input
               type="text"
-              name="website"
+              name={TRAP_FIELD.name}
+              id={TRAP_FIELD.name}
               tabIndex={-1}
               autoComplete="off"
               value={values.website}

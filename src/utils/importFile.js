@@ -2,8 +2,10 @@
 // new in it (server/routes/data_transfer.py); these check the file before it is sent and
 // put the API's answer into words.
 
-// The API takes requests up to 1 MB. This leaves room for the rest of the upload.
-export const MAX_IMPORT_BYTES = 980_000;
+// The API takes imports up to 8 MB (server/routes/data_transfer.py MAX_IMPORT_BODY), enough
+// for a Jobber export of a few thousand clients. This leaves room for the rest of the upload.
+export const MAX_IMPORT_BYTES = 8_000_000;
+export const MAX_IMPORT_LABEL = "8 MB";
 
 // Why this file cannot be sent, or null when it can.
 export function fileProblem(file) {
@@ -13,7 +15,7 @@ export function fileProblem(file) {
   }
   if (file.size === 0) return "This file is empty.";
   if (file.size > MAX_IMPORT_BYTES) {
-    return "This file is too large (over 1 MB). Split it into smaller files and import each one.";
+    return `This file is too large (over ${MAX_IMPORT_LABEL}). Split it into smaller files and import each one.`;
   }
   return null;
 }
@@ -71,6 +73,13 @@ export function importSummary(result) {
   }
   if (result.shortened > 0) {
     lines.push(`${result.shortened} ${result.shortened === 1 ? "has" : "have"} a name or description too long to keep whole. It is cut to fit.`);
+  }
+
+  if (result.unused_columns?.length) {
+    const names = result.unused_columns.join(", ");
+    lines.push(
+      `${result.unused_columns.length === 1 ? "This column is" : "These columns are"} not read: ${names}. To keep what is in ${result.unused_columns.length === 1 ? "it" : "them"}, put it in a Notes column.`,
+    );
   }
 
   let title;

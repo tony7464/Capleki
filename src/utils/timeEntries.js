@@ -122,3 +122,71 @@ export function clockProblemFor(entry, error) {
 export function problemShown(problem, entry) {
   return problem && entry && problem.entryId === entry.id ? problem.text : null;
 }
+
+// "this week" only when the week on screen is the current one; an older week is "that week".
+export function weekWords(isThisWeek) {
+  return isThisWeek ? "this week" : "that week";
+}
+
+// How many of these entries were probably never clocked out (open for more than 16 hours,
+// as the server marks them). Their hours are still growing, so totals with them are wrong.
+export function forgottenClockOuts(entries) {
+  return (entries || []).filter((entry) => entry.open && entry.long_open).length;
+}
+
+// The line in Totals when the week has forgotten clock-outs, or null. mine: an employee
+// looking at their own hours, who cannot edit entries, so they are told what they can do.
+export function forgottenClockOutNote(count, mine = false) {
+  if (!count) return null;
+  if (mine) {
+    return "You have been on the clock for more than 16 hours. If you forgot to clock out, clock out now and ask your boss to fix the time.";
+  }
+  return count === 1
+    ? "1 entry was never clocked out and is still counting. Fix it before payroll."
+    : `${count} entries were never clocked out and are still counting. Fix them before payroll.`;
+}
+
+// "Times are in Central Time (America/Chicago)." for forms that take wall-clock times in
+// the business time zone, so an owner somewhere else knows which clock is meant.
+export function zoneHint(timeZone) {
+  const zone = timeZone || FALLBACK_ZONE;
+  let name = "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date());
+    name = parts.find((part) => part.type === "timeZoneName")?.value || "";
+  } catch {
+    // An unknown zone or an old browser: the zone's own name still says it.
+  }
+  return name && name !== zone ? `Times are in ${name} (${zone}).` : `Times are in ${zone}.`;
+}
+
+// What the clock button on a job does for the person looking, from GET /api/jobs/:id/time:
+// "out" (on the clock here), "switch" (on the clock on another job), "in", or null when
+// the job cannot be clocked in to (completed or cancelled).
+export function clockChoice(data, jobId) {
+  const open = data?.my_open_entry;
+  if (open && open.job_id === jobId) return "out";
+  if (!data?.can_clock_in) return null;
+  return open ? "switch" : "in";
+}
+
+// Who time can be added for: the job's crew first, then everyone else who is active (by
+// name), then the owner. crew may be empty (Timesheets has no job yet).
+export function addTimePeople(crew, employees, owner) {
+  const onJob = crew || [];
+  const taken = new Set(onJob.map((person) => person.id));
+  const others = (employees || [])
+    .filter((person) => person.is_active !== false && !taken.has(person.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const all = [...onJob, ...others];
+  if (owner && !all.some((person) => person.id === owner.id)) all.push({ id: owner.id, username: owner.username, name: owner.name });
+  return all;
+}
+
+// The jobs on one business day ("YYYY-MM-DD"), as choices for adding time from Timesheets.
+// schedule: the answer of GET /api/schedule for that day (which also holds the day before).
+export function jobChoices(schedule, day) {
+  return (schedule?.jobs || [])
+    .filter((job) => job.date === day)
+    .map((job) => ({ id: job.id, label: [job.service_type, job.client_name].filter(Boolean).join(" · ") }));
+}

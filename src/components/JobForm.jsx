@@ -39,6 +39,8 @@ export default function JobForm({ employees, initial, onSubmit, submitLabel, onC
   const { error, submitting, handleSubmit } = useSubmit(onSubmit, !initial);
   const isNew = !initial?.id;
   const [repeat, setRepeat] = useState("");
+  // The job's date as typed, so a repeat cannot be set to end before it starts.
+  const [date, setDate] = useState(initial?.date || "");
   const [clientError, setClientError] = useState(null);
   const clientField = useRef(null);
   // A new job needs a client: a business with none yet is told to add one first.
@@ -110,7 +112,15 @@ export default function JobForm({ employees, initial, onSubmit, submitLabel, onC
         />
       </div>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <Input label="Date" name="date" type="date" defaultValue={initial?.date} required className="col-span-2 sm:col-span-1" />
+        <Input
+          label="Date"
+          name="date"
+          type="date"
+          defaultValue={initial?.date}
+          onChange={(event) => setDate(event.target.value)}
+          required
+          className="col-span-2 sm:col-span-1"
+        />
         <Input label="Start time" name="time" type="time" defaultValue={inputTime(initial?.time)} required />
         <Select label="Length" name="duration_minutes" defaultValue={duration}>
           {durationOptions(duration).map((minutes) => (
@@ -125,7 +135,9 @@ export default function JobForm({ employees, initial, onSubmit, submitLabel, onC
               <option key={value} value={value}>{label}</option>
             ))}
           </Select>
-          {repeat && <Input label="Ends on" name="repeat_end" type="date" hint="Optional" />}
+          {repeat && (
+            <Input label="Ends on" name="repeat_end" type="date" min={date || undefined} hint="Optional. On or after the job's date." />
+          )}
         </div>
       )}
       <div className="grid grid-cols-2 gap-4">

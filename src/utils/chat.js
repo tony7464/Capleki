@@ -604,6 +604,10 @@ export function pendingItems(items, messages) {
 // Unsent items the phone could not keep (item.saved false), so they are lost if the app is
 // closed before they go. An item is unsaved for a moment while it is being kept, so one
 // only counts once keeping it has finished (its id is in settled), or it has been tried.
+// Said while a message is waiting to send and could not be kept on the device. "Device"
+// and "page", because chat is also used on a computer.
+export const NOT_KEPT_NOTE = "Not saved on this device. Keep this page open until it sends.";
+
 export function unsavedItems(pending, settled) {
   return pending.filter(
     (item) => item.saved === false && (settled.has(item.id) || item.tries > 0 || item.state !== "waiting"),

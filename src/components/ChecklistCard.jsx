@@ -7,8 +7,10 @@ import Loading from "./Loading";
 import SavedCopyNote from "./SavedCopyNote";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import { CheckIcon, PlusIcon, XIcon } from "./ui/Icons";
+import { CheckIcon, PlusIcon } from "./ui/Icons";
 import { cx } from "./ui/styles";
+import RemoveItemButton from "./RemoveItemButton";
+import { withTick } from "../utils/jobs";
 
 const MAX_TEXT = 200;
 
@@ -39,21 +41,23 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
     setActionError(null);
     try {
       setData(await request());
+      return true;
     } catch (err) {
       setActionError(err);
+      return false;
     } finally {
       setBusyId(null);
     }
   }
 
-  function toggle(item) {
-    // Show the tick at once; the server's answer replaces it.
-    setData((current) => ({
-      ...current,
-      items: current.items.map((entry) => (entry.id === item.id ? { ...entry, done: !item.done } : entry)),
-      done: current.done + (item.done ? -1 : 1),
-    }));
-    run(item.id, () => api(`/api/jobs/${jobId}/checklist/${item.id}`, { method: "PATCH", body: { done: !item.done } }));
+  async function toggle(item) {
+    // Show the tick at once; the server's answer replaces it. If it was not saved, put the
+    // tick back as it was, so the screen never shows a step done that is not.
+    setData((current) => withTick(current, item.id, "done", !item.done));
+    const saved = await run(item.id, () =>
+      api(`/api/jobs/${jobId}/checklist/${item.id}`, { method: "PATCH", body: { done: !item.done } }),
+    );
+    if (!saved) setData((current) => withTick(current, item.id, "done", item.done));
   }
 
   async function add(event) {
@@ -125,14 +129,11 @@ export default function ChecklistCard({ jobId, onChange, hideEmpty = false }) {
                 </span>
               </button>
               {data.can_edit && !frozen && (
-                <button
-                  type="button"
-                  onClick={() => run(item.id, () => api(`/api/jobs/${jobId}/checklist/${item.id}`, { method: "DELETE" }))}
-                  aria-label={`Remove step: ${item.text}`}
-                  className="mt-1.5 rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg"
-                >
-                  <XIcon className="h-4 w-4" />
-                </button>
+                <RemoveItemButton
+                  label={`Remove step: ${item.text}`}
+                  busy={busyId === item.id}
+                  onRemove={() => run(item.id, () => api(`/api/jobs/${jobId}/checklist/${item.id}`, { method: "DELETE" }))}
+                />
               )}
             </li>
           ))}

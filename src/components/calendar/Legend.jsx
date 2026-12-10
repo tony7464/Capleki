@@ -16,7 +16,7 @@ function Swatch({ color, hatched, on }) {
 
 function chipClass(on) {
   return cx(
-    "inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors",
+    "inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm",
     on
       ? "border-border-strong bg-surface text-fg hover:bg-surface-2"
       : "border-dashed border-border bg-transparent text-subtle line-through hover:text-muted",
@@ -48,7 +48,7 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
     <span
       data-only={only || undefined}
       className={cx(
-        "cjt-chip-group inline-flex items-stretch overflow-hidden rounded-full border text-xs font-medium transition-colors",
+        "cjt-chip-group inline-flex items-stretch overflow-hidden rounded-full border text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:text-sm",
         only ? "border-primary" : on ? "border-border-strong" : "border-dashed border-border",
       )}
     >
@@ -58,7 +58,7 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
         onClick={onToggle}
         title={on ? `Hide ${label}` : `Show ${label}`}
         className={cx(
-          "cjt-chip-half inline-flex items-center gap-1.5 py-1 pl-2.5 pr-2.5",
+          "cjt-chip-half inline-flex items-center gap-1.5 py-1 pl-2.5 pr-2.5 pointer-coarse:pl-3.5 pointer-coarse:pr-3",
           on ? "bg-surface text-fg hover:bg-surface-2" : "bg-transparent text-subtle line-through hover:text-muted",
         )}
       >
@@ -73,7 +73,7 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
         aria-label={only ? `Showing only ${label}. Show everyone again` : `Show only ${label}`}
         title={only ? "Show everyone again" : `Show only ${label}`}
         className={cx(
-          "cjt-chip-half cjt-only items-center gap-0.5 border-l px-2 text-[11px] font-semibold",
+          "cjt-chip-half cjt-only items-center justify-center gap-0.5 border-l px-2 text-[11px] font-semibold pointer-coarse:min-w-14 pointer-coarse:px-3 pointer-coarse:text-xs",
           only
             ? "border-primary bg-primary text-primary-fg hover:bg-primary-hover"
             : "border-border-strong bg-surface-2 text-muted hover:text-fg",
@@ -86,7 +86,9 @@ function PersonChip({ person, on, only, onToggle, onOnly }) {
   );
 }
 
-const ACTION = "rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary-soft disabled:pointer-events-none disabled:text-subtle";
+const ACTION =
+  "rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary-soft disabled:pointer-events-none disabled:text-subtle " +
+  "pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:text-sm";
 
 // Show or hide each employee, unassigned jobs, and lunch breaks.
 // hidden: a Set of "e:<id>", "unassigned", "lunches". onChange(nextHidden).
@@ -127,7 +129,7 @@ export default function Legend({ data, hidden, onChange }) {
   const noneShown = everyone.every((key) => hidden.has(key));
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Show or hide people">
+    <div className="mb-3 flex flex-wrap items-center gap-1.5 pointer-coarse:gap-2.5" role="group" aria-label="Show or hide people">
       {people.length > 0 && (
         <span className="mr-0.5 inline-flex items-center gap-0.5">
           <button type="button" className={ACTION} onClick={showAll} disabled={allShown}>All</button>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import CalendarLinks from "../components/CalendarLinks";
 import ColorPicker from "../components/ColorPicker";
+import ConfirmButton from "../components/ConfirmButton";
 import ErrorMessage from "../components/ErrorMessage";
 import { Checkbox, FormActions, Input } from "../components/Field";
 import Loading from "../components/Loading";
@@ -15,6 +16,7 @@ import { Modal } from "../components/ui/Modal";
 import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
 import { Switch } from "../components/ui/Switch";
 import { useAsync, useSubmit } from "../hooks";
+import { ROLE_RULE, byName, deactivateWarning, deactivatedNotice, roleChange } from "../utils/team";
 import EmployeeInvites, { InviteButton } from "./EmployeeInvites";
 import { JoinCodeCard, JoinRequests } from "./EmployeeJoinRequests";
 
@@ -44,7 +46,8 @@ export default function EmployeesPage() {
   }
 
   function add(created) {
-    setData((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+    // The same order the server lists them in, so nothing moves on the next reload.
+    setData((current) => byName([...current, created]));
   }
 
   async function createEmployee(body) {
@@ -115,6 +118,10 @@ export default function EmployeesPage() {
 
 function CreateEmployeeForm({ onSubmit, onCancel }) {
   const { error, submitting, handleSubmit } = useSubmit(onSubmit, true);
+  const [manager, setManager] = useState(false);
+  // null: quoting follows the role (managers quote, employees do not) until the owner picks.
+  const [quoteChoice, setQuoteChoice] = useState(null);
+  const canQuote = quoteChoice ?? manager;
 
   function onSubmitForm(event) {
     const form = new FormData(event.target);
@@ -157,12 +164,16 @@ function CreateEmployeeForm({ onSubmit, onCancel }) {
       <Checkbox
         name="can_manage_clients"
         label="Manager"
-        description="Can view, add, and edit clients, book estimate visits, and see the team schedule. Never sees job prices."
+        description="Can view, add, and edit clients, book estimate visits, and see the team schedule. Never sees job prices. Managers can quote on site unless you untick it below."
+        checked={manager}
+        onChange={(event) => setManager(event.target.checked)}
       />
       <Checkbox
         name="can_quote"
         label="Can quote on site"
         description="Prices and sends the quote for estimate visits they go on (any visit, with client access)."
+        checked={canQuote}
+        onChange={(event) => setQuoteChoice(event.target.checked)}
       />
       <Alert tone="info">
         Share the username and temporary password with them. They can also log in with their email. They can change the password from Account.
@@ -202,8 +213,10 @@ function EmployeeCard({ employee, onChange, companyDirectMessages }) {
     setError(null);
     setNotice(null);
     try {
-      onChange(await request());
-      if (message) setNotice(message);
+      const answer = await request();
+      onChange(answer);
+      // A message can depend on what the server said it did.
+      if (message) setNotice(typeof message === "function" ? message(answer) : message);
     } catch (err) {
       setError(err);
       throw err;
@@ -246,7 +259,10 @@ function EmployeeCard({ employee, onChange, companyDirectMessages }) {
           variant="secondary"
           size="sm"
           disabled={busy}
-          onClick={() => patch({ can_manage_clients: !employee.can_manage_clients }).catch(() => {})}
+          onClick={() => {
+            const change = roleChange(employee);
+            patch(change.body, change.notice).catch(() => {});
+          }}
         >
           {employee.can_manage_clients ? "Make employee" : "Make manager"}
         </Button>
@@ -279,20 +295,28 @@ function EmployeeCard({ employee, onChange, companyDirectMessages }) {
             Reset password
           </Button>
         )}
-        <Button
-          variant={employee.is_active ? "danger-outline" : "secondary"}
-          size="sm"
-          disabled={busy}
-          onClick={() =>
-            patch(
-              { is_active: !employee.is_active },
-              employee.is_active ? `${employee.name} was logged out and can no longer log in.` : null,
-            ).catch(() => {})
-          }
-        >
-          {employee.is_active ? "Deactivate" : "Reactivate"}
-        </Button>
+        {employee.is_active ? (
+          // Logs them out everywhere, so it asks first. The card shows any error itself.
+          <ConfirmButton
+            label="Deactivate"
+            confirmLabel={`Deactivate ${employee.name}`}
+            busyLabel="Deactivating…"
+            warning={deactivateWarning(employee.name, Boolean(employee.other_companies))}
+            variant="danger-outline"
+            className=""
+            disabled={busy}
+            row
+            onConfirm={() =>
+              patch({ is_active: false }, (answer) => deactivatedNotice(employee.name, answer, Boolean(employee.other_companies))).catch(() => {})
+            }
+          />
+        ) : (
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => patch({ is_active: true }).catch(() => {})}>
+            Reactivate
+          </Button>
+        )}
       </div>
+      <p className="text-xs text-muted">{ROLE_RULE}</p>
       <Switch
         label="Direct messages"
         description={directMessagesNote(employee, companyDirectMessages)}

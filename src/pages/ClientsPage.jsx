@@ -13,8 +13,9 @@ import { PlusIcon, SearchIcon, UsersIcon } from "../components/ui/Icons";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
 import { useAuth } from "../context/useAuth";
-import { usePaged } from "../hooks";
+import { usePaged, useUrlPage } from "../hooks";
 import { isSearchShortcut } from "../utils/clientSearch";
+import { LIST_PAGE_SIZE } from "../utils/clients";
 import { isOwner } from "../utils/roles";
 
 const SEARCH_DELAY = 300;
@@ -26,8 +27,13 @@ export default function ClientsPage() {
   // The server takes at most 100 characters: a longer q in a link is cut, not refused.
   const q = (searchParams.get("q") || "").slice(0, 100);
   const [search, setSearch] = useState(q);
-  const query = new URLSearchParams({ ...(showArchived && { include_archived: "true" }), ...(q && { q }) }).toString();
-  const { setPage, result, error, reset } = usePaged("/api/clients", query);
+  const query = new URLSearchParams({
+    per_page: String(LIST_PAGE_SIZE),
+    ...(showArchived && { include_archived: "true" }),
+    ...(q && { q }),
+  }).toString();
+  // ?page= keeps the page across reloads and Back from a client.
+  const { setPage, result, error, reset } = usePaged("/api/clients", query, useUrlPage(searchParams, setSearchParams));
   const [adding, setAdding] = useState(false);
   const searchBox = useRef(null);
   const { user } = useAuth();
@@ -36,8 +42,8 @@ export default function ClientsPage() {
     const next = new URLSearchParams(searchParams);
     if (event.target.checked) next.set("archived", "1");
     else next.delete("archived");
+    next.delete("page");
     setSearchParams(next, { replace: true });
-    setPage(1);
   }
 
   // Search a moment after typing stops.
@@ -47,11 +53,11 @@ export default function ClientsPage() {
       const next = new URLSearchParams(searchParams);
       if (search.trim()) next.set("q", search.trim());
       else next.delete("q");
+      next.delete("page");
       setSearchParams(next, { replace: true });
-      setPage(1);
     }, SEARCH_DELAY);
     return () => clearTimeout(id);
-  }, [search, q, searchParams, setSearchParams, setPage]);
+  }, [search, q, searchParams, setSearchParams]);
 
   // "/" jumps to the search box, unless you are typing in a field.
   useEffect(() => {

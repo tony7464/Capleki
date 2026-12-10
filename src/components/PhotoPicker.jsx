@@ -69,7 +69,7 @@ export default function PhotoPicker({ photos, onChange, error, disabled = false 
               onClick={() => remove(photo.key)}
               disabled={disabled}
               aria-label={`Remove photo ${index + 1}`}
-              className="absolute right-1 top-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/75"
+              className="tap-target absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/75"
             >
               <XIcon className="h-4 w-4" />
             </button>

@@ -10,6 +10,7 @@ import { CheckIcon, CopyIcon } from "../components/ui/Icons";
 import { SectionHeader } from "../components/ui/PageHeader";
 import { useAsync } from "../hooks";
 import { formatMoment } from "../utils/quotes";
+import { declineWarning } from "../utils/team";
 
 function joinLink(code) {
   return `${window.location.origin}/signup?code=${encodeURIComponent(code)}`;
@@ -202,18 +203,21 @@ function JoinRequestCard({ request, onDone }) {
           <CheckIcon className="h-4 w-4" />
           Approve
         </Button>
-        <Button
+        {/* Declining deletes the person's account, so it asks first. It shows its own error. */}
+        <ConfirmButton
+          label="Decline"
+          confirmLabel="Decline and remove"
+          busyLabel="Declining…"
+          warning={declineWarning(request.name)}
           variant="danger-outline"
+          className=""
           disabled={busy}
-          onClick={() =>
-            act(async () => {
-              await api(`/api/join_requests/${request.id}`, { method: "DELETE" });
-              return null;
-            })
-          }
-        >
-          Decline
-        </Button>
+          row
+          onConfirm={async () => {
+            await api(`/api/join_requests/${request.id}`, { method: "DELETE" });
+            onDone(null);
+          }}
+        />
       </div>
       <ErrorMessage error={error} />
     </li>

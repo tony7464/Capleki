@@ -68,3 +68,9 @@ export const INVOICE_STATUS_TONES = {
   paid: "success",
   void: "neutral",
 };
+
+// A small icon button at the end of a list row (edit, remove). 28px with a mouse; a real
+// 44px on touch screens, so two side by side never share a place to tap.
+export const ROW_ICON_BUTTON =
+  "mt-1.5 flex shrink-0 items-center justify-center rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg " +
+  "disabled:opacity-55 pointer-coarse:mt-0 pointer-coarse:h-11 pointer-coarse:w-11";

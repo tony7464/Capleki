@@ -1,19 +1,20 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
-import { apiUpload, apiUrl } from "../api";
+import { apiDownload, apiUpload } from "../api";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert, Spinner } from "../components/ui/Feedback";
-import { ExternalIcon } from "../components/ui/Icons";
+import { DownloadIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { buttonClass, cx } from "../components/ui/styles";
 import { formatMoney } from "../utils/format";
-import { fileProblem, importLabel, importSummary } from "../utils/importFile";
+import { fileNameFrom, saveBlob } from "../utils/clients";
+import { MAX_IMPORT_LABEL, fileProblem, importLabel, importSummary } from "../utils/importFile";
 import { kindLabel } from "../utils/priceBook";
 
 // The server's own sentence for a file it cannot use, without the "file:" in front.
 function messageOf(error) {
-  if (error.status === 413) return "This file is too large (over 1 MB). Split it into smaller files and import each one.";
+  if (error.status === 413) return `This file is too large (over ${MAX_IMPORT_LABEL}). Split it into smaller files and import each one.`;
   return error.data?.errors?.file?.[0] || error.message;
 }
 
@@ -194,6 +195,11 @@ function ImportCard() {
               lead source go in the client&apos;s notes. Archived clients stay archived.
             </p>
             <p>
+              <span className="font-medium text-fg">A client list not from Jobber.</span> Save it as a CSV with a Name
+              column. Columns named Phone, Email, Address, City, State, Zip, and Notes are read too. The preview lists
+              any column that is not read.
+            </p>
+            <p>
               <span className="font-medium text-fg">Price book.</span> Name, description, price, and type (Material,
               Labor, or Service). Inactive items come in hidden. Unit cost, duration, quantity limits, and taxable are
               not kept: there is no place for them here yet.
@@ -209,21 +215,53 @@ function ImportCard() {
   );
 }
 
+// Fetches the file and saves it, so an expired session or a failure shows a message here
+// instead of leaving the app for a page of raw text (the installed app has no back button).
+function DownloadButton({ path, name, children }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { blob, filename } = await apiDownload(path);
+      saveBlob(blob, fileNameFrom(filename, name));
+    } catch (err) {
+      setError(err.status ? err.message : "Could not download the file. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <Button variant="secondary" onClick={download} disabled={busy}>
+        {busy ? <Spinner className="h-4 w-4 text-current" /> : <DownloadIcon />}
+        {children}
+      </Button>
+      {error && (
+        <p role="alert" className="mt-1.5 text-sm font-medium text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ExportCard() {
   return (
     <Card
       title="Export"
       description="Download your clients or your price book as a CSV, to keep as a backup or open in a spreadsheet. The files use Jobber's columns, and can be imported here again."
     >
-      <div className="flex flex-wrap gap-2">
-        <a href={apiUrl("/api/export/clients.csv")} className={buttonClass({ variant: "secondary" })}>
-          <ExternalIcon />
+      <div className="flex flex-wrap items-start gap-2">
+        <DownloadButton path="/api/export/clients.csv" name="clients.csv">
           Download clients
-        </a>
-        <a href={apiUrl("/api/export/price_book.csv")} className={buttonClass({ variant: "secondary" })}>
-          <ExternalIcon />
+        </DownloadButton>
+        <DownloadButton path="/api/export/price_book.csv" name="price_book.csv">
           Download price book
-        </a>
+        </DownloadButton>
       </div>
     </Card>
   );

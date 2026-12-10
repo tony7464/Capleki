@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
 import ErrorMessage from "../components/ErrorMessage";
 import ChecklistCard from "../components/ChecklistCard";
@@ -28,6 +28,7 @@ import { copyFallback } from "../utils/savedCopies";
 import { useAuth } from "../context/useAuth";
 import { DEFAULT_DURATION, formatDay, formatDuration, formatTimeRange } from "../utils/format";
 import { canQuote, hasClientAccess } from "../utils/roles";
+import { jobBack } from "../utils/jobs";
 import { isEstimate } from "../utils/visits";
 import { notifyClockChanged } from "../utils/timeEntries";
 
@@ -38,6 +39,7 @@ export default function MyJobDetail() {
 
 function MyJobDetailView({ id }) {
   const { user } = useAuth();
+  const location = useLocation();
   const online = useOnline();
   const { data: job, setData, error, savedAt } = useSavedAsync(`/api/jobs/${id}`);
   const [saving, setSaving] = useState(false);
@@ -63,7 +65,8 @@ function MyJobDetailView({ id }) {
     }
   }
 
-  const back = { to: "/my-jobs", label: "My jobs" };
+  // Back goes where the person came from (the calendar, say), or to My jobs.
+  const back = jobBack(location.state, { to: "/my-jobs", label: "My jobs" });
   // 404 also covers jobs that are not assigned to this employee.
   if (error?.status === 404) {
     return (

@@ -4,6 +4,7 @@ import { useAuth } from "./context/useAuth";
 import { isOwner } from "./utils/roles";
 import { ASYNC_EMPTY, asyncEdited, asyncFailed, asyncLoaded, asyncView } from "./utils/asyncState";
 import { PICKER_SIZE, clientSearchPath } from "./utils/clientSearch";
+import { lastPageWithRows, pageFromParams, withPage } from "./utils/clients";
 import { stripeLiveFrom } from "./utils/invoices";
 import { OUTBOX_EMPTY, createOutbox, createOutboxOwner } from "./utils/outbox";
 import { openStore } from "./utils/outboxStore";
@@ -60,11 +61,22 @@ export function usePageRestored(fn) {
   useEffect(() => onPageRestored(() => latest.current()), []);
 }
 
-export function usePaged(path, query = "") {
-  const [page, setPage] = useState(1);
+// control: { page, setPage } kept elsewhere (the address, see useUrlPage), in place of
+// the hook's own page number.
+export function usePaged(path, query = "", control = null) {
+  const [ownPage, setOwnPage] = useState(1);
+  const page = control ? control.page : ownPage;
+  const setPage = control ? control.setPage : setOwnPage;
+  // The latest setPage, so a new one (the address changed) does not load the page again.
+  const stepBack = useRef(setPage);
+  useEffect(() => {
+    stepBack.current = setPage;
+  });
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // The try that the error on screen came from, so "Try again" can tell when a new one is on its way.
+  const [errorTry, setErrorTry] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams(query);
@@ -73,9 +85,10 @@ export function usePaged(path, query = "") {
     api(`${path}?${params}`)
       .then((data) => {
         if (cancelled) return;
-        // The last row on this page was deleted, so step back.
+        // Nothing on this page (its last row was deleted, or an old link went past the end),
+        // so go to the last page with rows in one step, not one page per request.
         if (data.items.length === 0 && page > 1) {
-          setPage(page - 1);
+          stepBack.current(lastPageWithRows(page, data.pages), { replace: true });
           return;
         }
         // A load that worked clears the error of an earlier one (a dropped connection, say).
@@ -83,7 +96,9 @@ export function usePaged(path, query = "") {
         setResult(data);
       })
       .catch((err) => {
-        if (!cancelled) setError(err);
+        if (cancelled) return;
+        setError(err);
+        setErrorTry(reloadKey);
       });
     return () => {
       cancelled = true;
@@ -99,7 +114,19 @@ export function usePaged(path, query = "") {
     else reload();
   }
 
-  return { page, setPage, result, setResult, error, reload, reset };
+  return { page, setPage, result, setResult, error, reload, reset, retrying: error !== null && errorTry !== reloadKey };
+}
+
+// The page number of a list kept in the address (?page=), so a reload, a shared link, or
+// Back from a client keeps the page. Pass what useSearchParams gives; the result is the
+// control for usePaged. A new page is a new history entry, so Back goes to the page before.
+export function useUrlPage(searchParams, setSearchParams) {
+  const page = pageFromParams(searchParams);
+  const setPage = useCallback(
+    (next, { replace = false } = {}) => setSearchParams((current) => withPage(current, next), { replace }),
+    [setSearchParams],
+  );
+  return { page, setPage };
 }
 
 // Wait this long after the last change before searching clients.

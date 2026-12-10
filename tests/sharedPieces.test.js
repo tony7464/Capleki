@@ -199,9 +199,11 @@ test("field and field-sm are 16px below the md width, and the link boxes are no 
     // Nothing makes it smaller before md (sm: is 640px, narrower than a phone held sideways).
     assert.ok(!classes.some((c) => /^(sm:)?text-(xs|sm)$/.test(c)), name);
   }
-  for (const file of ["src/components/CopyLink.jsx", "src/pages/SettingsPage.jsx", "src/components/CalendarLinks.jsx"]) {
+  for (const file of ["src/components/CopyLink.jsx", "src/components/CalendarLinks.jsx"]) {
     assert.match(code(file), /className="field font-mono md:text-xs"/, file);
   }
+  // Settings shows its form link in the shared CopyLink box (R-037).
+  assert.match(code("src/pages/SettingsPage.jsx"), /<CopyLink url=\{settings\.url\}/);
 });
 
 // ---- R-148: the faintest text colour can be read ----

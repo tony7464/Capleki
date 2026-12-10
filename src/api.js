@@ -67,6 +67,14 @@ export async function apiUpload(path, formData, { method = "POST", signal } = {}
   return handleResponse(response, false);
 }
 
+// GET a file the API sends as a download (a CSV export): { blob, filename }. A refusal (an
+// expired session, say) throws like api() does, so the page can say so and stay where it is.
+export async function apiDownload(path) {
+  const response = await fetch(apiUrl(path), { credentials: "include" }).catch(unanswered);
+  if (!response.ok) return handleResponse(response, false);
+  return { blob: await response.blob(), filename: response.headers.get("Content-Disposition") || "" };
+}
+
 async function handleResponse(response, skipAuth) {
   if (response.status === 204) return null;
 

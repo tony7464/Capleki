@@ -6,7 +6,7 @@ import { deleteJobCopy } from "../src/utils/deleteJob.js";
 test("a regular job", () => {
   assert.deepEqual(deleteJobCopy({ kind: "work", series_id: null }), {
     label: "Delete job",
-    description: "Removes this job, its job chat, and its photos. This cannot be undone.",
+    description: "Removes this job, its job chat, photos, signature, materials, and checklist ticks. Its invoice and the time clocked on it are kept. This cannot be undone.",
   });
 });
 

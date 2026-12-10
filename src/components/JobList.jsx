@@ -23,6 +23,9 @@ function when(job) {
 // showMoney: price and paid; employees never receive them from the API.
 // onUpdate(id, patch) and onDelete(id) add inline controls for owners.
 // note(job): optional extra line under the title, such as how long a job has been owed.
+// linkState: sent with each job link, so the job's back link returns to this page.
+// A job billed by an invoice (job.invoice) links to the invoice in place of the Paid tick:
+// the invoice decides paid, so the tick could only be refused.
 export default function JobList({
   jobs,
   showClient = false,
@@ -34,6 +37,7 @@ export default function JobList({
   linkBase = "/jobs",
   showMoney = true,
   note,
+  linkState,
 }) {
   const [confirmId, setConfirmId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -52,7 +56,7 @@ export default function JobList({
 
   const title = (job) => (
     <span className="inline-flex items-center gap-1.5">
-      <Link to={`${linkBase}/${job.id}`} className="font-medium text-fg hover:text-primary hover:underline">
+      <Link to={`${linkBase}/${job.id}`} state={linkState} className="font-medium text-fg hover:text-primary hover:underline">
         {job.service_type}
       </Link>
       {isEstimate(job) && <Badge tone="primary">Estimate</Badge>}
@@ -84,7 +88,7 @@ export default function JobList({
         value={job.status}
         disabled={Boolean(pending[`${job.id}:status`])}
         onChange={(event) => onUpdate(job.id, { status: event.target.value })}
-        className="field-sm"
+        className="field-sm pointer-coarse:h-11"
       >
         {STATUSES.map((status) => (
           <option key={status} value={status}>{statusLabel(status)}</option>
@@ -101,14 +105,23 @@ export default function JobList({
   const paidControl = (job) =>
     isEstimate(job) ? (
       <span className="text-sm text-muted">—</span>
+    ) : onUpdate && job.invoice ? (
+      <Link
+        to={`/invoices/${job.invoice.id}`}
+        className="link inline-flex items-center gap-2 text-sm tabular-nums pointer-coarse:min-h-11"
+        title="Paid is set by the invoice. Record payments there."
+      >
+        Invoice {job.invoice.label}
+        {job.paid && <PaidBadge paid />}
+      </Link>
     ) : onUpdate ? (
-      <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+      <label className="inline-flex cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11 pointer-coarse:pr-2">
         <input
           type="checkbox"
           checked={job.paid}
           disabled={Boolean(pending[`${job.id}:paid`])}
           onChange={(event) => onUpdate(job.id, { paid: event.target.checked })}
-          className="h-4 w-4 disabled:opacity-60"
+          className="h-4 w-4 disabled:opacity-60 pointer-coarse:h-5 pointer-coarse:w-5"
         />
         Paid
       </label>
@@ -207,7 +220,7 @@ function DeleteButtons({ confirming, busy, onAsk, onCancel, onConfirm }) {
     );
   }
   return (
-    <span className="inline-flex gap-1">
+    <span className="inline-flex gap-1 pointer-coarse:gap-3">
       <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
         Cancel
       </Button>

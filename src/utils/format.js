@@ -13,11 +13,15 @@ function parseDay(value) {
   return new Date(year, month - 1, day);
 }
 
-export function formatDay(value, weekday = "short") {
-  return parseDay(value).toLocaleDateString(undefined, {
+// "Mon, Dec 8". A day in another year also says the year ("Mon, Dec 8, 2025"), so last
+// year's job never reads like this year's.
+export function formatDay(value, weekday = "short", now = new Date(), locale = undefined) {
+  const day = parseDay(value);
+  return day.toLocaleDateString(locale, {
     weekday,
     month: "short",
     day: "numeric",
+    ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
   });
 }
 

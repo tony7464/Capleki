@@ -4,10 +4,11 @@ import { DEFAULT_DURATION, formatClockRange, formatDay, formatDuration, formatMo
 import ErrorMessage from "../ErrorMessage";
 import MapLink from "../MapLink";
 import { PersonChips } from "../ui/Avatar";
-import { PaidBadge, StatusBadge } from "../ui/Badge";
+import { Badge, PaidBadge, StatusBadge } from "../ui/Badge";
 import { Button, ButtonLink } from "../ui/Button";
 import { Alert } from "../ui/Feedback";
 import { Modal } from "../ui/Modal";
+import { isEstimate } from "../../utils/visits";
 
 function Row({ label, children }) {
   return (
@@ -19,9 +20,12 @@ function Row({ label, children }) {
 }
 
 // showMoney: the owner sees the price and paid status; client-admins never do.
+// An estimate visit is free: it says so, and is never shown as paid or unpaid.
 // openTo: where "Open job" goes, or null when this person cannot open the job.
+// openState: sent along with that link, so the job's back link returns to this calendar.
 // onDelete: the owner only. Deletes the job (async); the quick view asks to confirm first.
-export function JobQuickView({ job, showMoney, openTo, onClose, onDelete }) {
+export function JobQuickView({ job, showMoney, openTo, openState, onClose, onDelete }) {
+  const estimate = isEstimate(job);
   const minutes = job.duration_minutes ?? DEFAULT_DURATION;
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -42,7 +46,7 @@ export function JobQuickView({ job, showMoney, openTo, onClose, onDelete }) {
     <Modal title={job.service_type} description={job.client_name} onClose={onClose}>
       <div className="flex flex-wrap gap-2">
         <StatusBadge status={job.status} />
-        {showMoney && <PaidBadge paid={job.paid} />}
+        {estimate ? <Badge tone="primary">Estimate visit</Badge> : showMoney && <PaidBadge paid={job.paid} />}
       </div>
       <dl className="mt-3 divide-y divide-border">
         <Row label="When">
@@ -54,7 +58,7 @@ export function JobQuickView({ job, showMoney, openTo, onClose, onDelete }) {
         <Row label="Crew">
           <PersonChips people={job.assignees} />
         </Row>
-        {showMoney && <Row label="Price">{formatMoney(job.price_cents)}</Row>}
+        {showMoney && <Row label="Price">{estimate ? "Free" : formatMoney(job.price_cents)}</Row>}
         {job.client_address && (
           <Row label="Address">
             <span className="flex flex-wrap items-center gap-x-2">
@@ -95,7 +99,11 @@ export function JobQuickView({ job, showMoney, openTo, onClose, onDelete }) {
           <Button variant={openTo ? "ghost" : "secondary"} onClick={onClose}>
             Close
           </Button>
-          {openTo && <ButtonLink to={openTo}>Open job</ButtonLink>}
+          {openTo && (
+            <ButtonLink to={openTo} state={openState}>
+              {estimate ? "Open visit" : "Open job"}
+            </ButtonLink>
+          )}
         </div>
       )}
     </Modal>

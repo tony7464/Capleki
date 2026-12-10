@@ -14,6 +14,11 @@ export const EMPTY_REQUEST = {
   sms_consent: false,
 };
 
+// The bot trap's input on the page. It is sent as "website", but its name and label on the
+// page are made up: a real "website", "url" or "company" field can be filled in by a browser's
+// autofill or a password manager, and then a real customer's request would be thrown away.
+export const TRAP_FIELD = { name: "cjt_leave_blank", label: "Leave this blank" };
+
 // A field's new value from its change event: a box's ticked state, or what was typed.
 export function fieldValue(event) {
   return event.target.type === "checkbox" ? event.target.checked : event.target.value;
@@ -52,4 +57,11 @@ export function requestBody(values, { windows, photos, formToken }) {
     website: values.website,
     form_token: formToken,
   };
+}
+
+// What the page says when the form could not load: the server's own words after too many
+// tries (it says how long to wait), otherwise a connection problem.
+export function loadFailedWords(error) {
+  if (error?.status === 429 && error.message) return error.message;
+  return "Check your connection and try again.";
 }

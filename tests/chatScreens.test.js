@@ -656,7 +656,7 @@ test("leftover messages are sent at app start: the sender is registered with the
   const thread = code("src/chat/ChatThread.jsx");
   assert.match(thread, /getOutbox\(\)\.add\("chat", \{ conversationId, body \}, \{ scope \}\)/);
   assert.match(thread, /useOutboxItems\(scope\)/);
-  assert.match(thread, /Not saved on this phone\. Keep the app open until it sends\./);
+  assert.match(thread, /\{NOT_KEPT_NOTE\}/);
   assert.doesNotMatch(thread, /method: "POST", body: \{ body/, "no direct send that could skip the outbox");
 });
 

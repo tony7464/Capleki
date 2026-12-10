@@ -6,6 +6,7 @@ import ErrorMessage from "./ErrorMessage";
 import { FormActions, Input, TextArea } from "./Field";
 import SmsConsentCheckbox from "./SmsConsentCheckbox";
 import { Button } from "./ui/Button";
+import { Alert } from "./ui/Feedback";
 
 // Adding or editing a client. The box for consent to job texts sits right under the phone
 // number: the business reads the words to the customer and ticks it only if they agree, and
@@ -15,7 +16,8 @@ import { Button } from "./ui/Button";
 // only for the number it was made for. When editing, the box is sent only when it differs
 // from how it started (utils/smsConsent.js formConsent). Once a save works, the box starts
 // again from what was saved.
-export default function ClientForm({ initial, onSubmit, submitLabel, onCancel }) {
+// startName: a name to start a new client with (what was typed in a client search).
+export default function ClientForm({ initial, onSubmit, submitLabel, onCancel, startName }) {
   const { user } = useAuth();
   const [phone, setPhone] = useState(initial?.phone ?? "");
   // null until the box is clicked: then the business's choice, and the number it was for.
@@ -23,11 +25,15 @@ export default function ClientForm({ initial, onSubmit, submitLabel, onCancel })
   const box = formConsent({ initial, phone, ticked });
   // The clicks on the box that the save in progress was sent with.
   const saving = useRef(null);
+  // An edit that saved says so under the button, until the next change.
+  const [saved, setSaved] = useState(false);
   const { error, submitting, handleSubmit } = useSubmit(async (body) => {
     const sent = saving.current;
+    setSaved(false);
     await onSubmit(body);
     // Saved: the box starts from what was saved. A click made while it saved is kept.
     setTicked((last) => afterSave(last, sent));
+    if (initial) setSaved(true);
   }, !initial);
 
   function onSubmitForm(event) {
@@ -55,8 +61,8 @@ export default function ClientForm({ initial, onSubmit, submitLabel, onCancel })
     .join(" ");
 
   return (
-    <form onSubmit={onSubmitForm} className="space-y-4">
-      <Input label="Name" name="name" defaultValue={initial?.name} required />
+    <form onSubmit={onSubmitForm} onInput={() => setSaved(false)} className="space-y-4">
+      <Input label="Name" name="name" defaultValue={initial?.name ?? startName} required />
       <Input label="Address" name="address" defaultValue={initial?.address ?? ""} autoComplete="off" />
       <div className="space-y-3">
         <Input label="Phone" name="phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="off" />
@@ -79,6 +85,7 @@ export default function ClientForm({ initial, onSubmit, submitLabel, onCancel })
         hint="Gate codes, pets, parking. Crew members with client access can see these."
       />
       <ErrorMessage error={error} />
+      {saved && !error && <Alert tone="success">Saved.</Alert>}
       <FormActions>
         {onCancel && (
           <Button variant="ghost" onClick={onCancel}>

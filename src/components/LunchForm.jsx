@@ -96,11 +96,11 @@ export default function LunchForm({ lunch, initial, today, onSaved, onClose }) {
         {choices.length > 0 && (
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-fg">Also add on</legend>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-2">
               {choices.map((day) => (
                 <label
                   key={day}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-strong px-2.5 py-1 text-xs font-medium transition-colors hover:bg-surface-2 has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border-strong px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm hover:bg-surface-2 has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
                 >
                   <input
                     type="checkbox"

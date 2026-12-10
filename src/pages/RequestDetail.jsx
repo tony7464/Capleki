@@ -8,7 +8,7 @@ import MapLink from "../components/MapLink";
 import { Badge, QuoteStatusBadge, RequestStatusBadge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
-import { EmptyState } from "../components/ui/Feedback";
+import { Alert, EmptyState } from "../components/ui/Feedback";
 import {
   CalendarIcon,
   ChevronLeftIcon,
@@ -27,6 +27,7 @@ import { useAuth } from "../context/useAuth";
 import { notifyRequestsChanged, useAsync } from "../hooks";
 import { formatMoney, statusLabel } from "../utils/format";
 import { REQUEST_STATUSES, formatReceived, formatWindow } from "../utils/requests";
+import { convertMatches } from "../utils/clients";
 import { isOwner } from "../utils/roles";
 import { requestConsentLine } from "../utils/smsConsent";
 
@@ -101,17 +102,46 @@ function StatusControl({ status, onChange }) {
   );
 }
 
+// One client who looks like the same customer, with a button to link the request to them.
+// An archived client is shown but cannot be picked: unarchive them first.
+function MatchChoice({ client, busy, onUse }) {
+  return (
+    <li className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-fg">
+      <div className="min-w-0 break-words text-sm">
+        <p className="font-medium">
+          {client.name} {client.archived && <Badge>Archived</Badge>}
+        </p>
+        {[client.address, client.phone, client.email].filter(Boolean).map((line) => (
+          <p key={line} className="text-muted">
+            {line}
+          </p>
+        ))}
+      </div>
+      {!client.archived && (
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => onUse(client)}>
+          Use this client
+        </Button>
+      )}
+    </li>
+  );
+}
+
 function ClientLink({ request, onConvert }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Clients who look like the same customer (same phone, or same name and address).
+  const [matches, setMatches] = useState(null);
 
-  async function convert() {
+  async function convert(body) {
     setBusy(true);
     setError(null);
     try {
-      await onConvert();
+      await onConvert(body);
+      setMatches(null);
     } catch (err) {
-      setError(err);
+      const found = convertMatches(err);
+      if (found) setMatches(found);
+      else setError(err);
     } finally {
       setBusy(false);
     }
@@ -121,31 +151,45 @@ function ClientLink({ request, onConvert }) {
     return (
       <div className="space-y-3">
         <p className="text-sm">
-          Converted to{" "}
+          Linked to{" "}
           <span className="font-medium">{request.client.name}</span>
           {request.client.archived && <Badge className="ml-2">Archived</Badge>}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <ButtonLink to={`/clients/${request.client.id}`} variant="secondary">
-            <UsersIcon />
-            Open client
-          </ButtonLink>
-          <Button disabled title="This request already has a client">
-            Convert to client
-          </Button>
-        </div>
+        <ButtonLink to={`/clients/${request.client.id}`} variant="secondary">
+          <UsersIcon />
+          Open client
+        </ButtonLink>
       </div>
     );
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">
-        Adds a client with this name, phone, email, and address, and links them to this request.
-      </p>
-      <Button onClick={convert} disabled={busy}>
-        <UsersIcon />
-        {busy ? "Converting…" : "Convert to client"}
-      </Button>
+      {matches ? (
+        <Alert tone="warning">
+          <p className="font-medium">This looks like a client you already have.</p>
+          <ul className="mt-3 space-y-2">
+            {matches.map((client) => (
+              <MatchChoice key={client.id} client={client} busy={busy} onUse={(picked) => convert({ client_id: picked.id })} />
+            ))}
+          </ul>
+          {/* A short fixed label: buttons do not wrap, and a long name would run off a phone screen. */}
+          <p className="mt-3 break-words text-sm">Not the same person? Add {request.name} as a new client.</p>
+          <Button className="mt-2" variant="ghost" size="sm" disabled={busy} onClick={() => convert({ allow_duplicate: true })}>
+            Add as a new client
+          </Button>
+        </Alert>
+      ) : (
+        <>
+          <p className="text-sm text-muted">
+            Adds a client with this name, phone, email, and address, and links them to this request. If they are
+            already a client, you can pick them instead.
+          </p>
+          <Button onClick={() => convert()} disabled={busy}>
+            <UsersIcon />
+            {busy ? "Converting…" : "Convert to client"}
+          </Button>
+        </>
+      )}
       <ErrorMessage error={error} />
     </div>
   );
@@ -225,21 +269,24 @@ function Lightbox({ photos, index, onIndex, onClose }) {
           className="max-h-[65dvh] w-auto max-w-full object-contain"
         />
       </div>
-      {many && (
-        <div className="mt-4 flex items-center justify-between gap-3">
+      {/* Open full size is there for one photo too; Previous and Next only for more. */}
+      <div className={cx("mt-4 flex items-center gap-3", many ? "justify-between" : "justify-center")}>
+        {many && (
           <Button variant="secondary" onClick={() => go(-1)}>
             <ChevronLeftIcon />
             Previous
           </Button>
-          <a href={apiUrl(photo.url)} target="_blank" rel="noopener" className="link text-sm">
-            Open full size
-          </a>
+        )}
+        <a href={apiUrl(photo.url)} target="_blank" rel="noopener" className="link inline-flex min-h-11 items-center text-sm">
+          Open full size
+        </a>
+        {many && (
           <Button variant="secondary" onClick={() => go(1)}>
             Next
             <ChevronRightIcon />
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </Modal>
   );
 }
@@ -283,8 +330,10 @@ function RequestDetailView({ id }) {
     notifyRequestsChanged();
   }
 
-  async function convert() {
-    const result = await api(`/api/requests/${id}/convert`, { method: "POST" });
+  // body: nothing (add a new client unless one looks the same), { client_id } (link to that
+  // client), or { allow_duplicate: true } (add a new client anyway).
+  async function convert(body) {
+    const result = await api(`/api/requests/${id}/convert`, { method: "POST", body });
     setData(result.request);
   }
 

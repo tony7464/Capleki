@@ -5,6 +5,7 @@ import BusinessHealthCard from "../components/BusinessHealthCard";
 import ErrorMessage from "../components/ErrorMessage";
 import JobList from "../components/JobList";
 import Loading from "../components/Loading";
+import TryAgain from "../components/TryAgain";
 import TextingAlert from "../components/TextingAlert";
 import TeamSchedule from "../components/calendar/TeamSchedule";
 import { ButtonLink } from "../components/ui/Button";
@@ -17,6 +18,7 @@ import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useAsync, useTextingSummary } from "../hooks";
+import { backState } from "../utils/jobs";
 import { daysBetween, formatDay, formatMoney, isOwed, overdueLabel, sumCents } from "../utils/format";
 
 // [totals key (whole cents), label, icon, icon colors, note(data)]
@@ -28,7 +30,8 @@ const TOTAL_CARDS = [
     (data) => countLabel(workJobs(data).filter((job) => job.status !== "cancelled").length)],
   ["week_completed_cents", "Completed this week", CheckIcon, "bg-success-soft text-success-soft-fg",
     (data) => countLabel(workJobs(data).filter((job) => job.status === "completed").length)],
-  ["paid_this_week_cents", "Paid this week", DollarIcon, "bg-success-soft text-success-soft-fg",
+  // Not money received this week: this week's jobs that are marked paid, so the label says so.
+  ["paid_this_week_cents", "This week's jobs, paid", DollarIcon, "bg-success-soft text-success-soft-fg",
     (data) => countLabel(workJobs(data).filter((job) => job.status !== "cancelled" && job.paid).length)],
   ["unpaid_total_cents", "Owed, all time", DollarIcon, "bg-warning-soft text-warning-soft-fg",
     (data) => `${countLabel(data.totals.unpaid_count)} completed, not paid`],
@@ -88,7 +91,9 @@ function applyJobChange(current, id, patch, fallback) {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { data, setData, error } = useAsync(api, "/api/dashboard");
+  // Bumped by Try again, to ask for the dashboard again.
+  const [again, setAgain] = useState(0);
+  const { data, setData, error, retrying } = useAsync(api, "/api/dashboard", again);
   // Asked for alongside the dashboard, so the alert does not push the page down later.
   const texting = useTextingSummary();
   // Bumped after a change in the unpaid list so the calendar shows it too.
@@ -132,27 +137,39 @@ export default function DashboardPage() {
     }
   }
 
-  if (error) return <ErrorMessage error={error} />;
+  const header = (
+    <PageHeader
+      title="Dashboard"
+      description={data ? `This week: ${formatDay(data.week_start)} – ${formatDay(data.week_end)}` : null}
+      actions={
+        <>
+          <ButtonLink to="/jobs?new=1" variant="secondary">
+            <PlusIcon />
+            New job
+          </ButtonLink>
+          {/* Phones have the floating New quote button (QuickAddButton), so it is not here twice. */}
+          <ButtonLink to="/visits/new" className="max-md:hidden">
+            <PlusIcon />
+            New quote
+          </ButtonLink>
+        </>
+      }
+    />
+  );
+
+  if (error) {
+    return (
+      <div>
+        {header}
+        <TryAgain error={error} onRetry={() => setAgain((count) => count + 1)} retrying={retrying} />
+      </div>
+    );
+  }
   if (!data) return <Loading />;
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <PageHeader
-        title="Dashboard"
-        description={`This week: ${formatDay(data.week_start)} – ${formatDay(data.week_end)}`}
-        actions={
-          <>
-            <ButtonLink to="/jobs?new=1" variant="secondary">
-              <PlusIcon />
-              New job
-            </ButtonLink>
-            <ButtonLink to="/visits/new">
-              <PlusIcon />
-              New quote
-            </ButtonLink>
-          </>
-        }
-      />
+      {header}
       <TextingAlert summary={texting} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {TOTAL_CARDS.map(([key, label, Icon, iconClass, note]) => (
@@ -206,6 +223,7 @@ export default function DashboardPage() {
             showClient
             onUpdate={updateJob}
             pending={pending}
+            linkState={backState("/dashboard", "Dashboard")}
             note={(job) => (
               <Badge tone={job.days_overdue >= LATE_DAYS ? "danger" : "warning"}>
                 {overdueLabel(job.days_overdue)}

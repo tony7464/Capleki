@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery, useMinuteClock, useSwipe } from "../../hooks";
 import { FALLBACK_COLOR, initials, personColor, readableText } from "../../utils/color";
 import { DEFAULT_DURATION } from "../../utils/format";
+import { isTouchTap, oncePerMoment } from "../../utils/jobs";
 import {
   addDays,
   addMinutes,
@@ -243,7 +244,7 @@ function DayStrip({ day, today, onPick }) {
             aria-current={isToday ? "date" : undefined}
             aria-label={date.toLocaleDateString(undefined, { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}
             className={cx(
-              "flex flex-col items-center rounded-lg py-1.5 text-xs transition-colors",
+              "flex flex-col items-center justify-center rounded-lg py-1.5 text-xs transition-colors pointer-coarse:min-h-11",
               selected ? "bg-primary text-primary-fg shadow-card" : "text-muted hover:bg-surface-2 hover:text-fg",
             )}
           >
@@ -412,8 +413,24 @@ function Calendar({
     }
   }
 
+  // On a phone a press-and-hold reports a selection and a tap; only the first one counts.
+  const [addOnce] = useState(() => oncePerMoment());
+
+  // A tap on an empty time or day on a touch screen adds something there, as a click does
+  // with a mouse (a click is already a selection, see handleSelect).
+  function handleDateClick(info) {
+    if (!onSelect || !isTouchTap(info.jsEvent) || !addOnce()) return;
+    onSelect({
+      date: wallDate(info.date),
+      time: info.allDay ? null : wallTime(info.date),
+      minutes: null,
+      allDay: info.allDay,
+    });
+  }
+
   function handleSelect(info) {
     api()?.unselect();
+    if (!addOnce()) return;
     onSelect?.({
       date: wallDate(info.start),
       time: info.allDay ? null : wallTime(info.start),
@@ -429,14 +446,14 @@ function Calendar({
   return (
     <div className="cjt-calendar">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={goToday} className="cjt-tool h-9 px-3 text-sm font-medium">
+        <div className="flex items-center gap-1 pointer-coarse:gap-2">
+          <button type="button" onClick={goToday} className="cjt-tool h-9 px-3 text-sm font-medium pointer-coarse:h-11 pointer-coarse:px-4">
             Today
           </button>
-          <button type="button" onClick={() => step(-1)} aria-label="Previous" className="cjt-tool h-9 w-9">
+          <button type="button" onClick={() => step(-1)} aria-label="Previous" className="cjt-tool h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11">
             <ChevronLeftIcon />
           </button>
-          <button type="button" onClick={() => step(1)} aria-label="Next" className="cjt-tool h-9 w-9">
+          <button type="button" onClick={() => step(1)} aria-label="Next" className="cjt-tool h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11">
             <ChevronRightIcon />
           </button>
         </div>
@@ -452,7 +469,7 @@ function Calendar({
               aria-pressed={view.type === type}
               onClick={() => changeView(type)}
               className={cx(
-                "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:flex-none",
+                "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-11 sm:flex-none",
                 view.type === type ? "bg-surface text-fg shadow-card" : "text-muted hover:text-fg",
               )}
             >
@@ -512,6 +529,7 @@ function Calendar({
             selectable={Boolean(onSelect)}
             selectMirror
             select={handleSelect}
+            dateClick={handleDateClick}
             selectLongPressDelay={300}
             eventLongPressDelay={300}
             datesSet={handleDatesSet}

@@ -77,16 +77,27 @@ function searchDigits(value) {
   return (digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits).slice(0, 20);
 }
 
+// The digits to look for in phone numbers, or "" when the search is not typed as a phone
+// number (server/routes/clients.py phone_search_digits). "1450 Oak" is an address, so it is
+// not matched against phones; "555-1450" and "(555) 14" are.
+export function phoneSearchDigits(query) {
+  const text = String(query ?? "").trim();
+  if (!/^[0-9\s()+.-]+$/.test(text)) return "";
+  const digits = searchDigits(text);
+  return digits.length >= 3 ? digits : "";
+}
+
 // Whether client matches query as the server's search would: name, address, email, or notes
-// containing it in any case, or a phone with its digits (3 or more). For the one client a
-// search never returns but a picker may still offer: the archived client a job is already on.
+// containing it in any case, or a phone with its digits (3 or more) when the search is a phone
+// number. For the one client a search never returns but a picker may still offer: the archived
+// client a job is already on.
 export function clientMatches(client, query) {
   const needle = String(query ?? "").trim().toLowerCase();
   if (!client || !needle) return false;
   const texts = [client.name, client.address, client.email, client.notes];
   if (texts.some((value) => String(value ?? "").toLowerCase().includes(needle))) return true;
-  const digits = searchDigits(needle);
-  return digits.length >= 3 && searchDigits(client.phone).includes(digits);
+  const digits = phoneSearchDigits(needle);
+  return Boolean(digits) && searchDigits(client.phone).includes(digits);
 }
 
 // The characters that mean something in a RegExp, so typed text is matched as it is.
@@ -124,8 +135,8 @@ export function matchParts(text, query) {
 export function phoneMatchParts(phone, query) {
   const value = String(phone ?? "");
   if (!value) return [];
-  const digits = searchDigits(query);
-  if (digits.length < 3) return [{ text: value, match: false }];
+  const digits = phoneSearchDigits(query);
+  if (!digits) return [{ text: value, match: false }];
   const own = value.replace(/[^0-9]/g, "");
   const from = own.length === 11 && own.startsWith("1") ? value.search(/[0-9]/) + 1 : 0;
   return splitAt(value, new RegExp(digits.split("").join("\\D*"), "g"), from);

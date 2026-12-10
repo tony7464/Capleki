@@ -10,9 +10,11 @@ import { Button } from "../ui/Button";
 // The bar itself, drawn from what it is told. jobPath is null when the job is gone
 // (deleted), and then there is nothing to open, but Clock out is still there.
 // problem: one short line when the last Clock out did not work.
+// Not a live region: the minutes change all the time, and a screen reader would read the
+// whole bar out again every minute. Only the problem line is announced.
 export function ClockBannerView({ entry, jobPath, now, busy, problem, onClockOut }) {
   return (
-    <div role="status" className="border-b border-success/30 bg-success-soft text-success-soft-fg">
+    <div className="border-b border-success/30 bg-success-soft text-success-soft-fg">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-sm sm:px-6">
         <span className="relative flex h-2.5 w-2.5 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />

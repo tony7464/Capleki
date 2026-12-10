@@ -11,8 +11,9 @@ import { CameraIcon, InboxIcon, SearchIcon, SettingsIcon } from "../components/u
 import { PageHeader } from "../components/ui/PageHeader";
 import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
-import { usePaged } from "../hooks";
+import { usePaged, useUrlPage } from "../hooks";
 import { statusLabel } from "../utils/format";
+import { LIST_PAGE_SIZE } from "../utils/clients";
 import { REQUEST_STATUSES, formatReceived } from "../utils/requests";
 import { isOwner } from "../utils/roles";
 
@@ -111,13 +112,13 @@ function StatusFilter({ value, onChange }) {
     <div
       role="radiogroup"
       aria-label="Status"
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 pointer-coarse:gap-2"
       data-noswipe
     >
       {FILTERS.map(([status, label]) => (
         <label
           key={status || "all"}
-          className="shrink-0 cursor-pointer rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring"
+          className="inline-flex shrink-0 cursor-pointer items-center rounded-full border border-border-strong bg-surface px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary-soft-fg has-focus-visible:ring-4 has-focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-4"
         >
           <input
             type="radio"
@@ -141,8 +142,9 @@ export default function RequestsPage() {
   const status = REQUEST_STATUSES.includes(searchParams.get("status")) ? searchParams.get("status") : "";
   const q = searchParams.get("q") || "";
   const [search, setSearch] = useState(q);
-  const query = new URLSearchParams({ ...(status && { status }), ...(q && { q }) }).toString();
-  const { setPage, result, error } = usePaged("/api/requests", query);
+  const query = new URLSearchParams({ per_page: String(LIST_PAGE_SIZE), ...(status && { status }), ...(q && { q }) }).toString();
+  // ?page= keeps the page across reloads and Back from a request.
+  const { setPage, result, error } = usePaged("/api/requests", query, useUrlPage(searchParams, setSearchParams));
 
   function updateParams(patch) {
     const next = new URLSearchParams(searchParams);
@@ -150,8 +152,8 @@ export default function RequestsPage() {
       if (value) next.set(key, value);
       else next.delete(key);
     }
+    next.delete("page");
     setSearchParams(next, { replace: true });
-    setPage(1);
   }
 
   // Search a moment after typing stops.
@@ -161,11 +163,11 @@ export default function RequestsPage() {
       const next = new URLSearchParams(searchParams);
       if (search.trim()) next.set("q", search.trim());
       else next.delete("q");
+      next.delete("page");
       setSearchParams(next, { replace: true });
-      setPage(1);
     }, SEARCH_DELAY);
     return () => clearTimeout(id);
-  }, [search, q, searchParams, setSearchParams, setPage]);
+  }, [search, q, searchParams, setSearchParams]);
 
   const owner = isOwner(user);
   const timeZone = user.timezone;

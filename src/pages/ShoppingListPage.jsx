@@ -14,6 +14,7 @@ import { cx } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
 import { formatDay, formatTime } from "../utils/format";
+import { backState, shoppingListText } from "../utils/jobs";
 import { isOwner } from "../utils/roles";
 
 const RANGES = [
@@ -22,19 +23,6 @@ const RANGES = [
   [7, "Next 7 days"],
   [14, "Next 14 days"],
 ];
-
-function listText(body) {
-  const lines = ["Shopping list"];
-  for (const group of body.jobs) {
-    const { job } = group;
-    lines.push("", `${job.client_name}: ${job.service_type}, ${formatDay(job.date)} ${formatTime(job.time)}`);
-    for (const item of group.items) {
-      const extra = [item.quantity, item.note, item.kind === "tool" && "tool"].filter(Boolean).join(", ");
-      lines.push(`- ${item.name}${extra ? ` (${extra})` : ""}`);
-    }
-  }
-  return lines.join("\n");
-}
 
 // Everything still to pick up for the upcoming jobs this person can see, so one store
 // run covers several jobs. Ticking an item marks it picked up on its job.
@@ -64,7 +52,8 @@ export default function ShoppingListPage() {
   }
 
   async function share() {
-    const text = listText(data);
+    // Items ticked here are picked up, so they are left off what is shared.
+    const text = shoppingListText(data, got);
     try {
       if (navigator.share) {
         await navigator.share({ title: "Shopping list", text });
@@ -100,7 +89,7 @@ export default function ShoppingListPage() {
             aria-pressed={days === value}
             onClick={() => setDays(value)}
             className={cx(
-              "rounded-full border px-3 py-1.5 text-sm font-medium",
+              "rounded-full border px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11 pointer-coarse:px-4",
               days === value ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:text-fg",
             )}
           >
@@ -121,7 +110,7 @@ export default function ShoppingListPage() {
         <Card
           key={job.id}
           title={
-            <Link to={jobPath(job.id)} className="hover:underline">
+            <Link to={jobPath(job.id)} state={backState("/shopping", "Shopping list")} className="hover:underline">
               {job.client_name}
             </Link>
           }

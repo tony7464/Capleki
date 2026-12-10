@@ -19,6 +19,7 @@ import {
   jobDayText,
   jobPagePath,
   jobPageWords,
+  NOT_KEPT_NOTE,
   memberWords,
   muteWords,
   newestId,
@@ -604,7 +605,7 @@ export default function ChatThread({
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
       {notKept && (
         <p role="status" className="border-t border-border bg-warning-soft px-3 py-1.5 text-xs text-warning-soft-fg">
-          Not saved on this phone. Keep the app open until it sends.
+          {NOT_KEPT_NOTE}
         </p>
       )}
       {!conversation && !missing && detailsError && <DetailsNotLoaded error={detailsError} onRetry={retryDetails} embedded={embedded} />}

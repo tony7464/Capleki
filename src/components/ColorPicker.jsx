@@ -26,7 +26,8 @@ export default function ColorPicker({ value, onChange, disabled = false, label =
               aria-pressed={selected}
               onClick={() => !selected && onChange(hex)}
               className={cx(
-                "flex h-7 w-7 items-center justify-center rounded-full ring-offset-2 ring-offset-surface transition-transform hover:scale-110",
+                // Bigger on touch screens: a tap saves the color at once, so a near miss costs.
+                "flex h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full ring-offset-2 ring-offset-surface transition-transform hover:scale-110",
                 selected && "ring-2 ring-fg",
               )}
               style={{ backgroundColor: hex }}
@@ -38,7 +39,7 @@ export default function ColorPicker({ value, onChange, disabled = false, label =
         <label
           title="Custom color"
           className={cx(
-            "inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-border-strong bg-surface pl-1 pr-3 text-xs text-muted hover:bg-surface-2",
+            "inline-flex h-8 pointer-coarse:h-11 cursor-pointer items-center gap-2 rounded-full border border-border-strong bg-surface pl-1 pr-3 text-xs text-muted hover:bg-surface-2",
             !inPalette && "ring-2 ring-fg ring-offset-2 ring-offset-surface",
           )}
         >

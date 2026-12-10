@@ -13,6 +13,7 @@ import { useAuth } from "../context/useAuth";
 import { useAsync, useSchedule } from "../hooks";
 import { personColor } from "../utils/color";
 import { formatClockRange, formatDay, prettyTimeZone } from "../utils/format";
+import { backState } from "../utils/jobs";
 import { addDays, addToTime, businessToday } from "../utils/time";
 
 // FullCalendar is the largest dependency; load it only on pages with a calendar.
@@ -145,7 +146,7 @@ export default function CalendarPage() {
             loading={schedule.loading}
             selfId={user.id}
             onRangeChange={changeRange}
-            onJobClick={(job) => navigate(`/my-jobs/${job.id}`)}
+            onJobClick={(job) => navigate(`/my-jobs/${job.id}`, { state: backState("/calendar", "Calendar") })}
             onLunchClick={(lunch) => setForm({ lunch })}
             onSelect={addFromCalendar}
             onLunchMove={moveLunch}

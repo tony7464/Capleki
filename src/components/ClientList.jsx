@@ -84,6 +84,33 @@ function columns(query) {
   ];
 }
 
+// On phones the whole card opens the client, like the Requests list, so a near miss on
+// the name does not dial the phone or open Maps. Call and Directions are on the client's page.
+function MobileCard({ client, query }) {
+  const marked = (text) => <Marked parts={matchParts(text, query)} />;
+  return (
+    <Link to={`/clients/${client.id}`} className="-mx-4 -my-3.5 block px-4 py-3.5 active:bg-surface-2">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className={`font-medium ${client.archived ? "text-muted" : "text-fg"}`}>{marked(client.name)}</span>
+        {client.archived && <Badge>Archived</Badge>}
+      </span>
+      {client.phone && (
+        <span className="mt-1 block text-sm text-muted">
+          <Marked parts={phoneMatchParts(client.phone, query)} />
+        </span>
+      )}
+      {client.address && <span className="mt-0.5 block truncate text-sm text-muted">{marked(client.address)}</span>}
+    </Link>
+  );
+}
+
 export default function ClientList({ clients, query = "" }) {
-  return <DataTable columns={columns(query)} rows={clients} caption="Clients" />;
+  return (
+    <DataTable
+      columns={columns(query)}
+      rows={clients}
+      caption="Clients"
+      renderMobile={(client) => <MobileCard client={client} query={query} />}
+    />
+  );
 }

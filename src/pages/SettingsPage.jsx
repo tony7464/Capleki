@@ -2,16 +2,16 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import ConfirmButton from "../components/ConfirmButton";
+import CopyLink from "../components/CopyLink";
 import ErrorMessage from "../components/ErrorMessage";
 import { FormActions, Input } from "../components/Field";
 import Loading from "../components/Loading";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
-import { CheckIcon, CopyIcon, ExternalIcon, PlusIcon, XIcon } from "../components/ui/Icons";
+import { PlusIcon, XIcon } from "../components/ui/Icons";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Switch } from "../components/ui/Switch";
-import { buttonClass } from "../components/ui/styles";
 import { useAuth } from "../context/useAuth";
 import { useAsync } from "../hooks";
 import SettingsBillingCard from "./SettingsBillingCard";
@@ -31,8 +31,6 @@ const MAX_SERVICE = 60;
 const MAX_BUSINESS_NAME = 80;
 const OTHER = "Other";
 
-const linkButton = buttonClass({ variant: "secondary", className: "w-full sm:w-auto" });
-
 // The services the editor starts with: the owner's own list, or the defaults without Other.
 function editableServices(settings) {
   if (!settings.uses_default_service_types) return settings.service_types;
@@ -40,38 +38,9 @@ function editableServices(settings) {
 }
 
 function FormLink({ settings, onRegenerate }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(settings.url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard access can be blocked; the link is in the box to copy by hand.
-      setCopied(false);
-    }
-  }
-
   return (
     <div className="space-y-3">
-      <input
-        readOnly
-        value={settings.url}
-        aria-label="Request form link"
-        onFocus={(event) => event.target.select()}
-        className="field font-mono md:text-xs"
-      />
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <button type="button" onClick={copy} className={linkButton}>
-          {copied ? <CheckIcon className="h-4 w-4 text-success" /> : <CopyIcon />}
-          {copied ? "Copied" : "Copy link"}
-        </button>
-        <a href={settings.url} target="_blank" rel="noopener noreferrer" className={linkButton}>
-          <ExternalIcon />
-          Open form
-        </a>
-      </div>
+      <CopyLink url={settings.url} label="Request form link" openLabel="Open form" />
       <ConfirmButton
         label="Make a new link"
         confirmLabel="Replace link"
@@ -114,7 +83,7 @@ function ServiceEditor({ services, onChange }) {
               type="button"
               onClick={() => onChange(services.filter((item) => item !== name))}
               aria-label={`Remove ${name}`}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-surface-3 hover:text-fg"
+              className="tap-target inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-surface-3 hover:text-fg"
             >
               <XIcon className="h-3.5 w-3.5" />
             </button>

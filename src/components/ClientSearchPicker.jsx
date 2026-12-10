@@ -1,15 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useClientSearch } from "../hooks";
+import ClientForm from "./ClientForm";
 import { clientDetail, clientLabel, clientMatches, startingNote, startingPick } from "../utils/clientSearch";
 import { Spinner } from "./ui/Feedback";
 import { SearchIcon } from "./ui/Icons";
+import { Modal } from "./ui/Modal";
 import { cx } from "./ui/styles";
 
 // Under the matches: searching, a failed search, nothing found, or more matches than shown.
 // shown and total count every match listed, the job's own archived client too.
-function ListStatus({ search, query, shown, total, onRetry }) {
+function ListStatus({ search, query, shown, total, onRetry, onAdd }) {
   if (search.loading) {
     return (
       <p className="flex min-h-11 items-center gap-2 px-3 text-sm text-muted">
@@ -32,9 +33,9 @@ function ListStatus({ search, query, shown, total, onRetry }) {
     return (
       <p className="flex min-h-11 flex-wrap items-center gap-x-1.5 px-3 py-1 text-sm text-muted">
         No clients match "{query}".
-        <Link to="/clients" className="link inline-flex min-h-11 items-center">
+        <button type="button" onClick={onAdd} className="link inline-flex min-h-11 items-center">
           Add a client
-        </Link>
+        </button>
       </p>
     );
   }
@@ -88,6 +89,8 @@ export default function ClientSearchPicker({
   const [typing, setTyping] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState(null);
+  // The name typed when "Add a client" was pressed, while that pop-up is open.
+  const [adding, setAdding] = useState(null);
   const rootRef = useRef(null);
   const listRef = useRef(null);
   const selectedOnFocus = useRef(false);
@@ -228,6 +231,19 @@ export default function ClientSearchPicker({
     rootRef.current?.querySelector("input[role=combobox]")?.focus();
   }
 
+  // "Add a client" opens the add form over this one, so what is being filled in here is
+  // kept; the new client is picked when it is saved.
+  function startAdding() {
+    setAdding(query);
+    setOpen(false);
+  }
+
+  async function addClient(body) {
+    const client = await api("/api/clients", { method: "POST", body });
+    setAdding(null);
+    choose(client);
+  }
+
   function onBlur(event) {
     // Focus moved to the list's own link or button: keep it open.
     if (rootRef.current?.contains(event.relatedTarget)) return;
@@ -301,7 +317,9 @@ export default function ClientSearchPicker({
                 );
               })}
           </ul>
-          {showList && <ListStatus onRetry={retry} search={search} query={query} shown={options.length} total={total} />}
+          {showList && (
+            <ListStatus onRetry={retry} onAdd={startAdding} search={search} query={query} shown={options.length} total={total} />
+          )}
         </div>
       </div>
       {name && <input type="hidden" name={name} value={pickedId ?? ""} />}
@@ -313,6 +331,26 @@ export default function ClientSearchPicker({
       <span role="status" className="sr-only">
         {showList ? announcement(search, query, total) : ""}
       </span>
+      {adding !== null && (
+        // The pop-up is drawn elsewhere on the page, but its events still pass up through here:
+        // stopped, so saving it does not send the form this picker is in, and its Escape does
+        // not also close a pop-up this picker sits in.
+        <div onSubmit={stopHere} onCancel={stopHere} onClick={stopHere} onInput={stopHere} onPointerDown={stopHere} onBlur={stopHere}>
+          <Modal title="Add a client" onClose={() => setAdding(null)}>
+            <ClientForm
+              startName={adding}
+              onSubmit={addClient}
+              onCancel={() => setAdding(null)}
+              submitLabel="Add client"
+            />
+          </Modal>
+        </div>
+      )}
     </div>
   );
+}
+
+// Keeps an event from the add-client pop-up inside it (see ClientSearchPicker).
+function stopHere(event) {
+  event.stopPropagation();
 }

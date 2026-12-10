@@ -14,8 +14,10 @@ import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Spinner } from "./ui/Feedback";
-import { CheckIcon, PencilIcon, PlusIcon, SearchIcon, XIcon } from "./ui/Icons";
-import { cx } from "./ui/styles";
+import { CheckIcon, PencilIcon, PlusIcon, SearchIcon } from "./ui/Icons";
+import { ROW_ICON_BUTTON, cx } from "./ui/styles";
+import RemoveItemButton from "./RemoveItemButton";
+import { withTick } from "../utils/jobs";
 
 const MAX_NAME = 120;
 const MAX_QUANTITY = 40;
@@ -57,14 +59,12 @@ export default function MaterialsCard({ jobId }) {
     }
   }
 
-  function toggle(item) {
-    // Show the tick at once; the server's answer replaces it.
-    setData((current) => ({
-      ...current,
-      items: current.items.map((entry) => (entry.id === item.id ? { ...entry, got: !item.got } : entry)),
-      got: current.got + (item.got ? -1 : 1),
-    }));
-    run(item.id, () => api(`${url}/${item.id}`, { method: "PATCH", body: { got: !item.got } }));
+  async function toggle(item) {
+    // Show the tick at once; the server's answer replaces it. If it was not saved, put the
+    // tick back as it was, so the screen never shows an item picked up that is not.
+    setData((current) => withTick(current, item.id, "got", !item.got));
+    const saved = await run(item.id, () => api(`${url}/${item.id}`, { method: "PATCH", body: { got: !item.got } }));
+    if (!saved) setData((current) => withTick(current, item.id, "got", item.got));
   }
 
   async function save(item, fields) {
@@ -193,25 +193,12 @@ function MaterialRow({ item, busy, frozen = false, onToggle, onEdit, onRemove })
         </span>
       </button>
       {item.can_edit && !frozen && (
-        <>
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label={`Edit ${item.name}`}
-            className="mt-1.5 rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg"
-          >
+        <span className="flex shrink-0 items-start gap-1 pointer-coarse:gap-2">
+          <button type="button" onClick={onEdit} aria-label={`Edit ${item.name}`} className={ROW_ICON_BUTTON}>
             <PencilIcon className="h-4 w-4" />
           </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            disabled={busy}
-            aria-label={`Remove ${item.name}`}
-            className="mt-1.5 rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </>
+          <RemoveItemButton label={`Remove ${item.name}`} busy={busy} onRemove={onRemove} />
+        </span>
       )}
     </li>
   );

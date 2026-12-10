@@ -4,7 +4,20 @@ import { Button } from "./ui/Button";
 import { Alert } from "./ui/Feedback";
 
 // A two-step button for actions that cannot be undone, like replacing a calendar link.
-export default function ConfirmButton({ label, confirmLabel, busyLabel, warning, onConfirm }) {
+// variant and className style the first button (a quiet text button unless told). disabled
+// holds the first button back. row: for a row of buttons, where the question takes a line
+// of its own.
+export default function ConfirmButton({
+  label,
+  confirmLabel,
+  busyLabel,
+  warning,
+  onConfirm,
+  variant = "ghost",
+  className = "-ml-3",
+  disabled = false,
+  row = false,
+}) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -24,14 +37,14 @@ export default function ConfirmButton({ label, confirmLabel, busyLabel, warning,
 
   if (!confirming) {
     return (
-      <Button variant="ghost" size="sm" className="-ml-3" onClick={() => setConfirming(true)}>
+      <Button variant={variant} size="sm" className={className} disabled={disabled} onClick={() => setConfirming(true)}>
         {label}
       </Button>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className={row ? "basis-full space-y-3" : "space-y-3"}>
       {warning && <Alert tone="warning">{warning}</Alert>}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="danger-outline" size="sm" onClick={confirm} disabled={busy}>
