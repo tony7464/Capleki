@@ -1,6 +1,7 @@
 import { useTextingSummary } from "../../hooks";
 import { textingAlert } from "../../utils/texting";
 import TextingAlert from "../TextingAlert";
+import TextLimitUpgrade from "../billing/TextLimitUpgrade";
 import { Alert } from "../ui/Feedback";
 
 // Whether the quote link also went out by text. Shown after sending a quote, on the owner's
@@ -31,5 +32,10 @@ export default function TextSendResult({ result, phone }) {
     recently_texted: "Not texted again: the link was texted to them a few minutes ago.",
     limit: "Not texted: today's text limit for your business is used up.",
   };
-  return reasons[result.sms] ? <Alert tone="info">{reasons[result.sms]}</Alert> : null;
+  return reasons[result.sms] ? (
+    <Alert tone="info">
+      {reasons[result.sms]}
+      {result.sms === "limit" && <TextLimitUpgrade />}
+    </Alert>
+  ) : null;
 }

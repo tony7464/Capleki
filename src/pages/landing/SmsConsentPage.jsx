@@ -5,7 +5,8 @@ import { Button } from "../../components/ui/Button";
 import { smsConfirmationText } from "../../utils/smsConsent";
 import { LandingFooter, LandingHeader } from "./LandingPage";
 
-const UPDATED = "November 16, 2026";
+const UPDATED = "December 20, 2026";
+const CONTACT_EMAIL = "rayos@capleki.com";
 
 // Word for word what carriers are shown when business texting is registered (A2P 10DLC): the
 // consent box every form in the app uses, and the confirmation text the app sends, both with
@@ -17,10 +18,10 @@ const CONFIRMATION = smsConfirmationText("[Business]");
 export default function SmsConsentPage() {
   const [tried, setTried] = useState(false);
   useEffect(() => {
-    document.title = "SMS Consent: Crew Job Tracker";
+    document.title = "SMS Consent: Capleki";
     window.scrollTo({ top: 0 });
     return () => {
-      document.title = "Crew Job Tracker";
+      document.title = "Capleki";
     };
   }, []);
 
@@ -32,7 +33,7 @@ export default function SmsConsentPage() {
         <p className="mt-2 text-sm text-muted">Last updated {UPDATED}</p>
         <div className="mt-6 space-y-3 leading-relaxed text-muted">
           <p>
-            Crew Job Tracker sends job update texts to customers on behalf of the service businesses that use it. Customers agree to them with the
+            Capleki sends job update texts to customers on behalf of the service businesses that use it. Customers agree to them with the
             words and the optional box below, right under their phone number, in one of two ways:
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
@@ -79,6 +80,17 @@ export default function SmsConsentPage() {
           <p className="mt-2 leading-relaxed text-muted">
             Customers can leave the box unchecked and still get service. Consent is used only to send job updates, and is never used for marketing.
             Customers can reply STOP to any text to opt out, or HELP for help.
+          </p>
+        </section>
+
+        <section className="mt-10">
+          <h2 className="text-lg font-semibold text-fg">Contact us</h2>
+          <p className="mt-2 leading-relaxed text-muted">
+            Questions about texting consent? Email us at{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className="link">
+              {CONTACT_EMAIL}
+            </a>
+            .
           </p>
         </section>
       </main>

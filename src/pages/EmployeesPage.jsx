@@ -17,6 +17,7 @@ import { PageHeader, SectionHeader } from "../components/ui/PageHeader";
 import { Switch } from "../components/ui/Switch";
 import { useAsync, useSubmit } from "../hooks";
 import { ROLE_RULE, byName, deactivateWarning, deactivatedNotice, roleChange } from "../utils/team";
+import { CrewUsageNotice } from "../components/billing/BillingNotice";
 import EmployeeInvites, { InviteButton } from "./EmployeeInvites";
 import { JoinCodeCard, JoinRequests } from "./EmployeeJoinRequests";
 
@@ -75,6 +76,7 @@ export default function EmployeesPage() {
         actions={actions}
       />
       <JoinRequests onApproved={add} />
+      <CrewUsageNotice />
       <section>
         <SectionHeader
           title="Your crew"

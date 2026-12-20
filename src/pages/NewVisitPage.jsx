@@ -7,6 +7,7 @@ import Loading from "../components/Loading";
 import MapLink from "../components/MapLink";
 import SmsConsentCheckbox from "../components/SmsConsentCheckbox";
 import TextingAlert from "../components/TextingAlert";
+import TextLimitUpgrade from "../components/billing/TextLimitUpgrade";
 import { Avatar } from "../components/ui/Avatar";
 import { Badge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
@@ -670,6 +671,7 @@ function MessageResults({ result, phone, email }) {
       {lines.map(([tone, text, link]) => (
         <Alert key={text} tone={tone}>
           {text}
+          {messages.sms === "limit" && text.startsWith("Not texted") && <TextLimitUpgrade />}
           {link && (
             <>
               {" "}

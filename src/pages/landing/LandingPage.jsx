@@ -12,6 +12,7 @@ import {
   MonitorIcon,
   PhoneIcon,
   RepeatIcon,
+  SendIcon,
   UsersIcon,
 } from "../../components/ui/Icons";
 import { LogoMark, PinMark, Wordmark } from "../../components/ui/Logo";
@@ -509,6 +510,9 @@ function Pricing() {
                 <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-fg">
                   <UsersIcon className="h-4 w-4 text-primary" /> {crewLabel(plan)}
                 </p>
+                <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-fg">
+                  <SendIcon className="h-4 w-4 text-primary" /> Up to {plan.textsPerDay} customer texts a day
+                </p>
                 <ul className="mt-4 flex-1 space-y-2.5 text-sm">
                   {[...plan.features, websiteLine(plan)].map((feature) => (
                     <li key={feature} className="flex gap-2 text-fg">
@@ -632,6 +636,9 @@ function Footer() {
           <Link to="/login" className="hover:text-fg">
             Log in
           </Link>
+          <a href="mailto:rayos@capleki.com" className="hover:text-fg">
+            Contact
+          </a>
         </nav>
       </div>
     </footer>

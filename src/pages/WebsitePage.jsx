@@ -3,6 +3,7 @@ import "@puckeditor/core/no-external.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { WebsitePlanNotice } from "../components/billing/BillingNotice";
 import ErrorMessage from "../components/ErrorMessage";
 import Loading from "../components/Loading";
 import { Button } from "../components/ui/Button";
@@ -385,6 +386,11 @@ function SiteEditor({ initial, businessName, lookOnly, onDeleted, fresh = null }
       <p className="border-b border-border bg-surface-2 px-3 py-2 text-sm text-muted md:hidden">
         Editing works on a phone. A bigger screen is easier for long pages.
       </p>
+      {!lookOnly && (
+        <div className="px-3 pt-2 empty:hidden">
+          <WebsitePlanNotice site={site} />
+        </div>
+      )}
       {(problem || notice || photoNote || conflict || site.taken_down) && (
         <div className="space-y-2 px-3 pt-2">
           {conflict && <ConflictNotice message={PAGE_CHANGED} unsaved onReload={reloadLatest} />}

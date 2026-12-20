@@ -16,7 +16,7 @@ import {
 
 // Word for word as the server keeps it with each consent (server/tests/test_sms_consent.py).
 const WORDS =
-  "By checking this box, I agree to receive job updates by text from Boss Gutters via Crew Job Tracker, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+  "By checking this box, I agree to receive job updates by text from Boss Gutters via Capleki, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
 
 test("the consent words name the business", () => {
   assert.equal(smsConsentText("Boss Gutters"), WORDS);
@@ -36,9 +36,15 @@ test("the consent words name the business", () => {
 test("the confirmation text names the business, word for word as the server sends it", () => {
   assert.equal(
     smsConfirmationText("Boss Gutters"),
-    "Crew Job Tracker: You're subscribed to job updates from Boss Gutters. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
+    "You're subscribed to job updates from Boss Gutters. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
   );
-  assert.equal(smsConfirmationText(""), smsConfirmationText("this business"));
+  // No name yet: "your service provider", as the server sends it.
+  for (const missing of [null, undefined, "", "   "]) {
+    assert.equal(
+      smsConfirmationText(missing),
+      "You're subscribed to job updates from your service provider. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
+    );
+  }
   assert.equal(smsConfirmationText("A$&B"), smsConfirmationText("Boss Gutters").replace("Boss Gutters", () => "A$&B"));
 });
 

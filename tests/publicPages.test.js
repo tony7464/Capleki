@@ -9,9 +9,9 @@ import { part, phoneThenConsent, startVite, words } from "./ssr.js";
 
 // Word for word: carriers compare these with what is registered.
 const CONSENT =
-  "By checking this box, I agree to receive job updates by text from [Business] via Crew Job Tracker, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+  "By checking this box, I agree to receive job updates by text from [Business] via Capleki, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
 const CONFIRMATION =
-  "Crew Job Tracker: You're subscribed to job updates from [Business]. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
+  "You're subscribed to job updates from [Business]. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
 const NO_SHARING = "We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes.";
 
 let app;
@@ -72,7 +72,7 @@ test("the SMS Terms cover everything carriers look for", async () => {
   assert.match(sms, /<h2[^>]*>SMS Terms<\/h2>/);
   const text = words(sms);
   for (const phrase of [
-    "Crew Job Tracker",
+    "Capleki",
     "transactional job texts only",
     "appointment confirmations and reminders",
     "on-the-way notices",
@@ -90,9 +90,9 @@ test("the SMS Terms cover everything carriers look for", async () => {
   assert.match(sms, /href="\/privacy"/);
 });
 
-test("the Privacy Policy names Crew Job Tracker and says opt-in data is not shared for marketing", async () => {
+test("the Privacy Policy names Capleki and says opt-in data is not shared for marketing", async () => {
   const main = words(part(await render("/privacy"), "main"));
-  assert.ok(main.includes("Crew Job Tracker"));
+  assert.ok(main.includes("Capleki"));
   assert.ok(main.includes(NO_SHARING));
   // The texting section is still there, as it was.
   assert.ok(main.includes("Customer phone numbers and texts"));

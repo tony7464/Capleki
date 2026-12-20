@@ -175,3 +175,119 @@ export function billingErrorText(error) {
   const messages = error?.data?.errors?.billing;
   return messages ? [].concat(messages).join(" ") : null;
 }
+
+// ---- The compare/upgrade panel (Phase A of the upgrade plan) ----
+//
+// Settings keeps the short "Your plan" summary; the panel is where a plan is chosen or
+// changed. These are its plain helpers: what each card offers, how a change compares with
+// the plan the business has now, and the deep link /settings?upgrade=1 that later prompts
+// (trial, crew, website, text limit) use to open the panel with a plan already picked.
+
+export const PLAN_ORDER = ["solo", "crew", "pro"];
+
+function rank(plan) {
+  return PLAN_ORDER.indexOf(plan);
+}
+
+function hasWebsite(choice) {
+  return choice.plan === "pro" || Boolean(choice.website);
+}
+
+// "same", "up", "down" or "mixed", from one choice to another. The same rule as the server
+// (direction in server/billing_stripe.py): a higher plan, yearly instead of monthly, or adding
+// the website is up; the opposite is down; one of each at once is mixed.
+export function changeDirection(current, target) {
+  const before = cleanChoice(current);
+  const after = cleanChoice(target);
+  let ups = 0;
+  let downs = 0;
+  for (const [one, two] of [
+    [rank(before.plan), rank(after.plan)],
+    [before.interval === "year" ? 1 : 0, after.interval === "year" ? 1 : 0],
+    [hasWebsite(before) ? 1 : 0, hasWebsite(after) ? 1 : 0],
+  ]) {
+    if (two > one) ups += 1;
+    if (two < one) downs += 1;
+  }
+  if (ups && downs) return "mixed";
+  return ups ? "up" : downs ? "down" : "same";
+}
+
+// What to say before asking the server about a mixed change, or null when it is not mixed.
+export function mixedChangeNote(current, target) {
+  if (changeDirection(current, target) !== "mixed") return null;
+  return (
+    "That is an upgrade and a downgrade at once, so it has to be done in two steps: the upgrade first " +
+    "(it starts now), then the downgrade (it starts when the time you paid for ends)."
+  );
+}
+
+// What a year paid up front saves, in whole dollars: the months that are free.
+export function yearlySavings(monthly, annualMonthsFree = 2) {
+  return monthly * annualMonthsFree;
+}
+
+// The button on a plan's card. currentPlan: the plan the business pays for, or null.
+export function cardActionLabel(plan, { subscribed, currentPlan }) {
+  if (!subscribed || !currentPlan) return `Choose ${plan.name}`;
+  if (plan.id === currentPlan) return `Select ${plan.name}`;
+  return rank(plan.id) > rank(currentPlan) ? `Upgrade to ${plan.name}` : `Switch to ${plan.name}`;
+}
+
+// Crew is "Most popular" unless the business is already on Pro.
+export function showPopular(plan, currentPlan) {
+  return Boolean(plan.popular) && currentPlan !== "pro";
+}
+
+// The choice made by picking a plan's card: the plan, at the interval showing, keeping the
+// Website add-on if it was picked (Pro includes the website, so it never carries the add-on).
+export function pickPlan(choice, planId, interval = choice.interval) {
+  return cleanChoice({ plan: planId, interval, website: choice.website });
+}
+
+// The link that opens the compare/upgrade panel in Settings, optionally with a plan,
+// interval ("month" or "year") and the Website add-on already picked.
+export function upgradeLink({ plan, interval, website } = {}) {
+  const params = new URLSearchParams({ upgrade: "1" });
+  if (PLAN_ORDER.includes(plan)) params.set("plan", plan);
+  if (interval === "month" || interval === "year") params.set("interval", interval);
+  if (website) params.set("website", "1");
+  return `/settings?${params.toString()}`;
+}
+
+export const UPGRADE_PARAMS = ["upgrade", "plan", "interval", "website"];
+
+// What a deep link asks for: null if it is not an upgrade link, else { plan, interval, website }
+// with null for anything missing or not recognised (so it is ignored).
+// search: a query string or URLSearchParams.
+export function readUpgradeLink(search) {
+  const params = search instanceof URLSearchParams ? search : new URLSearchParams(search || "");
+  if (params.get("upgrade") !== "1") return null;
+  const plan = params.get("plan");
+  const interval = (params.get("interval") || "").toLowerCase();
+  const website = params.get("website");
+  return {
+    plan: PLAN_ORDER.includes(plan) ? plan : null,
+    interval: ["year", "yearly"].includes(interval) ? "year" : ["month", "monthly"].includes(interval) ? "month" : null,
+    website: ["1", "true"].includes(website) ? true : ["0", "false"].includes(website) ? false : null,
+  };
+}
+
+// The starting choice with what a deep link asked for put on top. base: a choice.
+export function applyUpgradeLink(base, link) {
+  if (!link) return cleanChoice(base);
+  return cleanChoice({
+    plan: link.plan || base.plan,
+    interval: link.interval || base.interval,
+    website: link.website === null || link.website === undefined ? base.website : link.website,
+  });
+}
+
+// Whether a deep link may open the panel: never while support is looking, and only when
+// the buttons would allow it (a first plan can be bought, or the plan can be changed).
+// billing: GET /api/billing.
+export function canOpenUpgrade(billing, lookOnly = false) {
+  if (!billing || lookOnly) return false;
+  if (isSubscribed(billing.account)) return ["active", "trialing"].includes(billing.account.status);
+  return Boolean(billing.config?.checkout_available);
+}

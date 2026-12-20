@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import BusinessHealthCard from "../components/BusinessHealthCard";
+import { DashboardBillingNotices } from "../components/billing/BillingNotice";
 import ErrorMessage from "../components/ErrorMessage";
 import JobList from "../components/JobList";
 import Loading from "../components/Loading";
@@ -171,6 +172,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6 sm:space-y-8">
       {header}
+      <DashboardBillingNotices />
       <TextingAlert summary={texting} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {TOTAL_CARDS.map(([key, label, Icon, iconClass, note]) => (

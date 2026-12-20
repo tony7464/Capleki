@@ -4,6 +4,7 @@ import ChatShell from "./chat/ChatShell";
 // How photos waiting in the outbox are sent: loaded with the app, so they go out with no
 // job page open.
 import "./components/photos/photoOutbox";
+import AppBillingBanner from "./components/billing/BillingNotice";
 import BottomTabs from "./components/BottomTabs";
 import NavBar from "./components/NavBar";
 import NotFound from "./components/NotFound";
@@ -121,6 +122,7 @@ export default function AppShell() {
       <NavBar />
       <ClockBanner />
       <OfflineBanner />
+      <AppBillingBanner />
       <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-[calc(var(--tabbar-space)+4rem)] pt-6 sm:px-6 sm:pt-8 md:pb-16">
         <VerifyEmailBanner />
         <Suspense fallback={<Loading />}>

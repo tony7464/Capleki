@@ -8,6 +8,7 @@
       "name": "Solo",
       "monthly": 29,
       "crewLimit": 2,
+      "textsPerDay": 75,
       "blurb": "For owners who work the jobs themselves, with a helper or two.",
       "features": [
         "Customer texts and emails included"
@@ -18,6 +19,7 @@
       "name": "Crew",
       "monthly": 59,
       "crewLimit": 10,
+      "textsPerDay": 200,
       "popular": true,
       "blurb": "For growing teams running several jobs a day.",
       "features": [
@@ -29,9 +31,10 @@
       "name": "Pro",
       "monthly": 99,
       "crewLimit": null,
+      "textsPerDay": 500,
       "blurb": "For established businesses with several crews.",
       "features": [
-        "A bigger monthly allowance of customer texts"
+        "The highest daily allowance of customer texts"
       ]
     }
   ],

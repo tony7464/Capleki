@@ -9,7 +9,7 @@ import { code, elements, part, phoneThenConsent, startVite, words } from "./ssr.
 // it: unticked to start, never required, and the same words, with the business's name.
 
 const CONSENT =
-  "By checking this box, I agree to receive job updates by text from Boss Gutters via Crew Job Tracker, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+  "By checking this box, I agree to receive job updates by text from Boss Gutters via Capleki, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
 const OWNER = {
   id: 1,
   role: "owner",

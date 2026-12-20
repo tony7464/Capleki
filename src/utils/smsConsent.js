@@ -4,10 +4,10 @@
 // with "[Business]" for the name.
 
 const WORDING =
-  "By checking this box, I agree to receive job updates by text from {business} via Crew Job Tracker, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+  "By checking this box, I agree to receive job updates by text from {business} via Capleki, including appointment confirmations, reminders, on-the-way notices, and quote and invoice links. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
 // The text a customer gets right after they agree (server/sms_consent.py sends it).
 const CONFIRMATION =
-  "Crew Job Tracker: You're subscribed to job updates from {business}. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
+  "You're subscribed to job updates from {business}. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
 
 // For a business with no name yet: never brackets or a blank in front of a customer.
 const NO_NAME = "this business";
@@ -23,9 +23,13 @@ export function smsConsentText(businessName) {
   return withName(WORDING, businessName);
 }
 
-// The opt-in confirmation text with this business's name in it.
+// The opt-in confirmation text with this business's name in it. A business with no name yet
+// reads "your service provider" here (server/sms_consent.py CONFIRMATION_NO_NAME).
+const CONFIRMATION_NO_NAME = "your service provider";
+
 export function smsConfirmationText(businessName) {
-  return withName(CONFIRMATION, businessName);
+  const name = String(businessName ?? "").trim() || CONFIRMATION_NO_NAME;
+  return CONFIRMATION.replace("{business}", () => name);
 }
 
 const WHERE = {

@@ -5,6 +5,7 @@ import { driveText, locationProblem, suggestEta } from "../utils/driveTime";
 import { NOT_DELIVERED, lastToldStamp } from "../utils/jobs";
 import { deliveryBadge } from "../utils/texting";
 import ErrorMessage from "./ErrorMessage";
+import TextLimitUpgrade from "./billing/TextLimitUpgrade";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -141,6 +142,7 @@ export default function OnMyWayCard({ jobId, onSent }) {
           {sending ? "Sending…" : chosen === "sms" ? "Text the client" : "Email the client"}
         </Button>
         <ErrorMessage error={sendError} />
+        {sendError?.status === 429 && /limit/i.test(sendError.message || "") && <TextLimitUpgrade />}
         {result && result.delivery === "log" && <Alert tone="warning">{NOT_DELIVERED[result.message.channel]}</Alert>}
         {data.last && (
           <p className="text-xs text-muted">

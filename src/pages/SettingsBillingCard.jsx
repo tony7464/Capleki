@@ -1,35 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { BillingNotice } from "../components/billing/BillingNotice";
+import PlanCompare from "../components/billing/PlanCompare";
 import CardLoad from "../components/CardLoad";
 import ErrorMessage from "../components/ErrorMessage";
-import { Checkbox, Select } from "../components/Field";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert } from "../components/ui/Feedback";
-import { ANNUAL_MONTHS_FREE, PLANS, crewLabel, planById } from "../config/plans";
+import { planById } from "../config/plans";
 import { useAuth } from "../context/useAuth";
 import { usePageRestored, useRetryAsync, useScrollToCard } from "../hooks";
 import {
-  INTERVALS,
+  UPGRADE_PARAMS,
+  applyUpgradeLink,
+  canOpenUpgrade,
   RETURN_MESSAGES,
-  WEBSITE_ADDON_MONTHLY,
   billingErrorText,
   choiceLabel,
   choiceOf,
-  choicePrice,
-  cleanChoice,
   forgetPickedPlan,
+  mixedChangeNote,
   isSubscribed,
   pendingLine,
   pickedPlan,
+  readUpgradeLink,
   previewLine,
-  priceLabel,
   sameChoice,
   statusBadge,
   statusLines,
 } from "../utils/billing";
+import { crewNotice, downgradeCapNote, textsUsageLine, websiteNotice } from "../utils/billingNotices";
 import { formatMoney } from "../utils/format";
 import { inSupportView } from "../utils/roles";
 
@@ -53,64 +55,9 @@ function BillingError({ error }) {
   );
 }
 
-// Plan, monthly or yearly, and the Website add-on (which Pro already includes).
-function ChoiceFields({ choice, onChange, disabled }) {
-  const plan = planById(choice.plan);
-  const set = (changes) => onChange(cleanChoice({ ...choice, ...changes }));
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Select
-          label="Plan"
-          value={choice.plan}
-          disabled={disabled}
-          onChange={(event) => set({ plan: event.target.value })}
-          hint={plan ? crewLabel(plan) : null}
-        >
-          {PLANS.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name} (${one.monthly} a month)
-            </option>
-          ))}
-        </Select>
-        <Select
-          label="Billed"
-          value={choice.interval}
-          disabled={disabled}
-          onChange={(event) => set({ interval: event.target.value })}
-          hint={`Yearly gives you ${ANNUAL_MONTHS_FREE} months free.`}
-        >
-          {INTERVALS.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.label}
-            </option>
-          ))}
-        </Select>
-      </div>
-      {choice.plan === "pro" ? (
-        <p className="text-sm text-muted">Pro includes your website.</p>
-      ) : (
-        <Checkbox
-          name="website"
-          label="Add the Website"
-          description={`Your own business website, for $${WEBSITE_ADDON_MONTHLY} a month more.`}
-          checked={choice.website}
-          disabled={disabled}
-          onChange={(event) => set({ website: event.target.checked })}
-        />
-      )}
-      {plan && (
-        <p className="text-sm font-medium text-fg">
-          {priceLabel(choicePrice(plan, choice.interval, choice.website, ANNUAL_MONTHS_FREE), choice.interval)}
-        </p>
-      )}
-    </div>
-  );
-}
-
-// Change plan: choose, see what it costs and when it starts, then confirm.
-function ChangePlan({ account, hasPending, onChanged, onClose }) {
-  const [choice, setChoice] = useState(() => choiceOf(account));
+// Change plan: pick on the compare panel, see what it costs and when it starts, then confirm.
+function ChangePlan({ account, hasPending, initial, onChanged, onClose }) {
+  const [choice, setChoice] = useState(() => initial || choiceOf(account));
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -133,8 +80,11 @@ function ChangePlan({ account, hasPending, onChanged, onClose }) {
     }
   }
 
+  const current = choiceOf(account);
   // Choosing what they already have only does something when a change is waiting (it drops it).
-  const nothingToDo = sameChoice(choice, choiceOf(account)) && !hasPending;
+  const nothingToDo = sameChoice(choice, current) && !hasPending;
+  // An upgrade and a downgrade at once is refused by the server; say so here first.
+  const mixed = mixedChangeNote(current, choice);
   const check = () => run(async () => setPreview(await post("preview", choice)));
   const confirm = () =>
     run(async () => {
@@ -145,10 +95,12 @@ function ChangePlan({ account, hasPending, onChanged, onClose }) {
   return (
     <div className="space-y-4 border-t border-border pt-4">
       <h3 className="text-sm font-semibold text-fg">Change plan</h3>
-      <ChoiceFields choice={choice} onChange={choose} disabled={busy} />
+      <PlanCompare choice={choice} current={current} subscribed onChange={choose} disabled={busy} />
+      {mixed && !nothingToDo && <Alert tone="warning">{mixed}</Alert>}
       {preview && (
         <Alert tone="info" title={`Change to ${choiceLabel(preview)}`}>
           <p>{previewLine(preview, formatMoney)}</p>
+          {downgradeCapNote(preview, account.plan) && <p className="mt-2">{downgradeCapNote(preview, account.plan)}</p>}
           {preview.when === "now" && preview.lines.length > 0 && (
             <ul className="mt-2 space-y-1 text-xs">
               {preview.lines.map((line, index) => (
@@ -168,8 +120,8 @@ function ChangePlan({ account, hasPending, onChanged, onClose }) {
             {busy ? "Changing…" : preview.when === "now" ? `Confirm and pay ${formatMoney(preview.amount_due)}` : "Confirm change"}
           </Button>
         ) : (
-          <Button onClick={check} disabled={busy || nothingToDo} className="w-full sm:w-auto">
-            {busy ? "Checking…" : "See what changes"}
+          <Button onClick={check} disabled={busy || nothingToDo || Boolean(mixed)} className="w-full sm:w-auto">
+            {busy ? "Checking…" : nothingToDo ? "Current plan" : "See what changes"}
           </Button>
         )}
         <Button variant="secondary" onClick={onClose} disabled={busy} className="w-full sm:w-auto">
@@ -178,7 +130,7 @@ function ChangePlan({ account, hasPending, onChanged, onClose }) {
       </div>
       <p className="text-xs text-muted">
         A bigger plan, adding the Website, or going yearly starts now and is charged now. A smaller plan, removing the
-        Website, or going monthly starts when the time you already paid for ends.
+        Website, or going monthly starts when the time you already paid for ends. Yearly gives you 2 months free.
       </p>
     </div>
   );
@@ -189,6 +141,16 @@ const CHANGED_MESSAGES = {
   period_end: "Your plan will change when the time you paid for ends.",
   keep: "You are keeping the plan you have. The change that was waiting is dropped.",
 };
+
+// The website trial, in the summary: when it ends, or that it ended.
+function websiteSummary(billing) {
+  const source = billing.access?.website_source;
+  const notice = websiteNotice(billing, null);
+  if (!notice) return null;
+  if (source === "trial") return notice.text;
+  if (notice.key === "website-trial-ended") return notice.text;
+  return null;
+}
 
 const TITLE = "Your plan";
 const DESCRIPTION = "What you pay for the app: your plan, your card, and your invoices. Payments are handled by Stripe.";
@@ -204,6 +166,10 @@ export default function SettingsBillingCard() {
   useScrollToCard("plan", Boolean(billing));
   const [searchParams, setSearchParams] = useSearchParams();
   const [returned] = useState(() => searchParams.get("billing"));
+  // A deep link, /settings?upgrade=1 (with plan, interval and website optional), from an
+  // upgrade prompt: opens the compare/upgrade panel once the plan has loaded.
+  const [upgradeAsk] = useState(() => readUpgradeLink(searchParams));
+  const [upgradeInitial, setUpgradeInitial] = useState(null);
   const [sessionId] = useState(() => searchParams.get("session_id"));
   // The plan picked on the pricing page before signing up, else Crew, monthly.
   const [choice, setChoice] = useState(
@@ -217,12 +183,14 @@ export default function SettingsBillingCard() {
   // Back from Stripe with the Back button: the checkout and billing buttons work again.
   usePageRestored(() => setOpening(false));
 
-  // Drop ?billing=… and the session id from the address so a reload does not repeat them.
+  // Drop ?billing=…, the session id and the upgrade link from the address so a reload does not repeat them.
   useEffect(() => {
-    if (!searchParams.has("billing") && !searchParams.has("session_id")) return;
+    const upgrade = searchParams.get("upgrade") === "1";
+    if (!searchParams.has("billing") && !searchParams.has("session_id") && !upgrade) return;
     const next = new URLSearchParams(searchParams);
     next.delete("billing");
     next.delete("session_id");
+    if (upgrade) for (const key of UPGRADE_PARAMS) next.delete(key);
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
@@ -250,6 +218,30 @@ export default function SettingsBillingCard() {
   useEffect(() => {
     if (hasPlan) forgetPickedPlan(globalThis.localStorage);
   }, [hasPlan]);
+
+  // The deep link, applied once the plan has loaded (and checked with Stripe, if it is), under
+  // the same rules as the buttons: never in a support view, only when a first plan can be
+  // bought or the plan can be changed. Done while drawing, not in an effect.
+  const [upgradeDone, setUpgradeDone] = useState(false);
+  const [upgradeScroll, setUpgradeScroll] = useState(false);
+  if (upgradeAsk && billing && !checking && !upgradeDone) {
+    setUpgradeDone(true);
+    const nowSubscribed = isSubscribed(billing.account);
+    const allowed = canOpenUpgrade(billing, lookOnly);
+    if (allowed) {
+      if (nowSubscribed) {
+        setUpgradeInitial(applyUpgradeLink(choiceOf(billing.account), upgradeAsk));
+        setChanging(true);
+      } else {
+        setChoice((current) => applyUpgradeLink(current, upgradeAsk));
+      }
+      setUpgradeScroll(true);
+    }
+  }
+  // Bring the Your plan card into view for a deep link that opened the panel.
+  useEffect(() => {
+    if (upgradeScroll) document.getElementById("plan")?.scrollIntoView({ block: "start" });
+  }, [upgradeScroll]);
 
   async function open(path, body) {
     setOpening(true);
@@ -301,6 +293,11 @@ export default function SettingsBillingCard() {
             </p>
           ))}
           {pending && <p className="text-sm font-medium text-fg">{pending}</p>}
+          {!lookOnly && crewNotice(billing, { always: true }) && (
+            <BillingNotice notice={{ ...crewNotice(billing, { always: true }), dismissible: false }} />
+          )}
+          {!lookOnly && websiteSummary(billing) && <p className="text-sm">{websiteSummary(billing)}</p>}
+          {textsUsageLine(billing) && <p className="text-sm text-muted">{textsUsageLine(billing)}</p>}
           {checking && <p className="text-xs text-muted">Checking with Stripe…</p>}
         </div>
 
@@ -313,11 +310,12 @@ export default function SettingsBillingCard() {
         )}
 
         {!subscribed && config.checkout_available && (
-          <div className="space-y-4">
-            <ChoiceFields choice={choice} onChange={setChoice} disabled={opening || lookOnly} />
+          <div className="space-y-4 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-fg">Choose a plan</h3>
+            <PlanCompare choice={choice} onChange={setChoice} disabled={opening || lookOnly} />
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button onClick={() => open("checkout", choice)} disabled={opening || checking || lookOnly} className="w-full sm:w-auto">
-                {opening ? "Opening Stripe…" : "Subscribe"}
+                {opening ? "Opening Stripe…" : `Subscribe to ${planById(choice.plan)?.name || "a plan"}`}
               </Button>
               {account.has_customer && (
                 <Button variant="secondary" onClick={() => open("portal")} disabled={opening || lookOnly} className="w-full sm:w-auto">
@@ -342,7 +340,7 @@ export default function SettingsBillingCard() {
                   disabled={opening || lookOnly}
                   className="w-full sm:w-auto"
                 >
-                  Change plan
+                  Compare and change plans
                 </Button>
               )}
               <Button
@@ -363,12 +361,17 @@ export default function SettingsBillingCard() {
         {subscribed && changing && (
           <ChangePlan
             account={account}
+            initial={upgradeInitial}
             hasPending={Boolean(billing.pending_change)}
-            onClose={() => setChanging(false)}
+            onClose={() => {
+              setChanging(false);
+              setUpgradeInitial(null);
+            }}
             onChanged={(result) => {
               setData(result.billing);
               setChanged(result.result);
               setChanging(false);
+              setUpgradeInitial(null);
             }}
           />
         )}
