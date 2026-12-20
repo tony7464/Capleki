@@ -4,6 +4,7 @@ import ErrorMessage from "../components/ErrorMessage";
 import Loading from "../components/Loading";
 import Pagination from "../components/Pagination";
 import { InvoiceStatusBadge } from "../components/ui/Badge";
+import QuickBooksInvoiceBadge from "../components/QuickBooksInvoiceBadge";
 import { ButtonLink } from "../components/ui/Button";
 import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/Feedback";
@@ -46,7 +47,16 @@ const COLUMNS = [
     header: "Client",
     cell: (invoice) => <span className="text-fg [overflow-wrap:anywhere]">{invoice.customer_name}</span>,
   },
-  { key: "status", header: "Status", cell: (invoice) => <InvoiceStatusBadge invoice={invoice} /> },
+  {
+    key: "status",
+    header: "Status",
+    cell: (invoice) => (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <InvoiceStatusBadge invoice={invoice} />
+        <QuickBooksInvoiceBadge invoice={invoice} />
+      </span>
+    ),
+  },
   {
     key: "total",
     header: "Total",
@@ -75,7 +85,10 @@ function MobileCard({ invoice }) {
       </div>
       <p className="mt-0.5 truncate text-sm text-muted">{invoice.title}</p>
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        <InvoiceStatusBadge invoice={invoice} />
+        <span className="inline-flex flex-wrap items-center gap-1">
+          <InvoiceStatusBadge invoice={invoice} />
+          <QuickBooksInvoiceBadge invoice={invoice} />
+        </span>
         {invoice.due_date && (
           <span className={invoice.overdue ? "text-xs font-medium text-warning" : "text-xs text-subtle"}>
             Due {formatDate(invoice.due_date)}

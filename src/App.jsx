@@ -26,6 +26,8 @@ const AcceptInvitePage = lazy(() => import("./pages/AcceptInvitePage"));
 const VerifyEmailPage = lazy(() => import("./pages/VerifyEmailPage"));
 const LegalPage = lazy(() => import("./pages/landing/LegalPage"));
 const SmsConsentPage = lazy(() => import("./pages/landing/SmsConsentPage"));
+// Where Intuit sends someone who disconnected Capleki from their QuickBooks Online company.
+const QuickBooksDisconnectPage = lazy(() => import("./pages/landing/QuickBooksDisconnectPage"));
 
 // capleki.com: the landing page for visitors; people who are logged in go to their home page.
 // Someone who was signed in on this device waits for the session check instead of seeing the
@@ -62,7 +64,8 @@ export default function App() {
   const terms = useMatch("/terms");
   const privacy = useMatch("/privacy");
   const smsConsent = useMatch("/sms-consent");
-  if (landing || pricing || terms || privacy || smsConsent) {
+  const quickBooksDisconnect = useMatch("/quickbooks/disconnect");
+  if (landing || pricing || terms || privacy || smsConsent || quickBooksDisconnect) {
     return (
       <Suspense fallback={<Loading />}>
         <PublicPageHead />
@@ -72,6 +75,7 @@ export default function App() {
           <Route path="/terms" element={<LegalPage page="terms" />} />
           <Route path="/privacy" element={<LegalPage page="privacy" />} />
           <Route path="/sms-consent" element={<SmsConsentPage />} />
+          <Route path="/quickbooks/disconnect" element={<QuickBooksDisconnectPage />} />
         </Routes>
       </Suspense>
     );

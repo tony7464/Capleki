@@ -141,7 +141,15 @@ export default function SettingsQuickBooksCard() {
                   <dd className="font-medium">{when(books.last_sync_at) || "Not yet"}</dd>
                 </div>
               </dl>
-              {books.needs_reconnect && (
+              {books.environment_mismatch ? (
+                <Alert tone="warning" title="Connect QuickBooks again">
+                  This QuickBooks company was connected while Capleki was using{" "}
+                  {books.connection_environment === "production" ? "live QuickBooks" : "QuickBooks sandbox (test mode)"},
+                  and Capleki now uses{" "}
+                  {books.environment === "production" ? "live QuickBooks" : "QuickBooks sandbox (test mode)"}. Nothing is
+                  copied until you disconnect and connect QuickBooks again. Nothing already copied is doubled.
+                </Alert>
+              ) : books.needs_reconnect && (
                 <Alert tone="warning" title="Connect QuickBooks again">
                   QuickBooks stopped accepting this connection (it expires after 100 days without use, or was
                   disconnected in QuickBooks). Disconnect, then connect again. Nothing already copied is doubled.

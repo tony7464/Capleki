@@ -12,6 +12,7 @@ import Loading from "../components/Loading";
 import OnlinePaymentWarning from "../components/OnlinePaymentWarning";
 import { ItemsEditor, QuoteItems, QuoteTotals } from "../components/QuoteLines";
 import { Badge, InvoiceStatusBadge, PaidBadge, StatusBadge } from "../components/ui/Badge";
+import QuickBooksInvoiceBadge from "../components/QuickBooksInvoiceBadge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Alert, EmptyState, Spinner } from "../components/ui/Feedback";
@@ -944,6 +945,7 @@ function InvoiceView({ id }) {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="tabular-nums">{invoice.label}</span>
             <InvoiceStatusBadge invoice={invoice} />
+            <QuickBooksInvoiceBadge invoice={invoice} />
           </span>
         }
         description={`${invoice.title} · ${invoice.customer_name} · ${formatMoney(invoice.total_cents)}`}
@@ -956,6 +958,15 @@ function InvoiceView({ id }) {
           )
         }
       />
+      {invoice.quickbooks_status === "problem" && invoice.quickbooks_error && (
+        <Alert tone="warning" title="QuickBooks could not copy this invoice">
+          {invoice.quickbooks_error} It is tried again every hour, or tap Sync now in{" "}
+          <Link to="/settings#quickbooks" className="link">
+            Settings &rarr; QuickBooks
+          </Link>
+          .
+        </Alert>
+      )}
       {draft ? (
         <>
           <InvoiceEditor
